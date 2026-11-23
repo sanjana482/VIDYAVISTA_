@@ -281,3 +281,73 @@ class CMSPageSerializer(serializers.ModelSerializer):
             'content_html', 'sections', 'faqs', 'is_published',
             'created_at', 'updated_at'
         ]
+
+
+# --- Curated SEO Ranking Serializers ---
+from .models import CuratedRankingPage, CuratedRankingItem, CuratedRankingFAQ, CuratedRankingHighlight
+
+class CuratedRankingItemSerializer(serializers.ModelSerializer):
+    school = SchoolListSerializer(read_only=True)
+    school_id = serializers.PrimaryKeyRelatedField(
+        queryset=School.objects.all(), source='school', write_only=True
+    )
+
+    class Meta:
+        model = CuratedRankingItem
+        fields = (
+            'id', 'rank', 'custom_badge', 'editorial_review',
+            'custom_fee_info', 'order', 'school', 'school_id'
+        )
+
+
+class CuratedRankingFAQSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CuratedRankingFAQ
+        fields = ('id', 'question', 'answer', 'order')
+
+
+class CuratedRankingHighlightSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CuratedRankingHighlight
+        fields = ('id', 'text', 'order')
+
+
+class CuratedRankingListSerializer(serializers.ModelSerializer):
+    schools_count = serializers.IntegerField(source='items.count', read_only=True)
+    hero_image = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CuratedRankingPage
+        fields = (
+            'id', 'title', 'slug', 'category', 'badge',
+            'meta_title', 'meta_description', 'keywords',
+            'intro_summary', 'hero_image', 'hero_image_url',
+            'schools_count', 'show_on_homepage', 'order',
+            'created_at', 'updated_at'
+        )
+
+    def get_hero_image(self, obj):
+        req = self.context.get('request')
+        return file_or_url(req, obj.hero_image, obj.hero_image_url)
+
+
+class CuratedRankingDetailSerializer(serializers.ModelSerializer):
+    items = CuratedRankingItemSerializer(many=True, read_only=True)
+    faqs = CuratedRankingFAQSerializer(many=True, read_only=True)
+    highlights = CuratedRankingHighlightSerializer(many=True, read_only=True)
+    hero_image = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CuratedRankingPage
+        fields = (
+            'id', 'title', 'slug', 'category', 'badge',
+            'meta_title', 'meta_description', 'keywords', 'canonical_url',
+            'intro_summary', 'detailed_description', 'conclusion_text',
+            'hero_image', 'hero_image_url', 'is_published', 'show_on_homepage',
+            'views_count', 'created_at', 'updated_at',
+            'items', 'faqs', 'highlights'
+        )
+
+    def get_hero_image(self, obj):
+        req = self.context.get('request')
+        return file_or_url(req, obj.hero_image, obj.hero_image_url)

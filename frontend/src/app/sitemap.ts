@@ -7,11 +7,14 @@ import { sectionsFor, type Scope, type TypeKey } from "./lib/browse";
 import { TYPE_PATH } from "./lib/links";
 import { SITE_URL, cityPath, schoolPath, statePath } from "./lib/seo";
 
-// Rebuilt once per 24 hours; omits the 7x duplicate sub-tab URLs per school to prevent 70k+ unnecessary Vercel ISR builds!
+// Rebuilt once per 24 hours
 export const revalidate = 86400;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [schools, { posts: blogPosts }] = await Promise.all([fetchAllSchoolsSafe(), fetchPosts()]);
+  const [schools, { posts: blogPosts }] = await Promise.all([
+    fetchAllSchoolsSafe(),
+    fetchPosts(),
+  ]);
   const CITIES = citiesOf(schools);
   const now = new Date();
   return [

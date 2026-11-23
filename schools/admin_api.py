@@ -665,16 +665,54 @@ def search_autocomplete(request):
 
         for loc in locs:
             has_cnt = bool(loc.description or loc.highlight_items.exists() or loc.faq_items.exists())
-            results.append({
-                'id': loc.id,
-                'title': loc.name,
-                'subtitle': f"{loc.kind.title()}" + (f" in {loc.state}" if loc.state and loc.kind == 'city' else " (Whole State)"),
-                'badge': loc.kind.upper(),
-                'badge_color': '#0795DC' if loc.kind == 'state' else '#10B981',
-                'url': f"/admin/schools/locationpage/{loc.id}/change/",
-                'has_content': has_cnt,
-                'model': 'locationpage',
-            })
+            place_info = f"{loc.kind.title()} in {loc.state}" if loc.state and loc.kind == 'city' else f"{loc.kind.title()} (Whole State)"
+            
+            # Check boarding and day schools count in this location
+            if loc.kind == 'city':
+                b_count = School.objects.filter(city__iexact=loc.name, type__icontains='boarding', isActive=True).count()
+                d_count = School.objects.filter(city__iexact=loc.name, type__icontains='day', isActive=True).count()
+            else:
+                b_count = School.objects.filter(state__iexact=loc.name, type__icontains='boarding', isActive=True).count()
+                d_count = School.objects.filter(state__iexact=loc.name, type__icontains='day', isActive=True).count()
+
+            # 1. Best Boarding Schools (only if it has boarding schools)
+            if b_count > 0:
+                results.append({
+                    'id': loc.id,
+                    'title': f"Best Boarding Schools in {loc.name} 2027-28",
+                    'subtitle': f"{place_info} • {b_count} boarding schools",
+                    'badge': 'BOARDING',
+                    'badge_color': '#7c3aed',
+                    'url': f"/admin/schools/locationpage/{loc.id}/change/?school_type=boarding",
+                    'has_content': has_cnt,
+                    'model': 'locationpage',
+                })
+
+            # 2. Best Day Schools (only if it has day schools)
+            if d_count > 0:
+                results.append({
+                    'id': loc.id,
+                    'title': f"Best Day Schools in {loc.name} 2027-28",
+                    'subtitle': f"{place_info} • {d_count} day schools",
+                    'badge': 'DAY SCHOOL',
+                    'badge_color': '#0891b2',
+                    'url': f"/admin/schools/locationpage/{loc.id}/change/?school_type=day",
+                    'has_content': has_cnt,
+                    'model': 'locationpage',
+                })
+
+            # 3. If no specific type schools yet, show general landing page
+            if b_count == 0 and d_count == 0:
+                results.append({
+                    'id': loc.id,
+                    'title': f"Best Schools in {loc.name} 2027-28",
+                    'subtitle': place_info,
+                    'badge': loc.kind.upper(),
+                    'badge_color': '#64748B',
+                    'url': f"/admin/schools/locationpage/{loc.id}/change/",
+                    'has_content': has_cnt,
+                    'model': 'locationpage',
+                })
 
     # 2. School
     if (model in ('school', '') and len(results) < 8):

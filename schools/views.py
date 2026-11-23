@@ -75,7 +75,7 @@ class SchoolViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if self.action == 'list':
             qs = School.objects.select_related('owner').prefetch_related(
-                'school_accounts',
+                'school_accounts', 'branch_claims',
                 Prefetch('review_items', queryset=Review.objects.filter(is_approved=True).order_by('-created_at'))
             )
         else:
@@ -143,10 +143,12 @@ class LocationViewSet(viewsets.ModelViewSet):
     lookup_field='slug'
     def get_permissions(self): return [AllowAny()] if self.action in ('list','retrieve') else [IsAdminUser()]
     def get_queryset(self):
-        qs=LocationPage.objects.all()
+        qs=LocationPage.objects.prefetch_related('highlight_items', 'faq_items')
         if self.action in ('list','retrieve'): qs=qs.filter(isActive=True)
         kind=self.request.query_params.get('kind')
         if kind: qs=qs.filter(kind=kind)
+        if self.request.query_params.get('show_on_home') == 'true':
+            qs=qs.filter(show_on_home=True)
         return qs
 
 
@@ -416,3 +418,59 @@ def cms_page_detail(request, slug):
         return Response({'detail': f'Page /{slug} not found'}, status=404)
     serializer = CMSPageSerializer(page)
     return Response({'data': serializer.data})
+
+
+# --- Curated SEO Ranking Views ---
+from .models import CuratedRankingPage
+from .serializers import CuratedRankingListSerializer, CuratedRankingDetailSerializer
+from django.db.models import F
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def curated_ranking_list(request):
+    """Public list of published curated ranking pages."""
+    category = request.GET.get('category')
+    featured = request.GET.get('featured')
+    qs = CuratedRankingPage.objects.filter(is_published=True).prefetch_related('items')
+    if category:
+        qs = qs.filter(category=category)
+    if featured == 'true':
+        qs = qs.filter(show_on_homepage=True)
+    serializer = CuratedRankingListSerializer(qs, many=True, context={'request': request})
+    return Response(serializer.data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def curated_ranking_detail(request, slug):
+    """Public detail of a single curated ranking page with ranked schools, faqs & highlights."""
+    clean_slug = slug.strip().strip('/')
+    alt_slugs = {
+        clean_slug,
+        '/' + clean_slug,
+        clean_slug.replace('co-ed', 'coed'),
+        clean_slug.replace('coed', 'co-ed'),
+        clean_slug.replace('-cisce', ''),
+        clean_slug.replace('/board/icse', '/board/icse-cisce'),
+        clean_slug.replace('/board/ib-board', '/board/ib'),
+        clean_slug.replace('/board/ib', '/board/ib-board'),
+    }
+    if clean_slug in ('boarding-schools/india', 'top-10-boarding-schools-in-india'):
+        alt_slugs.update(['boarding-schools/india', 'top-10-boarding-schools-in-india', '/top-10-boarding-schools-in-india'])
+    page = CuratedRankingPage.objects.filter(
+        Q(slug__in=alt_slugs) | Q(canonical_url__in=alt_slugs),
+        is_published=True
+    ).prefetch_related(
+        'items__school__owner',
+        'items__school__school_accounts',
+        'items__school__branch_claims',
+        'faqs',
+        'highlights'
+    ).first()
+
+    if not page:
+        return Response({'detail': 'Not found.'}, status=404)
+
+    CuratedRankingPage.objects.filter(pk=page.pk).update(views_count=F('views_count') + 1)
+    serializer = CuratedRankingDetailSerializer(page, context={'request': request})
+    return Response(serializer.data)

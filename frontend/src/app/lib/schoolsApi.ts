@@ -63,61 +63,86 @@ export const mapSchool = (d: ApiSchool): School => ({
   admissionLastDate: d.admissionLastDate || undefined,
 });
 
-const REVALIDATE = process.env.NODE_ENV === "development" ? 60 : 86400; // 60s in dev for smooth reloads; 24h in prod to prevent Vercel ISR quota burn
+const REVALIDATE = process.env.NODE_ENV === "development" ? 3600 : 86400;
 const PAGE = 300; // schools per request
+
+let cachedSchools: School[] | null = null;
+let lastFetchTime = 0;
+let fetchPromise: Promise<School[]> | null = null;
 
 async function get(path: string, customRevalidate?: number) {
   let lastErr: unknown;
   const reval = customRevalidate !== undefined ? customRevalidate : REVALIDATE;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
       const res = await fetch(`${API_URL}${path}`, {
         next: { revalidate: reval },
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
       if (res.status < 500) return res;
       lastErr = new Error(`status ${res.status}`);
     } catch (e) {
       lastErr = e;
     }
-    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+    await new Promise((r) => setTimeout(r, 800));
   }
-  throw new Error(`Cannot reach the API at ${API_URL} (${lastErr instanceof Error ? lastErr.message : lastErr}). Is the backend running? (set NEXT_PUBLIC_API_URL)`);
+  throw new Error(`Cannot reach the API at ${API_URL} (${lastErr instanceof Error ? lastErr.message : lastErr}).`);
 }
 
-/** every active school (light data, 300 per request, remaining pages are fetched in controlled batches) */
+/** every active school (cached in-memory for instant page loads) */
 export async function fetchAllSchools(): Promise<School[]> {
-  try {
-    const first = await get(`/schools/?limit=${PAGE}&page=1`);
-    if (!first.ok) throw new Error(`Schools API failed (${first.status})`);
-    const j1 = await first.json();
-    const totalPages = Math.min(j1.meta?.pages ?? 1, 40);
-
-    // Fetch in small batches of 3 requests at a time to prevent server socket saturation
-    const rest: ApiSchool[][] = [];
-    for (let i = 2; i <= totalPages; i += 3) {
-      const batchIndices: number[] = [];
-      for (let b = 0; b < 3 && i + b <= totalPages; b++) {
-        batchIndices.push(i + b);
-      }
-      const batchRes = await Promise.all(
-        batchIndices.map(async (pageNum) => {
-          try {
-            const res = await get(`/schools/?limit=${PAGE}&page=${pageNum}`);
-            if (!res.ok) return [];
-            return ((await res.json()).data as ApiSchool[]) || [];
-          } catch (e) {
-            console.warn(`[schools] Failed to fetch page ${pageNum}:`, e);
-            return [];
-          }
-        })
-      );
-      rest.push(...batchRes);
-    }
-    return ([] as ApiSchool[]).concat(j1.data as ApiSchool[], ...rest.flat()).map(mapSchool);
-  } catch (err) {
-    console.warn("[schools] fetchAllSchools graceful fallback:", err);
-    return [];
+  const now = Date.now();
+  if (cachedSchools && cachedSchools.length > 0 && now - lastFetchTime < 1800000) {
+    return cachedSchools;
   }
+  if (fetchPromise) {
+    return fetchPromise;
+  }
+
+  fetchPromise = (async () => {
+    try {
+      const first = await get(`/schools/?limit=${PAGE}&page=1`);
+      if (!first.ok) throw new Error(`Schools API failed (${first.status})`);
+      const j1 = await first.json();
+      const totalPages = Math.min(j1.meta?.pages ?? 1, 40);
+
+      const rest: ApiSchool[][] = [];
+      for (let i = 2; i <= totalPages; i += 4) {
+        const batchIndices: number[] = [];
+        for (let b = 0; b < 4 && i + b <= totalPages; b++) {
+          batchIndices.push(i + b);
+        }
+        const batchRes = await Promise.all(
+          batchIndices.map(async (pageNum) => {
+            try {
+              const res = await get(`/schools/?limit=${PAGE}&page=${pageNum}`);
+              if (!res.ok) return [];
+              return ((await res.json()).data as ApiSchool[]) || [];
+            } catch (e) {
+              return [];
+            }
+          })
+        );
+        rest.push(...batchRes);
+      }
+      const loaded = ([] as ApiSchool[]).concat(j1.data as ApiSchool[], ...rest.flat()).map(mapSchool);
+      if (loaded.length > 0) {
+        cachedSchools = loaded;
+        lastFetchTime = Date.now();
+      }
+      return loaded.length > 0 ? loaded : (cachedSchools ?? []);
+    } catch (err) {
+      console.warn("[schools] fetchAllSchools fallback to cached:", err);
+      return cachedSchools ?? [];
+    } finally {
+      fetchPromise = null;
+    }
+  })();
+
+  return fetchPromise;
 }
 
 /** same as above but never throws - for generateStaticParams / sitemap during a build without backend */

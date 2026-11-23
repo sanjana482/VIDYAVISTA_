@@ -242,12 +242,18 @@ class School(models.Model):
         if self.owner_id is not None:
             return True
         try:
-            if self.school_accounts.filter(school_link_status='approved').exists():
+            if hasattr(self, '_prefetched_objects_cache') and 'school_accounts' in self._prefetched_objects_cache:
+                if any(getattr(a, 'school_link_status', '') == 'approved' for a in self.school_accounts.all()):
+                    return True
+            elif self.school_accounts.filter(school_link_status='approved').exists():
                 return True
         except Exception:
             pass
         try:
-            if hasattr(self, 'branch_claims') and self.branch_claims.filter(status='approved').exists():
+            if hasattr(self, '_prefetched_objects_cache') and 'branch_claims' in self._prefetched_objects_cache:
+                if any(getattr(c, 'status', '') == 'approved' for c in self.branch_claims.all()):
+                    return True
+            elif hasattr(self, 'branch_claims') and self.branch_claims.filter(status='approved').exists():
                 return True
         except Exception:
             pass
@@ -538,7 +544,10 @@ class LocationPage(models.Model):
     state = models.CharField(max_length=120, blank=True, default='')
     title = models.CharField(max_length=240, blank=True, default='')
     metaTitle = models.CharField(max_length=240, blank=True, default='')
-    description = models.TextField(blank=True, default='')
+    description = models.TextField('Hero Description (Top Lead Text)', blank=True, default='',
+                                  help_text='Top banner description shown right below the page title')
+    about_text = models.TextField('About Section (Detailed Content)', blank=True, default='',
+                                  help_text='Detailed content shown under "About Boarding Schools in ..." at the bottom of the page')
     image = models.ImageField('Card photo (file)', upload_to='locations/', blank=True,
                               help_text='Photo of the city / state card on the homepage')
     image_url = models.URLField('Card photo link (URL)', max_length=1000, blank=True, default='')
@@ -552,13 +561,25 @@ class LocationPage(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['kind', 'slug'], name='unique_location_kind_slug')]
-        verbose_name = 'City & State SEO Page'
-        verbose_name_plural = 'City & State SEO Pages (Rankings)'
+        verbose_name = 'Location (City / State)'
+        verbose_name_plural = 'Locations (City & State)'
 
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.name)
         super().save(*args, **kwargs)
+        try:
+            update_data = {}
+            if self.description:
+                update_data['intro_summary'] = self.description
+            if self.about_text:
+                update_data['detailed_description'] = self.about_text
+            if update_data:
+                CuratedRankingPage.objects.filter(
+                    slug__in=[f'boarding-schools/{self.slug}', f'day-schools/{self.slug}']
+                ).update(**update_data)
+        except Exception:
+            pass
 
     def __str__(self):
         return f'{self.kind}: {self.name}'
@@ -568,10 +589,16 @@ class LocationHighlight(models.Model):
     """Key highlights shown on the city/state page (editable from the admin)."""
     location = models.ForeignKey(LocationPage, on_delete=models.CASCADE, related_name='highlight_items')
     text = models.CharField('Highlight', max_length=300)
-    order = models.PositiveSmallIntegerField(default=0)
+    order = models.PositiveSmallIntegerField(default=0, blank=True)
 
     class Meta:
         ordering = ['order', 'id']
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.location_id:
+            max_o = LocationHighlight.objects.filter(location_id=self.location_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.text
@@ -581,12 +608,18 @@ class LocationFAQ(models.Model):
     location = models.ForeignKey(LocationPage, on_delete=models.CASCADE, related_name='faq_items')
     question = models.CharField(max_length=300)
     answer = models.TextField()
-    order = models.PositiveSmallIntegerField(default=0)
+    order = models.PositiveSmallIntegerField(default=0, blank=True)
 
     class Meta:
         ordering = ['order', 'id']
         verbose_name = 'Location FAQ'
         verbose_name_plural = 'Location FAQs'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.location_id:
+            max_o = LocationFAQ.objects.filter(location_id=self.location_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.question
@@ -1248,3 +1281,270 @@ class CMSPage(models.Model):
 
     def __str__(self):
         return f"{self.title} (/{self.slug})"
+
+
+# ==============================================================================
+# Curated SEO Ranking Pages (Top 10 / Best Schools Collections)
+# ==============================================================================
+
+class CuratedRankingPage(models.Model):
+    CATEGORY_CHOICES = [
+        ('boarding', 'Boarding Schools'),
+        ('day', 'Day Schools'),
+        ('cbse', 'CBSE Schools'),
+        ('icse', 'ICSE Schools'),
+        ('ib', 'IB Schools'),
+        ('state_board', 'State Board Schools'),
+        ('budget', 'Low / Affordable Fees'),
+        ('city', 'City Specific Rankings'),
+        ('girls', 'Girls Schools'),
+        ('boys', 'Boys Schools'),
+        ('other', 'General & Curated Rankings'),
+    ]
+
+    title = models.CharField(
+        'Page Title / Heading',
+        max_length=250,
+        help_text="e.g. 'Top 10 Boarding Schools in India (2027-28)'"
+    )
+    slug = models.CharField(
+        'URL Path / Slug',
+        max_length=250,
+        unique=True,
+        db_index=True,
+        help_text="URL path, e.g. 'top-10-boarding-schools-in-india'. Accessible at /rankings/top-10-boarding-schools-in-india"
+    )
+    category = models.CharField(
+        'Category',
+        max_length=30,
+        choices=CATEGORY_CHOICES,
+        default='boarding'
+    )
+    badge = models.CharField(
+        'Badge / Label',
+        max_length=60,
+        blank=True,
+        default="Top 10 Rankings",
+        help_text="e.g. 'Top 10 Rankings', 'Editor Choice', 'Verified Admissions 2027-28'"
+    )
+
+    # SEO & Google Meta Tags
+    meta_title = models.CharField(
+        'SEO Meta Title',
+        max_length=250,
+        blank=True,
+        default='',
+        help_text="Title shown in Google Search results and browser tab (50-65 chars recommended)."
+    )
+    meta_description = models.TextField(
+        'SEO Meta Description',
+        blank=True,
+        default='',
+        help_text="Snippet shown under your link in Google Search (140-160 chars recommended)."
+    )
+    keywords = models.CharField(
+        'SEO Keywords',
+        max_length=500,
+        blank=True,
+        default='',
+        help_text="Comma-separated keywords, e.g. 'top 10 boarding schools in india, best boarding schools 2027'"
+    )
+    canonical_url = models.CharField(
+        'Custom Canonical URL / Path',
+        max_length=500,
+        blank=True,
+        default='',
+        help_text="Path like /boarding-schools/india/board/cbse or full canonical URL"
+    )
+    hero_image = models.ImageField(
+        'Hero / Cover Photo (Upload)',
+        upload_to='rankings/',
+        blank=True,
+        null=True,
+        help_text="Cover photo shown at the top of the ranking page & Google social preview"
+    )
+    hero_image_url = models.URLField(
+        'Hero / Cover Photo Link (URL)',
+        max_length=1000,
+        blank=True,
+        default='',
+        help_text="Or paste direct image URL if not uploading a file"
+    )
+
+    # Rich Editorial Content
+    intro_summary = models.TextField(
+        'Intro / Short Summary',
+        blank=True,
+        default='',
+        help_text="2-3 lines explaining this ranking list (shown prominently at top of the page)"
+    )
+    detailed_description = models.TextField(
+        'Detailed Article & Guide',
+        blank=True,
+        default='',
+        help_text="Detailed ranking methodology, selection criteria, admission insights, fee comparison and advice for parents"
+    )
+    conclusion_text = models.TextField(
+        'Conclusion & Admission Advice',
+        blank=True,
+        default='',
+        help_text="Closing guidance / next steps for applying"
+    )
+
+    # Visibility & Display Controls
+    is_published = models.BooleanField(
+        'Published (Live)',
+        default=True,
+        db_index=True,
+        help_text="Untick to keep as draft without showing publicly"
+    )
+    show_on_homepage = models.BooleanField(
+        'Show in Featured Rankings',
+        default=True,
+        help_text="Show in Popular / Featured Rankings on homepage and footer"
+    )
+    order = models.PositiveIntegerField(
+        'Display Order Priority',
+        default=0,
+        blank=True,
+        help_text="Display order (Khali chhod dein, automatically 1, 2, 3 set ho jayega)"
+    )
+    views_count = models.PositiveIntegerField(default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['order', '-created_at']
+        verbose_name = 'Landing Page'
+        verbose_name_plural = 'Landing Pages'
+
+    def save(self, *args, **kwargs):
+        if self.slug:
+            self.slug = self.slug.strip().strip('/')
+        if not self.order:
+            max_o = CuratedRankingPage.objects.aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
+        if '/' in self.slug:
+            parts = self.slug.split('/')
+            if len(parts) == 2 and parts[0] in ['boarding-schools', 'day-schools']:
+                loc_slug = parts[1]
+                try:
+                    update_data = {}
+                    if self.intro_summary:
+                        update_data['description'] = self.intro_summary
+                    if self.detailed_description:
+                        update_data['about_text'] = self.detailed_description
+                    if update_data:
+                        LocationPage.objects.filter(slug=loc_slug).update(**update_data)
+                except Exception:
+                    pass
+
+    def __str__(self):
+        return f"{self.title} (/{self.slug})"
+
+
+class CuratedRankingItem(models.Model):
+    page = models.ForeignKey(
+        CuratedRankingPage,
+        on_delete=models.CASCADE,
+        related_name='items'
+    )
+    school = models.ForeignKey(
+        School,
+        on_delete=models.CASCADE,
+        related_name='curated_rank_entries',
+        help_text="Select school from database (type name or city to search)"
+    )
+    rank = models.PositiveSmallIntegerField(
+        'Rank / Position',
+        default=1,
+        help_text="Rank position in this list: 1 for Rank #1, 2 for Rank #2, etc."
+    )
+    custom_badge = models.CharField(
+        'Highlight Badge',
+        max_length=120,
+        blank=True,
+        default='',
+        help_text="e.g. '#1 Academic Results', 'Best Sports Complex', 'Low Fee Structure', 'Heritage Campus'"
+    )
+    editorial_review = models.TextField(
+        'Why this School is Ranked Here (Review / Notes)',
+        blank=True,
+        default='',
+        help_text="Explain key strengths, student-teacher ratio, infrastructure or why parents prefer this school."
+    )
+    custom_fee_info = models.CharField(
+        'Custom Fee Highlight (Optional)',
+        max_length=120,
+        blank=True,
+        default='',
+        help_text="e.g. '₹1.80 Lakh - ₹2.50 Lakh / yr'. Leave blank to use database fee."
+    )
+    order = models.PositiveSmallIntegerField(default=0, blank=True, help_text="Automatic (agar khali chhodenge toh rank ke hisaab se auto-set ho jayega)")
+
+    class Meta:
+        ordering = ['rank', 'order', 'id']
+        verbose_name = 'Ranked School'
+        verbose_name_plural = 'Ranked Schools in this List'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.page_id:
+            max_o = CuratedRankingItem.objects.filter(page_id=self.page_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        if not self.rank:
+            self.rank = self.order or 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Rank #{self.rank}: {self.school.name}"
+
+
+class CuratedRankingFAQ(models.Model):
+    page = models.ForeignKey(
+        CuratedRankingPage,
+        on_delete=models.CASCADE,
+        related_name='faqs'
+    )
+    question = models.CharField('Question', max_length=300)
+    answer = models.TextField('Answer')
+    order = models.PositiveSmallIntegerField(default=0, blank=True, help_text="Automatic (khali chhod dein)")
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = 'Ranking FAQ'
+        verbose_name_plural = 'Frequently Asked Questions (FAQs)'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.page_id:
+            max_o = CuratedRankingFAQ.objects.filter(page_id=self.page_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.question
+
+
+class CuratedRankingHighlight(models.Model):
+    page = models.ForeignKey(
+        CuratedRankingPage,
+        on_delete=models.CASCADE,
+        related_name='highlights'
+    )
+    text = models.CharField('Key Highlight', max_length=255)
+    order = models.PositiveSmallIntegerField(default=0, blank=True, help_text="Automatic (khali chhod dein)")
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = 'Key Highlight'
+        verbose_name_plural = 'Key Highlights'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.page_id:
+            max_o = CuratedRankingHighlight.objects.filter(page_id=self.page_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.text

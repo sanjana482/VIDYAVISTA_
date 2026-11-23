@@ -3,6 +3,7 @@
 
 import { useRouter } from "next/navigation";
 import { normalizeType, readPreference, savePreference, toHeroType } from "../lib/preferences";
+import { openLocationPicker } from "../lib/places";
 import Icon from "./Icon";
 
 
@@ -41,14 +42,13 @@ export default function Categories() {
   const router = useRouter();
 
   function exploreCategory(type: string) {
-    // keep the saved location only if the user stays on the same type
     const heroType = toHeroType(normalizeType(type));
-    const saved = readPreference();
-    savePreference({
-      type: heroType,
-      location: saved && saved.type === heroType ? saved.location : "",
-    });
-    router.push(`/schools?type=${encodeURIComponent(type)}`);
+    if (type.toLowerCase().includes("boarding")) {
+      savePreference({ type: heroType, location: "" });
+      router.push("/boarding-schools");
+    } else {
+      openLocationPicker(type.toLowerCase().includes("play") ? "Play School" : "Day School");
+    }
   }
 
   return (

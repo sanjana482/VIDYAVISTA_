@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from .models import BlogPost, School
+from .models import BlogPost, School, LocationPage, CuratedRankingPage, CuratedRankingFAQ, CuratedRankingHighlight, LocationFAQ, LocationHighlight
 
 
 def _ping_frontend():
@@ -44,4 +44,34 @@ def blog_saved(sender, **kwargs):
 
 @receiver(post_delete, sender=BlogPost)
 def blog_deleted(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=LocationPage)
+def location_page_changed(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=CuratedRankingPage)
+def curated_ranking_page_changed(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=CuratedRankingFAQ)
+def curated_ranking_faq_changed(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=CuratedRankingHighlight)
+def curated_ranking_highlight_changed(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=LocationFAQ)
+def location_faq_changed(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=LocationHighlight)
+def location_highlight_changed(sender, **kwargs):
     _trigger()

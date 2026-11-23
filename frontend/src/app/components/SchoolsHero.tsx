@@ -20,11 +20,13 @@ export default function SchoolsHero({
   initial,
   heading,
   initialContent,
+  initialDescription,
 }: {
   schools: School[];
   initial?: ListingInitial;
   heading?: string;
   initialContent?: LocationContent | null;
+  initialDescription?: string;
 }) {
   const CITIES = citiesOf(schools);
   const STATES = statesOf(schools);
@@ -120,6 +122,9 @@ export default function SchoolsHero({
   const pickedTitle = picked ? `Best ${headingFor(picked)} 2027-28` : "";
 
   const heroDescription = (() => {
+    if (sameAsInitial && initialDescription) {
+      return initialDescription;
+    }
     if (content?.description) {
       return content.description;
     }

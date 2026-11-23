@@ -85,6 +85,7 @@ JAZZMIN_SETTINGS = {
     "show_ui_builder": False,
     "changeform_format": "single",
     "custom_css": "schools/css/custom_admin.css",
+    "custom_js": "schools/js/custom_admin.js",
     "navigation_expanded": True,
     "order_with_respect_to": [
         "schools",
@@ -98,6 +99,7 @@ JAZZMIN_SETTINGS = {
         "schools.school",
         "schools.review",
         "schools.locationpage",
+        "schools.curatedrankingpage",
         "schools.coupon",
         "schools.blogpost",
     ],
@@ -132,6 +134,7 @@ JAZZMIN_SETTINGS = {
         "schools.leadmessage": "fas fa-comments",
         "schools.review": "fas fa-star",
         "schools.locationpage": "fas fa-map-marked-alt",
+        "schools.curatedrankingpage": "fas fa-bullhorn",
         "schools.cmspage": "fas fa-file-alt",
         "schools.emailotp": "fas fa-shield-alt",
         "schools.blogpost": "fas fa-newspaper",

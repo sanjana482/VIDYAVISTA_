@@ -311,6 +311,7 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
             </h3>
             <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
               <Link className="hover:text-white" href="/schools">Explore All Schools</Link>
+              <Link className="hover:text-white" href="/schools?type=Boarding+School">Top Boarding Schools</Link>
               <Link className="hover:text-white" href="/compare">Compare Schools</Link>
               <button
                 type="button"

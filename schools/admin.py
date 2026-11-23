@@ -1730,36 +1730,193 @@ class LocationFAQInline(admin.StackedInline):
     verbose_name_plural = 'Frequently Asked Questions (FAQs)'
 
 
+class SchoolTypeFilter(admin.SimpleListFilter):
+    title = 'School Category'
+    parameter_name = 'school_type'
+
+    def __init__(self, request, params, model, model_admin):
+        self.request = request
+        super().__init__(request, params, model, model_admin)
+
+    def lookups(self, request, model_admin):
+        return [
+            ('boarding', 'Boarding Schools'),
+            ('day', 'Day Schools'),
+            ('play', 'Play Schools'),
+        ]
+
+    def choices(self, changelist):
+        current_val = self.value()
+        yield {
+            'selected': current_val is None,
+            'query_string': changelist.get_query_string(remove=[self.parameter_name]),
+            'display': 'All Categories',
+            'name': self.parameter_name,
+            'value': '',
+        }
+        for lookup, title in self.lookup_choices:
+            yield {
+                'selected': current_val == str(lookup),
+                'query_string': changelist.get_query_string({self.parameter_name: lookup}),
+                'display': title,
+                'name': self.parameter_name,
+                'value': str(lookup),
+            }
+
+    def queryset(self, request, queryset):
+        val = self.value()
+        if not val:
+            return queryset
+        type_sub = 'boarding' if val == 'boarding' else ('day' if val == 'day' else 'play')
+        active_cities = {c.strip() for c in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('city', flat=True) if c and c.strip()}
+        active_states = {s.strip() for s in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('state', flat=True) if s and s.strip()}
+        return queryset.filter(Q(kind='city', name__in=active_cities) | Q(kind='state', name__in=active_states))
+
+
 @admin.register(LocationPage)
 class LocationAdmin(admin.ModelAdmin):
-    list_display = ('kind', 'name', 'state', 'has_content', 'show_on_home', 'isActive')
-    list_filter = ('kind', 'state', 'show_on_home', 'isActive')
+    list_display = (
+        'page_title_heading', 'slug_display', 'kind_badge',
+        'state_display', 'schools_count', 'has_content',
+        'show_on_home', 'isActive', 'updated_at', 'preview_link',
+    )
+    list_filter = (SchoolTypeFilter, 'kind', 'state', 'show_on_home', 'isActive')
     list_editable = ('show_on_home', 'isActive')
-    search_fields = ('name', 'state', 'slug')
+    search_fields = ('name', 'state', 'slug', 'title')
     inlines = [LocationHighlightInline, LocationFAQInline]
+    ordering = ('-updated_at',)
+    list_per_page = 25
+
+    def changelist_view(self, request, extra_context=None):
+        self._current_request = request
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def get_selected_type(self):
+        req = getattr(self, '_current_request', None)
+        if req:
+            val = req.GET.get('school_type')
+            if val in ('boarding', 'day', 'play'):
+                return val
+            q = req.GET.get('q', '').lower()
+            if 'day' in q:
+                return 'day'
+            if 'play' in q:
+                return 'play'
+            if 'boarding' in q:
+                return 'boarding'
+        return 'boarding'
+
+    def get_queryset(self, request):
+        self._current_request = request
+        qs = super().get_queryset(request).prefetch_related('highlight_items', 'faq_items')
+        cat = self.get_selected_type()
+        type_sub = 'boarding' if cat == 'boarding' else ('day' if cat == 'day' else 'play')
+        active_cities = {c.strip() for c in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('city', flat=True) if c and c.strip()}
+        active_states = {s.strip() for s in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('state', flat=True) if s and s.strip()}
+        return qs.filter(Q(kind='city', name__in=active_cities) | Q(kind='state', name__in=active_states))
 
     def get_search_results(self, request, queryset, search_term):
-        queryset, use_distinct = super().get_search_results(request, queryset, search_term)
-        if search_term:
-            cleaned = re.sub(r'\b(best|boarding|day|play|school|schools|in|top|with|fees|annual|lakh)\b', '', search_term, flags=re.I).strip()
-            if cleaned and len(cleaned) >= 2:
-                extra = self.model.objects.filter(
-                    Q(name__icontains=cleaned) | Q(state__icontains=cleaned) | Q(slug__icontains=slugify(cleaned))
-                )
-                queryset = (queryset | extra).distinct()
-        return queryset, use_distinct
+        self._current_request = request
+        if not search_term:
+            return queryset, False
+        term = search_term.strip()
+        cleaned = re.sub(
+            r'(?i)\b(best|boarding|day|play|schools?|in|top|with|fees?|annual|lakh|admission|reviews?)\b|[\d\-]+',
+            ' ', term
+        )
+        cleaned = re.sub(r'\s+', ' ', cleaned).strip()
 
-    @admin.display(boolean=True, description='Has Content')
+        filters = Q(name__icontains=term) | Q(state__icontains=term) | Q(slug__icontains=slugify(term)) | Q(title__icontains=term)
+        if cleaned and len(cleaned) >= 2:
+            filters |= Q(name__icontains=cleaned) | Q(state__icontains=cleaned) | Q(slug__icontains=slugify(cleaned))
+
+        queryset = queryset.filter(filters).distinct()
+        return queryset, True
+
+    # ── Column: Page Title / Heading ──────────────────────────────────────────
+    @admin.display(description='Landing Page Title / Heading', ordering='title')
+    def page_title_heading(self, obj):
+        cat = self.get_selected_type()
+        type_label = 'Boarding Schools' if cat == 'boarding' else ('Day Schools' if cat == 'day' else 'Play Schools')
+        heading = obj.title or f"Best {type_label} in {obj.name} 2027-28"
+        kind_label = 'State Landing Page' if obj.kind == 'state' else f'{obj.state or "City"} Landing Page'
+        return format_html(
+            '<strong style="color:#0f766e;font-size:13px;line-height:1.4;">{}</strong>'
+            '<br><small style="color:#6b7280;font-size:11px;">{} • {}</small>',
+            heading, obj.name, kind_label,
+        )
+
+    # ── Column: URL Slug ──────────────────────────────────────────────────────
+    @admin.display(description='URL Slug', ordering='slug')
+    def slug_display(self, obj):
+        cat = self.get_selected_type()
+        prefix = 'boarding-schools' if cat == 'boarding' else ('day-schools' if cat == 'day' else 'play-schools')
+        url_path = f"/{prefix}/{obj.slug}"
+        return format_html(
+            '<code style="background:#f3f4f6;padding:3px 7px;border-radius:4px;'
+            'font-size:11px;color:#1e293b;font-weight:600;">{}</code>',
+            url_path,
+        )
+
+    # ── Column: Category Badge (City / State • School Type) ───────────────────
+    @admin.display(description='Category', ordering='kind')
+    def kind_badge(self, obj):
+        cat = self.get_selected_type()
+        cat_label = 'Boarding' if cat == 'boarding' else ('Day' if cat == 'day' else 'Play')
+        place_label = 'State' if obj.kind == 'state' else 'City'
+        color = '#7c3aed' if obj.kind == 'state' else '#0891b2'
+        return format_html(
+            '<span style="background:{};color:#fff;padding:3px 9px;'
+            'border-radius:12px;font-weight:700;font-size:11px;white-space:nowrap;">{} • {}</span>',
+            color, place_label, cat_label,
+        )
+
+    # ── Column: State ─────────────────────────────────────────────────────────
+    @admin.display(description='State', ordering='state')
+    def state_display(self, obj):
+        return obj.state or format_html('<span style="color:#9ca3af;">—</span>')
+
+    # ── Column: Schools Count ─────────────────────────────────────────────────
+    @admin.display(description='Schools')
+    def schools_count(self, obj):
+        cat = self.get_selected_type()
+        type_sub = 'boarding' if cat == 'boarding' else ('day' if cat == 'day' else 'play')
+        if obj.kind == 'city':
+            count = School.objects.filter(city__iexact=obj.name, type__icontains=type_sub, isActive=True).count()
+        else:
+            count = School.objects.filter(state__iexact=obj.name, type__icontains=type_sub, isActive=True).count()
+        return format_html(
+            '<strong style="color:#059669;font-size:13px;">{}</strong>'
+            '<br><small style="color:#6b7280;font-size:10.5px;">{} schools</small>',
+            count, type_sub,
+        )
+
+    # ── Column: Has Content / Published (Live) ─────────────────────────────────
+    @admin.display(boolean=True, description='Published (Live)')
     def has_content(self, obj):
-        return bool(obj.description or obj.highlight_items.exists() or obj.faq_items.exists())
+        return bool(obj.description or obj.highlight_items.all() or obj.faq_items.all())
+
+    # ── Column: Live View ─────────────────────────────────────────────────────
+    @admin.display(description='Live View')
+    def preview_link(self, obj):
+        cat = self.get_selected_type()
+        prefix = 'boarding-schools' if cat == 'boarding' else ('day-schools' if cat == 'day' else 'play-schools')
+        url = f'/{prefix}/{obj.slug}'
+        return format_html(
+            '<a href="http://localhost:3000{}" target="_blank" '
+            'style="color:#2563eb;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;">'
+            'View Live Page ↗</a>',
+            url,
+        )
 
     fieldsets = (
-        ('Location Details', {'fields': ('kind', 'name', 'slug', 'state', 'show_on_home', 'isActive')}),
-        ('Page SEO & Description', {'fields': ('title', 'metaTitle', 'description')}),
+        ('Landing Page Details', {'fields': ('kind', 'name', 'slug', 'state', 'show_on_home', 'isActive')}),
+        ('SEO & Content', {
+            'fields': ('title', 'metaTitle', 'description', 'about_text'),
+            'description': 'Description = Top Hero Banner Description. about_text = Detailed content shown in "About Boarding Schools in ..." section at the bottom of the page.'
+        }),
         ('Hero Card Image', {'fields': ('image', 'image_url')}),
     )
-
-
 # Shortlist is embedded directly inside ParentProfileAdmin below.
 # LeadMessage and EmailOTP standalone views removed as requested.
 
@@ -2068,7 +2225,6 @@ class CMSPageAdmin(admin.ModelAdmin):
     list_filter = ('category', 'is_published', 'updated_at')
     list_editable = ('is_published',)
     search_fields = ('title', 'slug', 'meta_title', 'meta_description', 'content_html')
-    prepopulated_fields = {'slug': ('title',)}
     fieldsets = (
         ('1. Page Identity & URL', {
             'fields': (('title', 'slug'), ('category', 'is_published'), 'subtitle'),
@@ -2087,3 +2243,83 @@ class CMSPageAdmin(admin.ModelAdmin):
             'description': 'JSON array of sections (e.g. [{"title": "Step 1", "body": "...", "points": ["..."]}]) and FAQs ([{"q": "...", "a": "..."}]).'
         }),
     )
+
+
+# ==============================================================================
+# Curated SEO Ranking Pages (Top 10 / Best Lists) Admin
+# ==============================================================================
+
+from .models import CuratedRankingPage, CuratedRankingItem, CuratedRankingFAQ, CuratedRankingHighlight
+
+class CuratedRankingItemInline(admin.TabularInline):
+    model = CuratedRankingItem
+    extra = 10
+    max_num = 10
+    autocomplete_fields = ['school']
+    fields = ('school', 'custom_badge')
+    verbose_name = 'Top School'
+    verbose_name_plural = 'Top 10 Schools (Select up to 10 schools below)'
+
+
+class CuratedRankingHighlightInline(admin.TabularInline):
+    model = CuratedRankingHighlight
+    extra = 1
+    fields = ('text', 'order')
+    verbose_name_plural = 'Key Highlights (Bullet Points in Hero)'
+
+
+class CuratedRankingFAQInline(admin.StackedInline):
+    model = CuratedRankingFAQ
+    extra = 1
+    fields = ('question', 'answer', 'order')
+    verbose_name_plural = 'Frequently Asked Questions (FAQs for Google Search Rich Snippet)'
+
+
+@admin.register(CuratedRankingPage)
+class CuratedRankingPageAdmin(admin.ModelAdmin):
+    list_display = (
+        'title', 'slug', 'category', 'badge',
+        'is_published', 'show_on_homepage', 'views_count', 'updated_at', 'preview_page_link'
+    )
+    list_filter = ('category', 'is_published', 'show_on_homepage', 'created_at')
+    list_editable = ('is_published', 'show_on_homepage')
+    search_fields = ('title', 'slug', 'meta_title', 'keywords', 'intro_summary')
+    inlines = [CuratedRankingItemInline, CuratedRankingHighlightInline, CuratedRankingFAQInline]
+
+    fieldsets = (
+        ('Page Basics & Category', {
+            'fields': (
+                'title', 'slug', 'category', 'badge',
+                ('is_published', 'show_on_homepage', 'order')
+            ),
+            'description': 'Main page identifiers, slug, and category placement.'
+        }),
+        ('Google SEO & Meta Data (For Ranking on Google)', {
+            'fields': (
+                'meta_title', 'meta_description', 'keywords', 'canonical_url',
+                ('hero_image', 'hero_image_url')
+            ),
+            'description': 'Critical SEO fields: Google displays meta_title as the clickable link and meta_description as the search snippet.'
+        }),
+        ('Page Intro & Editorial Content', {
+            'fields': (
+                'intro_summary',
+                'detailed_description',
+                'conclusion_text'
+            ),
+            'description': 'intro_summary = Top Hero Banner Description. detailed_description = Detailed content shown in "About" section at the bottom.'
+        }),
+    )
+
+    def schools_count(self, obj):
+        count = obj.items.count()
+        return format_html('<b>{} schools</b>', count)
+    schools_count.short_description = 'Schools'
+
+    def preview_page_link(self, obj):
+        if obj.slug:
+            path = obj.slug.lstrip('/')
+            url = f"http://localhost:3000/{path}"
+            return format_html('<a href="{}" target="_blank" style="font-weight:bold; color:#0A5C91; white-space:nowrap;">View Live Page ↗</a>', url)
+        return "-"
+    preview_page_link.short_description = 'Live View'

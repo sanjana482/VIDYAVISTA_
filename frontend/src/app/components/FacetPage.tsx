@@ -17,8 +17,9 @@ import Icon from "./Icon";
 import ScopeSections from "./browse/ScopeSections";
 import ClampedText from "./ClampedText";
 import { BOARD_LABEL, formatFee, type School } from "../data/schools";
-import { fetchAllSchools } from "../lib/schoolsApi";
+import { fetchAllSchools, mapSchool } from "../lib/schoolsApi";
 import { fetchLocationContent } from "../lib/locationsApi";
+import { fetchCuratedRankingDetail } from "../lib/rankingsApi";
 import { resolvePlace, pretty } from "../lib/places";
 import { typePlural } from "../lib/links";
 import { abs, jsonLd, schoolPath } from "../lib/seo";
@@ -46,8 +47,12 @@ async function load({ typeKey, placeSlug, facet, value }: Args) {
   const list = fx ? pool.filter(fx.match) : pool;
   const heading = `${fx?.prefix ?? ""}${typePlural(typeKey)} ${fx?.where ?? whereText(scope)}${fx?.suffix ?? ""}`;
   const path = facet ? `${scopeBase(scope)}/${facet}/${value}` : scopeBase(scope);
-  const content = place ? await fetchLocationContent(place.kind, place.name).catch(() => null) : null;
-  return { schools, scope, place, fx, list, heading, path, content };
+  const cleanPath = path.replace(/^\//, "");
+  const [content, curated] = await Promise.all([
+    place ? fetchLocationContent(place.kind, place.name).catch(() => null) : null,
+    fetchCuratedRankingDetail(cleanPath).catch(() => null),
+  ]);
+  return { schools, scope, place, fx, list, heading, path, content, curated };
 }
 
 function facts(list: School[]) {
@@ -59,10 +64,13 @@ function facts(list: School[]) {
 export async function facetMetadata(args: Args): Promise<Metadata> {
   const d = await load(args);
   if (!d) return { title: "Page not found", robots: { index: false } };
-  const title = d.content?.metaTitle || `Best ${d.heading} 2027-28 – Fees, Reviews & Admission`;
+  const title = d.curated?.meta_title || d.curated?.title || d.content?.metaTitle || `Best ${d.heading} 2027-28 – Fees, Reviews & Admission`;
   if (!d.list.length) return { title, robots: { index: false, follow: true }, alternates: { canonical: d.path } };
   const f = facts(d.list);
   const description =
+    d.curated?.meta_description ||
+    d.curated?.intro_summary ||
+    d.curated?.detailed_description ||
     d.content?.description ||
     `Compare ${d.list.length} ${typePlural(args.typeKey).toLowerCase()} ${d.fx?.where ?? whereText(d.scope)}${
       d.fx?.suffix ? d.fx.suffix.toLowerCase() : ""
@@ -73,27 +81,44 @@ export async function facetMetadata(args: Args): Promise<Metadata> {
 export default async function FacetPage(args: Args) {
   const d = await load(args);
   if (!d) notFound();
-  const { schools, scope, place, fx, list, heading, path, content } = d;
+  const { schools, scope, place, fx, list, heading, path, content, curated } = d;
   const f = facts(list);
   const noun = typePlural(args.typeKey).toLowerCase();
-  const top = [...list].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews).slice(0, 10);
+  const curatedSchools = (curated?.items ?? [])
+    .map((it) => (it.school ? ((it.school as any).schoolId && !(it.school as any).id ? mapSchool(it.school as any) : (it.school as School)) : null))
+    .filter(Boolean) as School[];
+  const top = (curatedSchools.length > 0 ? curatedSchools : [...list].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)).slice(0, 10);
+  const orderedSchools = curatedSchools.length > 0
+    ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c) => c.id === s.id))]
+    : schools;
   const initial: ListingInitial = {
     type: args.typeKey,
     ...(place ? (place.kind === "city" ? { city: place.name } : { state: place.name }) : {}),
     ...(fx?.listing ?? {}),
   };
 
-  const dynamicDescription =
-    content?.description ||
-    (list.length > 0
-      ? `Explore ${list.length} top ${noun} ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}. Compare affiliated boards (${f.boards.slice(0, 4).join(", ")})${f.min ? `, annual fees from ${formatFee(f.min)}` : ""}, campus amenities, student-teacher ratio and authentic parent reviews before applying for 2027-28 admission on VidyaVista.`
-      : "We are adding schools here. Please check a nearby place or category below.");
+  const curatedTime = curated?.updated_at ? new Date(curated.updated_at).getTime() : 0;
+  const contentTime = (content as any)?.updated_at ? new Date((content as any).updated_at).getTime() : 0;
 
-  const faqs = [
+  const defaultDesc = list.length > 0
+    ? `Explore ${list.length} top ${noun} ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}. Compare affiliated boards (${f.boards.slice(0, 4).join(", ")})${f.min ? `, annual fees from ${formatFee(f.min)}` : ""}, campus amenities, student-teacher ratio and authentic parent reviews before applying for 2027-28 admission on VidyaVista.`
+    : "We are adding schools here. Please check a nearby place or category below.";
+
+  const heroDescription =
+    (curatedTime > contentTime ? (curated?.intro_summary || content?.description) : (content?.description || curated?.intro_summary)) ||
+    defaultDesc;
+
+  const aboutDescription =
+    curated?.detailed_description ||
+    content?.about_text ||
+    heroDescription;
+
+  const customFaqs = (curated?.faqs ?? []).map((x) => ({ q: x.question, a: x.answer }));
+  const faqs = customFaqs.length > 0 ? customFaqs : [
     { q: `How many ${noun} are listed ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}?`, a: `VidyaVista lists ${list.length} ${noun} ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}.` },
     ...(f.boards.length ? [{ q: `Which boards do these ${noun} follow?`, a: `Boards available: ${f.boards.join(", ")}.` }] : []),
     ...(f.min ? [{ q: `What are the annual fees of these ${noun}?`, a: `Annual fees range from ${formatFee(f.min)}${f.max > f.min ? ` to ${formatFee(f.max)}` : ""}, depending on the school and class. Open a school’s Fees section for the full breakup.` }] : []),
-    ...(top[0] && top[0].reviews > 0 ? [{ q: `Which is the top rated school here?`, a: `${top[0].name} has a parent rating of ${top[0].rating.toFixed(1)} out of 5 from ${top[0].reviews} review${top[0].reviews === 1 ? "" : "s"}.` }] : []),
+    ...(top[0] && top[0].reviews > 0 ? [{ q: `Which is the top rated school here?`, a: `${top[0].name} has a parent rating of ${Number(top[0].rating || 0).toFixed(1)} out of 5 from ${top[0].reviews} review${top[0].reviews === 1 ? "" : "s"}.` }] : []),
   ];
 
   const typeRoot = args.typeKey === "Boarding School" ? "/boarding-schools/india" : "/";
@@ -131,14 +156,14 @@ export default async function FacetPage(args: Args) {
           </nav>
           <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">Best {heading} 2027-28</h1>
           <div className="mt-4 max-w-3xl">
-            <ClampedText text={dynamicDescription} lines={3} className="text-base leading-7 text-[#41566B] sm:text-lg" />
+            <ClampedText text={heroDescription} lines={3} className="text-base leading-7 text-[#41566B] sm:text-lg" />
           </div>
         </div>
       </section>
 
       {list.length > 0 && (
         <Suspense fallback={null}>
-          <SchoolListing schools={schools} initial={initial} showReviews={false} />
+          <SchoolListing schools={orderedSchools} initial={initial} showReviews={false} />
         </Suspense>
       )}
 
@@ -155,12 +180,27 @@ export default async function FacetPage(args: Args) {
                     <span className="block truncate text-sm text-[#707E8F]">{s.area}, {pretty(s.city)} · {BOARD_LABEL[s.board] ?? s.board}{s.fee ? ` · from ${formatFee(s.fee)}` : ""}</span>
                   </span>
                   {s.reviews > 0 && (
-                    <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-[#C8104F]"><Icon name="star" filled className="h-4 w-4" />{s.rating.toFixed(1)}</span>
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-[#C8104F]"><Icon name="star" filled className="h-4 w-4" />{Number(s.rating || 0).toFixed(1)}</span>
                   )}
                 </Link>
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {list.length > 0 && (
+        <section className="mx-auto max-w-[1720px] px-4 sm:px-6 pt-10 pb-4 lg:px-8 xl:px-12">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">About {heading}</h2>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Updated for 2027-28 Session
+            </span>
+          </div>
+          <div className="mt-4 max-w-4xl">
+            <ClampedText text={aboutDescription} lines={5} className="leading-8 text-[#4E5A68]" />
+          </div>
         </section>
       )}
 
@@ -175,6 +215,7 @@ export default async function FacetPage(args: Args) {
           <FaqList faqs={faqs} />
         </section>
       )}
+
       <Footer />
     </main>
   );

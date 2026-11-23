@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from . import admin_api as A
 from . import portal_api as P
 from . import blog_api as B
-from .views import SchoolViewSet, EnquiryViewSet, LocationViewSet, ReviewViewSet, location_detail, location_index, submit_counsellor_request, cms_page_list, cms_page_detail
+from .views import curated_ranking_list, curated_ranking_detail, SchoolViewSet, EnquiryViewSet, LocationViewSet, ReviewViewSet, location_detail, location_index, submit_counsellor_request, cms_page_list, cms_page_detail
 
 router = DefaultRouter()
 router.register("schools", SchoolViewSet, basename="school")
@@ -67,6 +67,8 @@ urlpatterns = [
     path("admin/search-autocomplete", A.search_autocomplete, name="admin_search_autocomplete"),
 
     # ---- Public API
+        path("curated-rankings/", curated_ranking_list, name="curated_ranking_list"),
+    path("curated-rankings/<path:slug>/", curated_ranking_detail, name="curated_ranking_detail"),
     path("cms-pages/", cms_page_list, name="cms_page_list"),
     path("cms-pages/<slug:slug>/", cms_page_detail, name="cms_page_detail"),
     path("counsellor-request/", submit_counsellor_request, name="counsellor_request"),

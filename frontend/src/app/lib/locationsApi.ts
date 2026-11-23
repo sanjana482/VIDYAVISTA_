@@ -14,10 +14,12 @@ export type LocationContent = {
   title: string;
   metaTitle: string;
   description: string;
+  about_text?: string;
   photos: string[];
   highlights?: string[];
   cover?: string;
   faqs: { q: string; a: string }[];
+  updated_at?: string;
 };
 
 export type IndexCity = { name: string; slug: string; count: number; types: Record<string, number>; boards: Record<string, number> };
@@ -55,9 +57,12 @@ export function resolveContent(loc: ActiveLocation, content: LocationContent | n
 
 export const fillPhotos = (photos: string[]) => [...photos, ...DEFAULT_PHOTOS.filter((p) => !photos.includes(p))].slice(0, 3);
 
+const CACHE_CONFIG: RequestInit =
+  process.env.NODE_ENV === "development" ? { cache: "no-store" } : { next: { revalidate: 86400 } };
+
 export async function fetchLocationContent(kind: LocationKind, name: string): Promise<LocationContent | null> {
   try {
-    const res = await fetch(`${API_URL}/locations/${kind}/${slugify(name)}`, { next: { revalidate: 86400 } });
+    const res = await fetch(`${API_URL}/locations/${kind}/${slugify(name)}`, CACHE_CONFIG);
     if (!res.ok) return null;
     return (await res.json()).data as LocationContent;
   } catch {
@@ -67,7 +72,7 @@ export async function fetchLocationContent(kind: LocationKind, name: string): Pr
 
 export async function fetchLocationIndex(): Promise<IndexState[]> {
   try {
-    const res = await fetch(`${API_URL}/locations/index`, { next: { revalidate: 86400 } });
+    const res = await fetch(`${API_URL}/locations/index`, CACHE_CONFIG);
     if (!res.ok) return [];
     return (await res.json()).data as IndexState[];
   } catch {
@@ -79,11 +84,11 @@ export type HomePlace = { name: string; image: string };
 
 export async function fetchHomeLocations(): Promise<{ states: HomePlace[]; cities: HomePlace[] }> {
   try {
-    const res = await fetch(`${API_URL}/locations/?page_size=100`, { next: { revalidate: 86400 } });
+    const res = await fetch(`${API_URL}/locations/?show_on_home=true&page_size=50`, CACHE_CONFIG);
     if (!res.ok) return { states: [], cities: [] };
     const json = await res.json();
     const rows = (json.results ?? json.data ?? []) as { kind: LocationKind; name: string; cover?: string; show_on_home?: boolean }[];
-    const pick = (k: LocationKind) => rows.filter((r) => r.kind === k && r.show_on_home && r.cover).map((r) => ({ name: r.name, image: r.cover as string }));
+    const pick = (k: LocationKind) => rows.filter((r) => r.kind === k && (r.show_on_home ?? true) && r.cover).map((r) => ({ name: r.name, image: r.cover as string }));
     return { states: pick("state"), cities: pick("city") };
   } catch {
     return { states: [], cities: [] };
