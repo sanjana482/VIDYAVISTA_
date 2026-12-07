@@ -12,7 +12,16 @@ from .serializers import SchoolSerializer, SchoolListSerializer, EnquirySerializ
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
-def health(request): return Response({'ok':True,'service':'VidyaVista API','database':'configured'})
+def health(request):
+    from django.conf import settings
+    db_conf = settings.DATABASES.get('default', {})
+    db_host = db_conf.get('HOST', '')
+    db_name = db_conf.get('NAME', '')
+    try:
+        cnt = School.objects.count()
+        return Response({'ok': True, 'service': 'VidyaVista API', 'database': 'connected', 'host': db_host, 'name': db_name, 'schools': cnt})
+    except Exception as e:
+        return Response({'ok': False, 'service': 'VidyaVista API', 'database': 'error', 'host': db_host, 'name': db_name, 'error': f'{type(e).__name__}: {str(e)}'}, status=500)
 
 
 @api_view(['POST'])
