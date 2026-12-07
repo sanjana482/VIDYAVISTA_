@@ -24,10 +24,8 @@ export type BlogPost = BlogCardData & {
   related: BlogCardData[];
 };
 
-const REVALIDATE = process.env.NODE_ENV === "development" ? 30 : 3600;
-
 async function get(path: string) {
-  return fetch(`${API_URL}${path}`, { next: { revalidate: REVALIDATE, tags: ["blog"] } });
+  return fetch(`${API_URL}${path}`, { cache: "no-store" });
 }
 
 export async function fetchPosts(limit?: number): Promise<{ posts: BlogCardData[]; categories: string[] }> {

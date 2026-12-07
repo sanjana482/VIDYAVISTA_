@@ -69,7 +69,7 @@ export default function CMSPageLayout({
 
           {page.content_html && (
             <div
-              className="mt-6 max-w-3xl text-base text-[#4E5A68] leading-relaxed prose prose-slate"
+              className="vv-prose mt-6 max-w-4xl text-base text-[#4E5A68] leading-relaxed"
               dangerouslySetInnerHTML={{ __html: page.content_html }}
             />
           )}
@@ -130,15 +130,53 @@ export default function CMSPageLayout({
                   key={idx}
                   className="rounded-2xl border border-[#E1E7EE] bg-white p-6 sm:p-8 shadow-sm hover:border-[#0795DC]/40 transition"
                 >
+                  {sec.image && (
+                    <div className="mb-4 overflow-hidden rounded-xl bg-[#EEF4FA]">
+                      <img src={sec.image} alt={sec.title} className="h-48 w-full object-cover" />
+                    </div>
+                  )}
                   <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#E1F1FA] text-xs font-bold text-[#0A5C91] mb-3">
                     0{idx + 1}
                   </div>
                   <h3 className="text-xl font-bold text-[#0B2A47]">
                     {sec.title}
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[#4E5A68]">
-                    {sec.body}
-                  </p>
+                  {sec.html ? (
+                    <div
+                      className="vv-prose mt-2 text-sm leading-relaxed text-[#4E5A68]"
+                      dangerouslySetInnerHTML={{ __html: sec.html }}
+                    />
+                  ) : sec.body ? (
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#4E5A68]">
+                      {sec.body}
+                    </p>
+                  ) : null}
+                  {sec.table && (sec.table.headers?.length || sec.table.rows?.length) ? (
+                    <div className="mt-4 overflow-x-auto rounded-xl border border-[#E1E7EE]">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        {Array.isArray(sec.table.headers) && sec.table.headers.length > 0 && (
+                          <thead className="bg-[#F0F7FC] text-[#0A5C91] font-bold">
+                            <tr>
+                              {sec.table.headers.map((h: string, hi: number) => (
+                                <th key={hi} className="px-3.5 py-2.5 border-b border-[#E1E7EE]">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                        )}
+                        {Array.isArray(sec.table.rows) && sec.table.rows.length > 0 && (
+                          <tbody className="divide-y divide-[#F1F5F9]">
+                            {sec.table.rows.map((row: string[], ri: number) => (
+                              <tr key={ri} className="hover:bg-[#F8FBFE]">
+                                {row.map((cell: string, ci: number) => (
+                                  <td key={ci} className="px-3.5 py-2.5 text-[#4E5A68]">{cell}</td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        )}
+                      </table>
+                    </div>
+                  ) : null}
                   {Array.isArray(sec.points) && sec.points.length > 0 && (
                     <ul className="mt-4 space-y-2 border-t border-[#F1F5F9] pt-4">
                       {sec.points.map((pt: string, pIdx: number) => (

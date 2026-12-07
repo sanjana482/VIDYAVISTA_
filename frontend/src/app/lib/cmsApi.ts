@@ -2,8 +2,11 @@ import { API_URL } from "./api";
 
 export type CMSSection = {
   title: string;
-  body: string;
+  body?: string;
+  html?: string;
+  image?: string;
   points?: string[];
+  table?: { headers?: string[]; rows?: string[][] };
 };
 
 export type CMSFaq = {

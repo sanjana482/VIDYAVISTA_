@@ -10,7 +10,8 @@ import { abs, jsonLd } from "../../lib/seo";
 type Props = { params: { slug: string } };
 
 // Posts are not hard-coded: any post published in Django admin gets its own page on first visit.
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 export const dynamicParams = true;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

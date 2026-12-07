@@ -1,19 +1,49 @@
-// Turns the "Article" box in Admin > Blog posts into a visual editor (bold, headings, lists, links, tables).
-document.addEventListener('DOMContentLoaded', function () {
-  var el = document.querySelector('textarea.vv-blog-editor');
-  if (!el || typeof ClassicEditor === 'undefined') return;
-  ClassicEditor.create(el, {
-    toolbar: ['heading', '|', 'bold', 'italic', 'link', '|', 'bulletedList', 'numberedList', 'blockQuote', 'insertTable', '|', 'undo', 'redo'],
-    heading: {
-      options: [
-        { model: 'paragraph', title: 'Paragraph', class: 'ck-heading_paragraph' },
-        { model: 'heading2', view: 'h2', title: 'Heading', class: 'ck-heading_heading2' },
-        { model: 'heading3', view: 'h3', title: 'Sub-heading', class: 'ck-heading_heading3' },
-      ],
-    },
-  }).then(function (editor) {
-    editor.editing.view.change(function (writer) {
-      writer.setStyle('min-height', '420px', editor.editing.view.document.getRoot());
+// Visual + HTML Source Editor (Jodit) for Blog Articles & CMS Editorial Body.
+// Supports H1-H4, Paragraph, Text & Background Colors, Tables, Images, Links, and </> HTML Source toggle.
+(function () {
+  function initEditors() {
+    if (typeof Jodit === 'undefined') {
+      setTimeout(initEditors, 100);
+      return;
+    }
+    var areas = document.querySelectorAll('textarea.vv-blog-editor, textarea.vv-rich-editor');
+    areas.forEach(function (el) {
+      if (el.dataset.vvJoditDone) return;
+      el.dataset.vvJoditDone = '1';
+      Jodit.make(el, {
+        height: 440,
+        toolbarAdaptive: false,
+        buttons: [
+          'source', '|',
+          'bold', 'italic', 'underline', 'strikethrough', '|',
+          'paragraph', 'fontsize', 'brush', '|',
+          'ul', 'ol', 'align', '|',
+          'table', 'image', 'link', 'hr', '|',
+          'undo', 'redo', 'fullsize'
+        ],
+        controls: {
+          paragraph: {
+            list: {
+              p: 'Paragraph',
+              h1: 'Heading 1 (H1)',
+              h2: 'Heading 2 (H2)',
+              h3: 'Heading 3 (H3)',
+              h4: 'Heading 4 (H4)',
+              blockquote: 'Quote'
+            }
+          }
+        },
+        uploader: { insertImageAsBase64URI: true },
+        askBeforePasteHTML: false,
+        askBeforePasteFromWord: false,
+        defaultActionOnPaste: 'insert_clear_html'
+      });
     });
-  }).catch(function (e) { console.error(e); });
-});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initEditors);
+  } else {
+    initEditors();
+  }
+})();

@@ -2249,8 +2249,18 @@ class CounsellorLeadAdmin(admin.ModelAdmin):
 from . import blog_admin  # noqa: E402,F401  (registers Blog posts in the admin)
 
 
+class CMSPageForm(forms.ModelForm):
+    class Meta:
+        model = CMSPage
+        fields = '__all__'
+        widgets = {
+            'content_html': forms.Textarea(attrs={'rows': 16, 'class': 'vv-rich-editor'}),
+        }
+
+
 @admin.register(CMSPage)
 class CMSPageAdmin(admin.ModelAdmin):
+    form = CMSPageForm
     list_display = ('title', 'slug', 'category', 'meta_title', 'is_published', 'updated_at')
     list_filter = ('category', 'is_published', 'updated_at')
     list_editable = ('is_published',)
@@ -2264,15 +2274,25 @@ class CMSPageAdmin(admin.ModelAdmin):
             'fields': (('meta_title', 'canonical_url'), 'meta_description'),
             'description': 'Keep meta title under 60 chars and description under 160 chars for best Google click-through rate.'
         }),
-        ('3. Main Editorial Body', {
+        ('3. Main Editorial Body (Visual Editor + HTML + Tables + Photos + Colors)', {
             'fields': ('content_html',),
-            'description': 'Primary content or overview text shown at the top of the page.'
+            'description': 'Write visually with headings, colors, tables, photos, or click </> Source to paste HTML.'
         }),
-        ('4. Structured Sections & FAQs', {
+        ('4. Content Boxes & FAQs (No-Code Visual Builder)', {
             'fields': ('sections', 'faqs'),
-            'description': 'JSON array of sections (e.g. [{"title": "Step 1", "body": "...", "points": ["..."]}]) and FAQs ([{"q": "...", "a": "..."}]).'
+            'description': 'Add content boxes (with optional photos, bullets, tables, or HTML) and FAQs without writing JSON.'
         }),
     )
+
+    class Media:
+        css = {
+            'all': ('https://cdnjs.cloudflare.com/ajax/libs/jodit/3.24.9/jodit.min.css',)
+        }
+        js = (
+            'https://cdnjs.cloudflare.com/ajax/libs/jodit/3.24.9/jodit.min.js',
+            'schools/blog_editor.js',
+            'schools/cms_builder.js',
+        )
 
 
 # ==============================================================================
