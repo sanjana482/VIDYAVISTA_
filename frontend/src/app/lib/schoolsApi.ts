@@ -63,7 +63,7 @@ export const mapSchool = (d: ApiSchool): School => ({
   admissionLastDate: d.admissionLastDate || undefined,
 });
 
-const REVALIDATE = process.env.NODE_ENV === "development" ? 3600 : 86400;
+const REVALIDATE = process.env.NODE_ENV === "development" ? 60 : 300;
 const PAGE = 300; // schools per request
 
 let cachedSchools: School[] | null = null;

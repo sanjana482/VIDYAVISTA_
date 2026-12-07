@@ -23,8 +23,8 @@ import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
 import { fetchPosts } from "./lib/blogApi";
 import { fetchCMSPage } from "./lib/cmsApi";
 
-// Cached for 24 hours (86400s) to prevent Vercel ISR spikes; use /api/revalidate for instant updates.
-export const revalidate = 86400;
+// Revalidate every 5 minutes so stale empty states never persist; use /api/revalidate for instant updates.
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: { absolute: "VidyaVista | Find the Best Day & Boarding Schools in India" },
