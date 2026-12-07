@@ -31,7 +31,7 @@ export type CMSPageData = {
 export async function fetchCMSPage(slug: string): Promise<CMSPageData | null> {
   try {
     const res = await fetch(`${API_URL}/cms-pages/${slug}/`, {
-      next: { revalidate: 3600 },
+      cache: "no-store",
     });
     if (!res.ok) return null;
     const json = await res.json();

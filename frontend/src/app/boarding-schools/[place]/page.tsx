@@ -3,7 +3,8 @@ import FacetPage, { facetMetadata } from "../../components/FacetPage";
 
 type Props = { params: { place: string } };
 
-export const revalidate = 86400;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 // /boarding-schools/india = "Best Boarding Schools in India" (hub with every category).
 // Any other value is a state or a city, handled by the same page as before.

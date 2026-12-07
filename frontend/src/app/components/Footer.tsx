@@ -1,11 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import FooterLocationLinks, { type FooterContext } from "./FooterLocationLinks";
 import Icon from "./Icon";
 import { openCounsellorModal } from "../lib/counsellor";
+import { API_URL } from "../lib/api";
 
 type BrowseTab = "region" | "board" | "popular";
 
@@ -166,6 +167,22 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
   const [boardCity, setBoardCity] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [supportEmail, setSupportEmail] = useState("hello@vidyavista.in");
+  const [supportPhone, setSupportPhone] = useState("+91 91723 93083");
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_URL}/cms-pages/homepage/`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!active || !j?.data?.sections) return;
+        const sec = j.data.sections;
+        if (sec.support_email) setSupportEmail(sec.support_email);
+        if (sec.support_phone) setSupportPhone(sec.support_phone);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const browseItems =
     activeTab === "region" ? regions : activeTab === "board" ? boards : popular;
@@ -299,8 +316,14 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
             </form>
 
             <div className="mt-4 space-y-2 text-sm text-[#CDD4DD]">
-              <p className="flex items-center gap-2"><Icon name="mail" className="h-4 w-4" /> hello@vidyavista.example</p>
-              <p className="flex items-center gap-2"><Icon name="phone" className="h-4 w-4" /> Contact details coming soon</p>
+              <p className="flex items-center gap-2">
+                <Icon name="mail" className="h-4 w-4" />
+                <a href={`mailto:${supportEmail}`} className="hover:text-white transition">{supportEmail}</a>
+              </p>
+              <p className="flex items-center gap-2">
+                <Icon name="phone" className="h-4 w-4" />
+                <a href={`tel:${supportPhone.replace(/[^+\d]/g, "")}`} className="hover:text-white transition">{supportPhone}</a>
+              </p>
             </div>
           </div>
 

@@ -3,7 +3,8 @@ import FacetPage, { facetMetadata } from "../../../../components/FacetPage";
 type Props = { params: { place: string; facet: string; value: string } };
 
 // e.g. /day-schools/<place>/board/cbse, /gender/girls, /fees/under-50000, /area/<area>
-export const revalidate = 86400;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 export const dynamicParams = true;
 
 export const generateMetadata = ({ params }: Props) =>

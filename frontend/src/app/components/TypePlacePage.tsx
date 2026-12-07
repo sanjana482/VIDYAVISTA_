@@ -56,11 +56,12 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
   const P = pretty(data.place.name);
   if (!data.list.length) return { title: `${typePlural(typeKey)} in ${P}`, robots: { index: false, follow: true } };
   const f = facts(typeKey, P, data.list);
-  const title = data.curated?.meta_title || data.curated?.title || `Best ${typePlural(typeKey)} in ${P} 2027-28 – Fees, Reviews & Admission`;
+  const title = data.curated?.meta_title || data.curated?.title || data.content?.metaTitle || data.content?.title || `Best ${typePlural(typeKey)} in ${P} 2027-28 – Fees, Reviews & Admission`;
   const description =
     data.curated?.meta_description ||
     data.curated?.intro_summary ||
     data.curated?.detailed_description ||
+    data.content?.description ||
     `Compare ${data.list.length} ${f.label}${data.list.length === 1 ? "" : "s"} in ${P}: ${f.boards.join(", ")}${
       f.min ? `, annual fees from ${formatFee(f.min)}` : ""
     }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;

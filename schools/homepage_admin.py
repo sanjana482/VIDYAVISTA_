@@ -85,6 +85,11 @@ def homepage_content_view(request):
         hero_title_line1 = request.POST.get("hero_title_line1", "").strip()
         hero_title_line2 = request.POST.get("hero_title_line2", "").strip()
         hero_subtitle = request.POST.get("hero_subtitle", "").strip()
+        meta_title = request.POST.get("meta_title", "").strip()
+        meta_description = request.POST.get("meta_description", "").strip()
+        support_email = request.POST.get("support_email", "").strip()
+        support_phone = request.POST.get("support_phone", "").strip()
+        support_whatsapp = request.POST.get("support_whatsapp", "").strip()
 
         new_state_images = {}
         for name in BOARDING_STATES:
@@ -110,16 +115,21 @@ def homepage_content_view(request):
         page.subtitle = hero_badge or "A Brighter Future Begins Here"
         page.title = hero_title_line1 or "Find the School"
         page.content_html = hero_subtitle
+        page.meta_title = meta_title
+        page.meta_description = meta_description
         page.sections = {
             "hero_title_line2": hero_title_line2 or "That Feels Right.",
             "state_images": new_state_images,
             "city_images": new_city_images,
+            "support_email": support_email,
+            "support_phone": support_phone,
+            "support_whatsapp": support_whatsapp,
         }
         page.faqs = new_faqs
         page.is_published = True
         page.save()
 
-        messages.success(request, "Homepage content, state/city card images, and FAQs saved successfully!")
+        messages.success(request, "Homepage SEO, content, support contact, card images, and FAQs saved successfully!")
         return redirect("vv_homepage_content")
 
     faqs = page.faqs if isinstance(page.faqs, list) and len(page.faqs) > 0 else DEFAULT_FAQS
@@ -131,6 +141,11 @@ def homepage_content_view(request):
         "hero_title_line1": page.title or "Find the School",
         "hero_title_line2": sections.get("hero_title_line2") or "That Feels Right.",
         "hero_subtitle": page.content_html or "Explore schools, compare facilities and fees, and find a learning environment where your child can learn, grow and shine.",
+        "meta_title": page.meta_title or "VidyaVista | Find the Best Day & Boarding Schools in India",
+        "meta_description": page.meta_description or "Search day, boarding and day-cum-boarding schools across India. Compare fees, CBSE / ICSE / IB boards, facilities and parent reviews, then enquire for 2027-28 admission.",
+        "support_email": sections.get("support_email") or "hello@vidyavista.in",
+        "support_phone": sections.get("support_phone") or "+91 91723 93083",
+        "support_whatsapp": sections.get("support_whatsapp") or "9172393083",
         "states": _pair_list(BOARDING_STATES, state_images),
         "cities": _pair_list(POPULAR_CITIES, city_images),
         "faqs": faqs,

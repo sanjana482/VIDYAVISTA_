@@ -23,15 +23,25 @@ import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
 import { fetchPosts } from "./lib/blogApi";
 import { fetchCMSPage } from "./lib/cmsApi";
 
-// Revalidate every 5 minutes so stale empty states never persist; use /api/revalidate for instant updates.
-export const revalidate = 300;
+// Always render fresh homepage SEO, content, card images, FAQs, and featured schools
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
-export const metadata: Metadata = {
-  title: { absolute: "VidyaVista | Find the Best Day & Boarding Schools in India" },
-  description:
-    "Search day, boarding and day-cum-boarding schools across India. Compare fees, CBSE / ICSE / IB boards, facilities and parent reviews, then enquire for 2027-28 admission.",
-  alternates: { canonical: "/" },
-};
+const DEFAULT_HOME_TITLE = "VidyaVista | Find the Best Day & Boarding Schools in India";
+const DEFAULT_HOME_DESC =
+  "Search day, boarding and day-cum-boarding schools across India. Compare fees, CBSE / ICSE / IB boards, facilities and parent reviews, then enquire for 2027-28 admission.";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const cms = await fetchCMSPage("homepage").catch(() => null);
+  const title = cms?.meta_title?.trim() || DEFAULT_HOME_TITLE;
+  const description = cms?.meta_description?.trim() || DEFAULT_HOME_DESC;
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: "/" },
+    openGraph: { title, description, url: "/", type: "website" },
+  };
+}
 
 export default async function Home() {
   const [schools, { posts }, homepageCms] = await Promise.all([

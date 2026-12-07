@@ -47,6 +47,14 @@ class SchoolForm(forms.ModelForm):
         required=False, label='Additional facilities',
         help_text='Enter any additional facilities not listed above, separated by commas (e.g. Robotics Lab, Horse Riding).',
     )
+    seo_meta_title = forms.CharField(
+        required=False, label='SEO Meta Title', max_length=200,
+        help_text='Optional custom Google Search title for this school profile page (leave blank to auto-generate).',
+    )
+    seo_meta_description = forms.CharField(
+        required=False, label='SEO Meta Description', widget=forms.Textarea(attrs={'rows': 2}),
+        help_text='Optional custom Google Search meta description for this school profile page (leave blank to auto-generate).',
+    )
 
     class Meta:
         model = School
@@ -62,6 +70,9 @@ class SchoolForm(forms.ModelForm):
         choices = list(FACILITY_CHOICES) + [c for c in current if c not in FACILITY_CHOICES]
         self.fields['facilities'].choices = [(c, c) for c in choices]
         self.initial['facilities'] = current
+        prof = (self.instance.profile if self.instance and self.instance.pk and isinstance(self.instance.profile, dict) else {}) or {}
+        self.initial['seo_meta_title'] = prof.get('metaTitle', '')
+        self.initial['seo_meta_description'] = prof.get('metaDescription', '')
 
     def clean(self):
         data = super().clean()
@@ -72,6 +83,24 @@ class SchoolForm(forms.ModelForm):
                 picked.append(item)
         data['facilities'] = picked
         return data
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        prof = dict(obj.profile or {}) if isinstance(obj.profile, dict) else {}
+        mt = (self.cleaned_data.get('seo_meta_title') or '').strip()
+        md = (self.cleaned_data.get('seo_meta_description') or '').strip()
+        if mt:
+            prof['metaTitle'] = mt
+        else:
+            prof.pop('metaTitle', None)
+        if md:
+            prof['metaDescription'] = md
+        else:
+            prof.pop('metaDescription', None)
+        obj.profile = prof
+        if commit:
+            obj.save()
+        return obj
 
 
 class FeeComponentInline(admin.TabularInline):
@@ -220,6 +249,7 @@ class SchoolAdmin(admin.ModelAdmin):
         ('6. School details', {'fields': (('established', 'students', 'teachers'), 'campus', 'facilities', 'extra_facilities')}),
         ('7. Social media links', {'fields': ('youtube_url', 'facebook_url', 'instagram_url', 'x_url', 'linkedin_url', 'other_url')}),
         ('8. Fees (yearly)', {'fields': (('feeMin', 'feeMax'), 'feeUpdated', 'feeNote')}),
+        ('9. SEO Settings (Meta Title & Description)', {'fields': ('seo_meta_title', 'seo_meta_description')}),
         ('Ratings (auto, parents ke reviews se)', {'fields': (('rating', 'reviews'),), 'classes': ('collapse',)}),
         ('Old data (purana JSON, ab use mat karo)', {'fields': ('highlights', 'faqs', 'gallery'), 'classes': ('collapse',)}),
     )

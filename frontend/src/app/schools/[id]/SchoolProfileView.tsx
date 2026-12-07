@@ -41,8 +41,8 @@ export async function schoolMetadata(param: string, section?: Section): Promise<
   const place = `${s.area}, ${s.city}`;
   const META: Record<Section | "about", [string, string]> = {
     about: [
-      `${s.name}, ${s.area} – Fees, Admission 2027-28 & Reviews`,
-      `${s.name} is a ${s.board} ${s.type.toLowerCase()} in ${place}. Annual fees ${range}. See fees, facilities, admission process and parent reviews.`,
+      s.profile?.metaTitle?.trim() || `${s.name}, ${s.area} – Fees, Admission 2027-28 & Reviews`,
+      s.profile?.metaDescription?.trim() || `${s.name} is a ${s.board} ${s.type.toLowerCase()} in ${place}. Annual fees ${range}. See fees, facilities, admission process and parent reviews.`,
     ],
     fees: [
       `${s.name} Fees 2027-28 – Class-wise Fee Structure`,

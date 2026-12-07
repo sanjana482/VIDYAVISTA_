@@ -68,8 +68,7 @@ export type CuratedRankingPageSummary = {
   updated_at: string;
 };
 
-const CACHE_CONFIG: RequestInit =
-  process.env.NODE_ENV === "development" ? { cache: "no-store" } : { next: { revalidate: 86400 } };
+const CACHE_CONFIG: RequestInit = { cache: "no-store" };
 
 export async function fetchCuratedRankingDetail(slug: string): Promise<CuratedRankingPageDetail | null> {
   try {

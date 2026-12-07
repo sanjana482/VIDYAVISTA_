@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from .models import BlogPost, School, LocationPage, CuratedRankingPage, CuratedRankingFAQ, CuratedRankingHighlight, LocationFAQ, LocationHighlight
+from .models import BlogPost, CMSPage, School, LocationPage, CuratedRankingPage, CuratedRankingFAQ, CuratedRankingHighlight, LocationFAQ, LocationHighlight
 
 
 def _ping_frontend():
@@ -74,4 +74,9 @@ def location_faq_changed(sender, **kwargs):
 
 @receiver([post_save, post_delete], sender=LocationHighlight)
 def location_highlight_changed(sender, **kwargs):
+    _trigger()
+
+
+@receiver([post_save, post_delete], sender=CMSPage)
+def cms_page_changed(sender, **kwargs):
     _trigger()
