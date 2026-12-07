@@ -21,7 +21,7 @@ export type CMSPageData = {
   meta_description?: string;
   canonical_url?: string;
   content_html?: string;
-  sections: CMSSection[];
+  sections: CMSSection[] | Record<string, any>;
   faqs: CMSFaq[];
   is_published: boolean;
   created_at: string;

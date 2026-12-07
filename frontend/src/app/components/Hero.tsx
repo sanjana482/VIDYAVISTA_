@@ -124,7 +124,14 @@ function TickerIcon({ name, className = "h-5 w-5" }: TickerIconProps) {
   );
 }
 
-export default function Hero({ schools = [] }: { schools?: SearchSchool[] }) {
+export type HeroContent = {
+  badge?: string;
+  titleLine1?: string;
+  titleLine2?: string;
+  subtitle?: string;
+};
+
+export default function Hero({ schools = [], content }: { schools?: SearchSchool[]; content?: HeroContent }) {
   const [schoolType, setSchoolType] = useState<SchoolTypeLabel>(DEFAULT_PREF.type);
   const [selectedLocation, setSelectedLocation] = useState("");
 
@@ -282,27 +289,27 @@ export default function Hero({ schools = [] }: { schools?: SearchSchool[] }) {
             {/* Pill Badge */}
             <span className="pill inline-flex items-center gap-2 rounded-full border border-[#dbe6f3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0a69a8] shadow-sm">
               <span className="dot" />
-              A Brighter Future Begins Here
+              {content?.badge || "A Brighter Future Begins Here"}
             </span>
 
             {/* Heading */}
             <h1 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] xl:text-[50px] font-extrabold leading-[1.12] tracking-tight text-[#0f2742]">
               <span className="l block overflow-hidden pb-[0.2em] -mb-[0.14em]">
                 <span className="inline-block animate-[up_0.9s_cubic-bezier(0.2,0.8,0.2,1)_both]">
-                  Find the School
+                  {content?.titleLine1 || "Find the School"}
                 </span>
               </span>
               <span className="l block overflow-hidden pb-[0.2em] -mb-[0.14em]">
                 <span className="art-g">
-                  That Feels Right.
+                  {content?.titleLine2 || "That Feels Right."}
                 </span>
               </span>
             </h1>
 
             {/* Subtitle */}
             <p className="sub mt-3 max-w-lg text-[15px] sm:text-base leading-relaxed text-[#5b6b80]">
-              Explore schools, compare facilities and fees, and find a learning
-              environment where your child can learn, grow and shine.
+              {content?.subtitle ||
+                "Explore schools, compare facilities and fees, and find a learning environment where your child can learn, grow and shine."}
             </p>
 
             {/* Stats Counter Row */}

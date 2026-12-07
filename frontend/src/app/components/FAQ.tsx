@@ -1,12 +1,16 @@
+
 "use client";
 
 import { useState } from "react";
-import { homeFaqs as faqs } from "../data/faqs";
+import { homeFaqs as defaultFaqs } from "../data/faqs";
 import Icon from "./Icon";
 import { openCounsellorModal } from "../lib/counsellor";
 
 
-export default function FAQ() {
+export type FAQItem = { question: string; answer: string };
+
+export default function FAQ({ items }: { items?: FAQItem[] }) {
+  const faqs = items && items.length > 0 ? items : defaultFaqs;
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (

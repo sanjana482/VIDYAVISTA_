@@ -74,71 +74,37 @@ export default function FeaturedSchools({ list = [], allSchools = [] }: { list?:
   const isBoarding = activeType === "Boarding School";
   const activeLoc = (pref?.location || "").trim().toLowerCase();
 
-  let matches: School[] = [];
-  if (isBoarding) {
-    const boardingSchools = pool.filter((s) => s.type === "Boarding School");
+  // Only show schools marked isFeatured === true for the active school type
+  const featuredOfType = pool.filter((s) => {
+    if (!s.isFeatured) return false;
+    if (isBoarding) return s.type === "Boarding School";
+    if (activeType === "Play School") return s.type === "Play School";
+    return s.type === "Day School" || (s.type !== "Boarding School" && s.type !== "Play School");
+  });
+
+  // Sort by rating descending
+  featuredOfType.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+
+  let selectedList: School[] = [];
+  if (featuredOfType.length > 0) {
     if (activeLoc) {
-      const stateMatches = boardingSchools.filter(
-        (s) => stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
+      const locMatches = featuredOfType.filter((s) =>
+        isBoarding
+          ? stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
+          : s.city.toLowerCase() === activeLoc || (s.area && s.area.toLowerCase() === activeLoc) || stateFor(s).toLowerCase() === activeLoc
       );
-      if (stateMatches.length >= 4) {
-        matches = stateMatches;
+      if (locMatches.length > 0) {
+        // Show all featured schools in the selected state/city
+        selectedList = locMatches;
       } else {
-        const otherBoarding = boardingSchools.filter(
-          (s) => stateFor(s).toLowerCase() !== activeLoc && s.city.toLowerCase() !== activeLoc
-        );
-        matches = [...stateMatches, ...otherBoarding];
+        // No featured schools in selected state/city -> show up to 5 featured schools from other states/cities
+        selectedList = featuredOfType.slice(0, 5);
       }
     } else {
-      matches = boardingSchools;
-    }
-  } else {
-    const typeSchools = pool.filter((s) => s.type !== "Boarding School");
-    if (activeLoc) {
-      const cityMatches = typeSchools.filter(
-        (s) => s.city.toLowerCase() === activeLoc || (s.area && s.area.toLowerCase() === activeLoc)
-      );
-      if (cityMatches.length >= 4) {
-        matches = cityMatches;
-      } else {
-        const stateMatches = typeSchools.filter(
-          (s) =>
-            s.city.toLowerCase() !== activeLoc &&
-            (!s.area || s.area.toLowerCase() !== activeLoc) &&
-            stateFor(s).toLowerCase() === activeLoc
-        );
-        const otherDay = typeSchools.filter(
-          (s) =>
-            s.city.toLowerCase() !== activeLoc &&
-            (!s.area || s.area.toLowerCase() !== activeLoc) &&
-            stateFor(s).toLowerCase() !== activeLoc
-        );
-        matches = [...cityMatches, ...stateMatches, ...otherDay];
-      }
-    } else {
-      matches = typeSchools;
+      selectedList = featuredOfType;
     }
   }
 
-  // Prioritize isFeatured within matches, then rating
-  matches.sort((a, b) => Number(!!b.isFeatured) - Number(!!a.isFeatured) || (b.rating || 0) - (a.rating || 0));
-
-  // Ensure minimum 4 schools matching type strictly
-  const seen = new Set(matches.map((s) => s.id));
-  if (matches.length < 4) {
-    const fallbackPool = isBoarding
-      ? pool.filter((s) => s.type === "Boarding School")
-      : pool.filter((s) => s.type !== "Boarding School");
-    for (const s of fallbackPool) {
-      if (!seen.has(s.id)) {
-        seen.add(s.id);
-        matches.push(s);
-        if (matches.length >= 4) break;
-      }
-    }
-  }
-
-  const selectedList = matches.slice(0, Math.max(4, Math.min(12, matches.length)));
   const schools = selectedList.map(toCard);
   const router = useRouter();
 

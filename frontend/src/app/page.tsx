@@ -21,6 +21,7 @@ import { jsonLd } from "./lib/seo";
 import { homeFaqs } from "./data/faqs";
 import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
 import { fetchPosts } from "./lib/blogApi";
+import { fetchCMSPage } from "./lib/cmsApi";
 
 // Cached for 24 hours (86400s) to prevent Vercel ISR spikes; use /api/revalidate for instant updates.
 export const revalidate = 86400;
@@ -33,7 +34,32 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const [schools, { posts }] = await Promise.all([fetchAllSchoolsSafe(), fetchPosts(4)]);
+  const [schools, { posts }, homepageCms] = await Promise.all([
+    fetchAllSchoolsSafe(),
+    fetchPosts(4),
+    fetchCMSPage("homepage").catch(() => null),
+  ]);
+
+  const cmsSections = homepageCms && homepageCms.sections && !Array.isArray(homepageCms.sections)
+    ? (homepageCms.sections as Record<string, any>)
+    : {};
+
+  const heroContent = homepageCms
+    ? {
+        badge: homepageCms.subtitle || undefined,
+        titleLine1: homepageCms.title || undefined,
+        titleLine2: cmsSections.hero_title_line2 || undefined,
+        subtitle: homepageCms.content_html || undefined,
+      }
+    : undefined;
+
+  const stateImages = (cmsSections.state_images as Record<string, string> | undefined) || undefined;
+  const cityImages = (cmsSections.city_images as Record<string, string> | undefined) || undefined;
+
+  const faqItems =
+    homepageCms?.faqs && homepageCms.faqs.length > 0
+      ? homepageCms.faqs.map((f) => ({ question: f.q, answer: f.a }))
+      : homeFaqs;
 
   return (
     <main className="min-h-screen bg-white">
@@ -43,7 +69,7 @@ export default async function Home() {
           __html: jsonLd({
             "@context": "https://schema.org",
             "@type": "FAQPage",
-            mainEntity: homeFaqs.map((f) => ({
+            mainEntity: faqItems.map((f) => ({
               "@type": "Question",
               name: f.question,
               acceptedAnswer: { "@type": "Answer", text: f.answer },
@@ -55,7 +81,7 @@ export default async function Home() {
       <Navbar />
 
       {/* 2. Hero: Find the School That Feels Right + Integrated Image 2 Search Bar */}
-      <Hero schools={schools} />
+      <Hero schools={schools} content={heroContent} />
 
       {/* 3. Explore Schools Your Way (Image 3) */}
       <Reveal>
@@ -84,7 +110,7 @@ export default async function Home() {
 
       {/* 8. Top States for Boarding Schools & Popular Cities for Day Schools (Image 4) */}
       <Reveal>
-        <PopularLocations />
+        <PopularLocations stateImages={stateImages} cityImages={cityImages} />
       </Reveal>
 
       {/* 9. The same four questions, every city */}
@@ -115,7 +141,7 @@ export default async function Home() {
 
       {/* 15. FAQs */}
       <Reveal>
-        <FAQ />
+        <FAQ items={faqItems} />
       </Reveal>
 
       {/* 16. Footer */}

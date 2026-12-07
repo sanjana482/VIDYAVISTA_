@@ -189,6 +189,8 @@ export default async function SchoolProfileView({ param, section }: { param: str
       <Navbar />
       {/* Auto-save school city+type to cookie for next visit */}
       <SchoolPreferenceSaver schoolType={s.type} city={s.city} state={stateFor(s)} />
+
+
       <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} />
       <ProfileTabs basePath={basePath} active={show} sections={sectionIds} />
 
@@ -254,7 +256,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
             {similar.sameCity ? `Similar schools near ${s.area.split(",").slice(-1)[0].trim()}, ${s.city}` : "Similar schools you may like"}
           </h2>
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {similar.list.map((x) => (
               <Link key={x.id} href={schoolPath(x)} className="group overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white shadow-sm transition hover:-translate-y-1 hover:border-[#9ED8F5] hover:shadow-xl hover:shadow-[#0795DC]/10">
                 <div className="aspect-[16/8] overflow-hidden bg-[#E1F1FA]">

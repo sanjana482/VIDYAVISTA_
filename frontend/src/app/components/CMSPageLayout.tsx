@@ -91,7 +91,7 @@ export default function CMSPageLayout({
       </section>
 
       {/* Main Content Sections */}
-      {page.sections && page.sections.length > 0 && (
+      {Array.isArray(page.sections) && page.sections.length > 0 && (
         <section className="py-12 sm:py-16">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="grid gap-8 lg:grid-cols-2">
@@ -109,9 +109,9 @@ export default function CMSPageLayout({
                   <p className="mt-2 text-sm leading-relaxed text-[#4E5A68]">
                     {sec.body}
                   </p>
-                  {sec.points && sec.points.length > 0 && (
+                  {Array.isArray(sec.points) && sec.points.length > 0 && (
                     <ul className="mt-4 space-y-2 border-t border-[#F1F5F9] pt-4">
-                      {sec.points.map((pt, pIdx) => (
+                      {sec.points.map((pt: string, pIdx: number) => (
                         <li key={pIdx} className="flex items-start gap-2 text-xs sm:text-sm text-[#4E5A68]">
                           <span className="text-[#0795DC] mt-0.5 font-bold">&#10003;</span>
                           <span>{pt}</span>

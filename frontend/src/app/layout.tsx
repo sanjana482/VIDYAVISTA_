@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { SITE_NAME, SITE_URL, abs, jsonLd } from "./lib/seo";
 import CounsellorModal from "./components/CounsellorModal";
+import RouteLoader from "./components/RouteLoader";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -113,6 +114,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd(siteSchema) }}
         />
+        <RouteLoader />
         {children}
         <CounsellorModal />
       </body>

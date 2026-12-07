@@ -1,0 +1,267 @@
+{% extends "admin/base_site.html" %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<style>
+  .vv-hp-wrap {
+    max-width: 1240px;
+    margin: 0 auto 40px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .vv-hp-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .vv-hp-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #0b2a47;
+    margin: 0 0 4px;
+  }
+  .vv-hp-sub {
+    font-size: 12.5px;
+    color: #64748b;
+    margin: 0 0 18px;
+  }
+  .vv-hp-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 24px;
+  }
+  .vv-hp-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 900px) {
+    .vv-hp-grid-2, .vv-hp-grid-3 {
+      grid-template-columns: 1fr;
+    }
+  }
+  .vv-hp-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 5px;
+  }
+  .vv-hp-input, .vv-hp-textarea {
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 13px;
+    color: #0f172a;
+    background: #ffffff;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .vv-hp-input:focus, .vv-hp-textarea:focus {
+    outline: none;
+    border-color: #0795dc;
+    box-shadow: 0 0 0 3px rgba(7, 149, 220, 0.12);
+  }
+  .vv-hp-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .vv-hp-row-label {
+    width: 130px;
+    flex-shrink: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+  }
+  .vv-hp-thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    object-fit: cover;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    flex-shrink: 0;
+  }
+  .vv-hp-btn-save {
+    background: linear-gradient(135deg, #0a5c91 0%, #0795dc 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 24px;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(7, 149, 220, 0.25);
+  }
+  .vv-hp-btn-save:hover {
+    opacity: 0.94;
+  }
+  .vv-hp-faq-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+  }
+  .vv-hp-btn-sm {
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0b2a47;
+  }
+  .vv-hp-btn-del {
+    border-color: #fecdd3;
+    background: #fff1f2;
+    color: #be123c;
+  }
+</style>
+
+<div class="vv-hp-wrap">
+  <form method="post" action="">
+    {% csrf_token %}
+
+    <!-- 1. Edit Homepage Content -->
+    <div class="vv-hp-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+        <div>
+          <h2 class="vv-hp-title">Edit Homepage Content</h2>
+          <p class="vv-hp-sub" style="margin-bottom:0;">Customize the hero banner text, badge, and headline shown on the VidyaVista homepage.</p>
+        </div>
+        <a href="https://vidyavista.vercel.app" target="_blank" rel="noreferrer" class="vv-hp-btn-sm">
+          View Live Website ↗
+        </a>
+      </div>
+
+      <div class="vv-hp-grid-3" style="margin-bottom:14px;">
+        <div>
+          <label class="vv-hp-label" for="hero_badge">Hero Pill Badge</label>
+          <input id="hero_badge" name="hero_badge" type="text" class="vv-hp-input" value="{{ hero_badge }}" placeholder="A Brighter Future Begins Here" />
+        </div>
+        <div>
+          <label class="vv-hp-label" for="hero_title_line1">Hero Title (Line 1)</label>
+          <input id="hero_title_line1" name="hero_title_line1" type="text" class="vv-hp-input" value="{{ hero_title_line1 }}" placeholder="Find the School" />
+        </div>
+        <div>
+          <label class="vv-hp-label" for="hero_title_line2">Hero Title (Line 2 Highlight)</label>
+          <input id="hero_title_line2" name="hero_title_line2" type="text" class="vv-hp-input" value="{{ hero_title_line2 }}" placeholder="That Feels Right." />
+        </div>
+      </div>
+
+      <div>
+        <label class="vv-hp-label" for="hero_subtitle">Hero Subtitle / Description</label>
+        <textarea id="hero_subtitle" name="hero_subtitle" rows="2" class="vv-hp-textarea" placeholder="Explore schools, compare facilities and fees...">{{ hero_subtitle }}</textarea>
+      </div>
+    </div>
+
+    <!-- 2. Top States for Boarding Schools — Card Images -->
+    <div class="vv-hp-card">
+      <h2 class="vv-hp-title">Top States for Boarding Schools — Card Images</h2>
+      <p class="vv-hp-sub">Set custom image URLs for any state card shown under "Top States for Boarding Schools" on the homepage (leave blank to use default).</p>
+
+      <div class="vv-hp-grid-2">
+        {% for item in states %}
+        <div class="vv-hp-row">
+          <span class="vv-hp-row-label">{{ item.name }}</span>
+          <input
+            type="url"
+            name="state_img_{{ item.key }}"
+            value="{{ item.url }}"
+            placeholder="Image URL (optional override)"
+            class="vv-hp-input"
+            oninput="var img=this.nextElementSibling; if(this.value){img.src=this.value;img.style.display='block';}else{img.style.display='none';}"
+          />
+          <img
+            src="{{ item.url }}"
+            alt="{{ item.name }}"
+            class="vv-hp-thumb"
+            style="{% if not item.url %}display:none;{% endif %}"
+            onerror="this.style.display='none'"
+          />
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- 3. Popular Cities for Day Schools — Card Images -->
+    <div class="vv-hp-card">
+      <h2 class="vv-hp-title">Popular Cities for Day Schools — Card Images</h2>
+      <p class="vv-hp-sub">Set custom image URLs for any city card shown under "Popular Cities for Day Schools" on the homepage (leave blank to use default).</p>
+
+      <div class="vv-hp-grid-2">
+        {% for item in cities %}
+        <div class="vv-hp-row">
+          <span class="vv-hp-row-label">{{ item.name }}</span>
+          <input
+            type="url"
+            name="city_img_{{ item.key }}"
+            value="{{ item.url }}"
+            placeholder="Image URL (optional override)"
+            class="vv-hp-input"
+            oninput="var img=this.nextElementSibling; if(this.value){img.src=this.value;img.style.display='block';}else{img.style.display='none';}"
+          />
+          <img
+            src="{{ item.url }}"
+            alt="{{ item.name }}"
+            class="vv-hp-thumb"
+            style="{% if not item.url %}display:none;{% endif %}"
+            onerror="this.style.display='none'"
+          />
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- 4. Homepage FAQs -->
+    <div class="vv-hp-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+        <div>
+          <h2 class="vv-hp-title">Homepage FAQs</h2>
+          <p class="vv-hp-sub" style="margin-bottom:0;">Manage the Frequently Asked Questions displayed on the VidyaVista homepage.</p>
+        </div>
+        <button type="button" class="vv-hp-btn-sm" onclick="addFaqRow()">+ Add FAQ</button>
+      </div>
+
+      <div id="vv-faq-list">
+        {% for f in faqs %}
+        <div class="vv-hp-faq-item">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+            <label class="vv-hp-label" style="margin:0;">Question</label>
+            <button type="button" class="vv-hp-btn-sm vv-hp-btn-del" onclick="this.closest('.vv-hp-faq-item').remove()">Remove</button>
+          </div>
+          <input type="text" name="faq_q" value="{{ f.q }}" class="vv-hp-input" placeholder="Enter question..." style="margin-bottom:10px;" />
+          <label class="vv-hp-label">Answer</label>
+          <textarea name="faq_a" rows="2" class="vv-hp-textarea" placeholder="Enter answer...">{{ f.a }}</textarea>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-start;">
+      <button type="submit" class="vv-hp-btn-save">Save Homepage Content</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  function addFaqRow() {
+    var list = document.getElementById("vv-faq-list");
+    var div = document.createElement("div");
+    div.className = "vv-hp-faq-item";
+    div.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">' +
+        '<label class="vv-hp-label" style="margin:0;">Question</label>' +
+        '<button type="button" class="vv-hp-btn-sm vv-hp-btn-del" onclick="this.closest(\'.vv-hp-faq-item\').remove()">Remove</button>' +
+      '</div>' +
+      '<input type="text" name="faq_q" value="" class="vv-hp-input" placeholder="Enter question..." style="margin-bottom:10px;" />' +
+      '<label class="vv-hp-label">Answer</label>' +
+      '<textarea name="faq_a" rows="2" class="vv-hp-textarea" placeholder="Enter answer..."></textarea>';
+    list.appendChild(div);
+  }
+</script>
+{% endblock %}

@@ -44,7 +44,10 @@ DEBUG_PROPAGATE_EXCEPTIONS = False
 ROOT_URLCONF = 'config.urls'
 TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS': [BASE_DIR / 'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.debug','django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
 WSGI_APPLICATION = 'config.wsgi.application'
-DATABASES = {'default': dj_database_url.config(default=os.getenv('DATABASE_URL','sqlite:///' + str(BASE_DIR / 'db.sqlite3')), conn_max_age=600, ssl_require=not DEBUG and os.getenv('DATABASE_URL','').startswith('postgres'))}
+_db_url = os.getenv('DATABASE_URL', '')
+_db_host = _db_url.split('@')[-1].split('/')[0].split(':')[0] if '@' in _db_url else ''
+_ssl_req = (not DEBUG) and _db_url.startswith('postgres') and ('.' in _db_host)
+DATABASES = {'default': dj_database_url.config(default=_db_url or ('sqlite:///' + str(BASE_DIR / 'db.sqlite3')), conn_max_age=600, ssl_require=_ssl_req)}
 AUTH_PASSWORD_VALIDATORS = [
  {'NAME':'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
  {'NAME':'django.contrib.auth.password_validation.MinimumLengthValidator'},
@@ -111,6 +114,7 @@ JAZZMIN_SETTINGS = {
     ],
     "topmenu_links": [
         {"name": "Dashboard", "url": "admin:index"},
+        {"name": "Homepage Content", "url": "/admin/homepage-content/"},
         {"name": "Counsellor Leads", "model": "schools.CounsellorLead"},
         {"name": "School Owners & Approvals", "model": "schools.SchoolAccount"},
         {"name": "Parent Accounts", "model": "schools.ParentProfile"},
@@ -118,6 +122,15 @@ JAZZMIN_SETTINGS = {
         {"name": "Enquiries & Leads", "model": "schools.Enquiry"},
         {"name": "View Website", "url": "https://vidyavista.vercel.app", "new_window": True},
     ],
+    "custom_links": {
+        "schools": [
+            {
+                "name": "Edit Homepage Content",
+                "url": "/admin/homepage-content/",
+                "icon": "fas fa-home",
+            }
+        ]
+    },
     "icons": {
         "schools": "fas fa-university",
         "schools.counsellorlead": "fas fa-headset",

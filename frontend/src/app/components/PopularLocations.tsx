@@ -165,8 +165,22 @@ function Row({ items, onPick }: { items: Place[]; onPick: (name: string) => void
   );
 }
 
-export default function PopularLocations() {
+export default function PopularLocations({
+  stateImages,
+  cityImages,
+}: {
+  stateImages?: Record<string, string>;
+  cityImages?: Record<string, string>;
+}) {
   const router = useRouter();
+  const stateItems = states.map((s) => ({
+    ...s,
+    image: stateImages?.[s.name]?.trim() || s.image,
+  }));
+  const cityItems = cities.map((c) => ({
+    ...c,
+    image: cityImages?.[c.name]?.trim() || c.image,
+  }));
 
   return (
     <section id="places" className="overflow-hidden bg-gradient-to-b from-[#FAFCFD] via-[#F0F5F8] to-[#EEF5FA] py-12 sm:py-16">
@@ -181,7 +195,7 @@ export default function PopularLocations() {
             <p className="mt-3 text-base leading-7 text-[#5C6A7B]">Explore boarding schools in popular education destinations across India.</p>
           </div>
           <Row
-            items={states}
+            items={stateItems}
             onPick={(name) => {
               savePreference({ type: "Boarding Schools", location: name });
               router.push(typePath("Boarding School", name));
@@ -199,7 +213,7 @@ export default function PopularLocations() {
             <p className="mt-3 text-base leading-7 text-[#5C6A7B]">Discover day schools across India&apos;s leading education destinations.</p>
           </div>
           <Row
-            items={cities}
+            items={cityItems}
             onPick={(name) => {
               savePreference({ type: "Day Schools", location: name });
               router.push(typePath("Day School", name));
