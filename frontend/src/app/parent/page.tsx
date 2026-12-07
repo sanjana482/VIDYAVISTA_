@@ -179,6 +179,21 @@ export default function ParentPortalPage() {
   // Tracker UI states
   const [expandedAppId, setExpandedAppId] = useState<number | null>(null);
   const [supportModal, setSupportModal] = useState<any | null>(null);
+  const [helplineNumber, setHelplineNumber] = useState(ADMISSION_HELPLINE_NUMBER);
+  const [helplineDisplay, setHelplineDisplay] = useState(ADMISSION_HELPLINE_DISPLAY);
+
+  useEffect(() => {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://vv-backend-xcpp.onrender.com/api";
+    fetch(`${apiBase}/cms-pages/homepage/`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const sec = j?.data?.sections;
+        if (!sec) return;
+        if (sec.support_whatsapp) setHelplineNumber(String(sec.support_whatsapp).replace(/\D/g, "") || ADMISSION_HELPLINE_NUMBER);
+        if (sec.support_phone) setHelplineDisplay(sec.support_phone);
+      })
+      .catch(() => {});
+  }, []);
 
   // Chat state
   const [activeEnquiry, setActiveEnquiry] = useState<any>(null);
@@ -1333,7 +1348,7 @@ export default function ParentPortalPage() {
 
             <div className="mt-5 space-y-2.5">
               <a
-                href={`https://wa.me/${ADMISSION_HELPLINE_NUMBER}?text=${encodeURIComponent(
+                href={`https://wa.me/${helplineNumber}?text=${encodeURIComponent(
                   `Hello VidyaVista Admission Desk, I need assistance regarding my application #${supportModal.applicationNumber || `VV-${String(supportModal.id || 1000).padStart(4, "0")}`} for ${supportModal.schoolName} (Student: ${supportModal.childName || profile?.studentName || "Child"}).`
                 )}`}
                 target="_blank"
@@ -1345,11 +1360,11 @@ export default function ParentPortalPage() {
               </a>
 
               <a
-                href={`tel:+${ADMISSION_HELPLINE_NUMBER}`}
+                href={`tel:+${helplineNumber}`}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0A5C91] bg-white py-2.5 text-xs font-bold text-[#0A5C91] hover:bg-sky-50 transition"
               >
                 <Phone className="h-4 w-4" />
-                <span>Call Admission Helpline ({ADMISSION_HELPLINE_DISPLAY})</span>
+                <span>Call Admission Helpline ({helplineDisplay})</span>
               </a>
 
               <button

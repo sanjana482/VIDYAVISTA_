@@ -6,10 +6,12 @@ import type { CMSPageData } from "../lib/cmsApi";
 export default function CMSPageLayout({
   page,
   defaultBadge = "Admission Resource",
+  support,
   children,
 }: {
   page: CMSPageData | null;
   defaultBadge?: string;
+  support?: { phone: string; whatsapp: string; email: string };
   children?: React.ReactNode;
 }) {
   if (!page) {
@@ -89,6 +91,34 @@ export default function CMSPageLayout({
           </div>
         </div>
       </section>
+
+      {support && (
+        <section className="py-8 border-b border-[#E1E7EE] bg-[#F8FBFE]">
+          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 grid gap-4 sm:grid-cols-3">
+            <a href={`tel:${support.phone.replace(/[^+\d]/g, "")}`} className="flex items-center gap-4 rounded-2xl border border-[#DCE8F3] bg-white p-5 shadow-sm hover:border-[#0795DC] transition">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E1F1FA] text-[#0A5C91] font-bold">📞</span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Support Phone</p>
+                <p className="text-sm font-extrabold text-[#0B2A47] mt-0.5">{support.phone}</p>
+              </div>
+            </a>
+            <a href={`https://wa.me/${support.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 rounded-2xl border border-[#DCE8F3] bg-white p-5 shadow-sm hover:border-[#25D366] transition">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#15803D] font-bold">💬</span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">WhatsApp Helpline</p>
+                <p className="text-sm font-extrabold text-[#0B2A47] mt-0.5">{support.phone}</p>
+              </div>
+            </a>
+            <a href={`mailto:${support.email}`} className="flex items-center gap-4 rounded-2xl border border-[#DCE8F3] bg-white p-5 shadow-sm hover:border-[#EC0E58] transition">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FDF2F6] text-[#EC0E58] font-bold">✉️</span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Support Email</p>
+                <p className="text-sm font-extrabold text-[#0B2A47] mt-0.5">{support.email}</p>
+              </div>
+            </a>
+          </div>
+        </section>
+      )}
 
       {/* Main Content Sections */}
       {Array.isArray(page.sections) && page.sections.length > 0 && (
