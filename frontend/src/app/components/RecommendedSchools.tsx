@@ -172,29 +172,19 @@ export default function RecommendedSchools({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="inline-flex rounded-full bg-[#DDEAF2] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0E547C]" style={badgeStyle(config?.style)}>
-              {config?.badge || config?.eyebrow || "Discover schools"}
+              {config?.eyebrow || "Discover schools"}
             </span>
             <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl" style={headingStyle(config?.style)}>
               {config?.heading || "Recommended Schools"}
             </h2>
-            {config?.subtext && (
-              <p className="mt-1.5 max-w-xl text-xs sm:text-sm text-[#5C6A7B]" style={subtextStyle(config?.style)}>
-                {config.subtext}
-              </p>
-            )}
-
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl">
-              Recommended Schools
-            </h2>
-
-            <p className="mt-2 text-xs sm:text-sm text-[#626F7D]">
-              Handpicked institutions recommended by our education team.
+            <p className="mt-2 text-xs sm:text-sm text-[#626F7D]" style={subtextStyle(config?.style)}>
+              {config?.subtext || "Handpicked institutions recommended by our education team."}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline-block pr-2 text-xs font-bold text-[#C8104F]">
-              ✦ Picked by our team
+              ✦ {config?.badge || "Picked by our team"}
             </span>
             <button
               type="button"
