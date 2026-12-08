@@ -50,12 +50,14 @@ export default function SchoolSearchBar({
   location,
   className = "",
   initialQuery = "",
+  customPlaceholder,
 }: {
   schools?: SearchSchool[];
   schoolType?: string;
   location?: string;
   className?: string;
   initialQuery?: string;
+  customPlaceholder?: string;
 }) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -67,11 +69,12 @@ export default function SchoolSearchBar({
 
   // Rotating search placeholder hints
   const hints = useMemo(() => {
+    if (customPlaceholder) return [customPlaceholder];
     const top = schools.slice(0, 5).map((s) => s.name);
     return top.length > 0
       ? top
       : ["The Scindia School", "Delhi Public School", "Schools in Mumbai", "CBSE Schools"];
-  }, [schools]);
+  }, [schools, customPlaceholder]);
 
   useEffect(() => {
     if (query || hints.length < 2) return;

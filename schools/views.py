@@ -426,7 +426,16 @@ def cms_page_detail(request, slug):
     if not page:
         return Response({'detail': f'Page /{slug} not found'}, status=404)
     serializer = CMSPageSerializer(page)
-    return Response({'data': serializer.data})
+    data = dict(serializer.data)
+    sec = data.get('sections')
+    if isinstance(sec, dict) and isinstance(sec.get('faq'), dict) and sec['faq'].get('source') == 'homepage':
+        hp = CMSPage.objects.filter(slug='homepage').first()
+        hp_faqs = hp.faqs if hp and isinstance(hp.faqs, list) else []
+        data['faqs'] = [
+            {'q': f.get('question') or f.get('q') or '', 'a': f.get('answer') or f.get('a') or ''}
+            for f in hp_faqs if isinstance(f, dict)
+        ]
+    return Response({'data': data})
 
 
 # --- Curated SEO Ranking Views ---

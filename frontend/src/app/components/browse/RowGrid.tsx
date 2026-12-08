@@ -16,8 +16,8 @@ export default function RowGrid({ rows, limit = 12 }: { rows: Row[]; limit?: num
           <li key={r.key} hidden={folded && i >= limit}>
             <Link href={r.href} className="group flex items-baseline gap-2 border-b border-[#E3EAF2] px-1 py-3.5 transition hover:bg-[#F3F8FC]">
               <span className="min-w-0">
-                <span className="block truncate font-semibold text-[#0B2A47]">{r.label}</span>
-                {r.sub && <span className="block truncate text-xs text-[#6A7C8F]">{r.sub}</span>}
+                <span className="block font-semibold text-[#0B2A47] leading-snug">{r.label}</span>
+                {r.sub && <span className="block whitespace-normal text-xs leading-snug text-[#6A7C8F]">{r.sub}</span>}
               </span>
               <span aria-hidden className="mx-1 min-w-4 flex-1 -translate-y-1 border-b-2 border-dotted border-[#BFCFDF]" />
               <span className="text-sm font-bold tabular-nums text-[#0A5C91]">{r.count}</span>

@@ -28,6 +28,9 @@ import {
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import AuthShowcase from "./AuthShowcase";
+import CaptchaImage from "../components/CaptchaImage";
+import { API_URL } from "../lib/api";
+import { DEFAULT_SITE_SETTINGS, resolveSiteSettings } from "../lib/siteSettings";
 import { fetchCaptcha, portalApi, setPortalSession } from "../lib/portalApi";
 
 function LoginPortalInner() {
@@ -60,6 +63,17 @@ function LoginPortalInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
+
+  // Dynamic auth copy from Site Studio
+  const [authCopy, setAuthCopy] = useState(DEFAULT_SITE_SETTINGS.auth);
+  useEffect(() => {
+    fetch(`${API_URL}/cms-pages/site-settings/`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.data) setAuthCopy(resolveSiteSettings(j.data).auth);
+      })
+      .catch(() => {});
+  }, []);
 
   // CAPTCHA state (used on both Login and Registration)
   const [captchaToken, setCaptchaToken] = useState("");
@@ -454,7 +468,7 @@ function LoginPortalInner() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
             <ShieldCheck className={`h-4 w-4 ${isParent ? "text-[#F43F5E]" : "text-[#0A5C91]"}`} />
-            <span>Security Verification (CAPTCHA) *</span>
+            <span>{authCopy.captchaLabel || "Security Verification (CAPTCHA)"} *</span>
           </label>
           <button
             type="button"
@@ -468,25 +482,16 @@ function LoginPortalInner() {
             <span>Refresh Code</span>
           </button>
         </div>
-        <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div
-            aria-label="Security code display"
-            className={`flex h-11 select-none items-center justify-center rounded-xl px-4 font-mono text-lg font-extrabold tracking-[0.35em] text-white shadow-inner ${
-              isParent
-                ? "bg-gradient-to-r from-[#F43F5E] via-[#FB7185] to-[#F43F5E] border border-[#FEE2E8]"
-                : "border border-[#CBD5E1] bg-gradient-to-r from-[#0B2A47] via-[#0A5C91] to-[#0B2A47]"
-            }`}
-          >
-            {captchaCode}
-          </div>
+        <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <CaptchaImage code={captchaCode} />
           <input
             type="text"
             required
             maxLength={6}
             value={captchaAnswer}
-            onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
-            placeholder="Enter 5-character code"
-            className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm font-semibold uppercase tracking-wider text-[#0B2A47] focus:outline-none ${
+            onChange={(e) => setCaptchaAnswer(e.target.value)}
+            placeholder="Enter code shown in image"
+            className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm font-semibold tracking-wider text-[#0B2A47] focus:outline-none ${
               isParent ? "border-[#CBD5E1] focus:border-[#F43F5E]" : "border-[#CBD5E1] focus:border-[#0795DC]"
             }`}
           />
@@ -655,6 +660,28 @@ function LoginPortalInner() {
                 <span className={`text-[11px] font-extrabold uppercase tracking-wider ${role === "parent" ? "text-[#F43F5E]" : "text-[#1F6FD1]"}`}>
                   {role === "school" ? "Institution Portal" : "Parent Portal"}
                 </span>
+              </div>
+
+              {/* Dynamic Portal Heading & Subtitle */}
+              <div className="mb-5">
+                <h1 className="text-xl sm:text-2xl font-black text-[#0B2A47]">
+                  {role === "school"
+                    ? mode === "register"
+                      ? authCopy.schoolRegisterTitle
+                      : authCopy.schoolLoginTitle
+                    : mode === "register"
+                      ? authCopy.parentRegisterTitle
+                      : authCopy.parentLoginTitle}
+                </h1>
+                <p className="mt-1 text-xs sm:text-sm text-[#5C6A7B]">
+                  {role === "school"
+                    ? mode === "register"
+                      ? authCopy.schoolRegisterSubtitle
+                      : authCopy.schoolLoginSubtitle
+                    : mode === "register"
+                      ? authCopy.parentRegisterSubtitle
+                      : authCopy.parentLoginSubtitle}
+                </p>
               </div>
 
               {/* Mode Tabs: Sign In vs Register vs Forgot (Exclusively for designated role, no role switcher) */}

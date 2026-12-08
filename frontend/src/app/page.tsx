@@ -22,6 +22,7 @@ import { homeFaqs } from "./data/faqs";
 import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
 import { fetchPosts } from "./lib/blogApi";
 import { fetchCMSPage } from "./lib/cmsApi";
+import { resolveHomepageConfig } from "./lib/homepageConfig";
 
 // Always render fresh homepage SEO, content, card images, FAQs, and featured schools
 export const dynamic = "force-dynamic";
@@ -33,13 +34,21 @@ const DEFAULT_HOME_DESC =
 
 export async function generateMetadata(): Promise<Metadata> {
   const cms = await fetchCMSPage("homepage").catch(() => null);
-  const title = cms?.meta_title?.trim() || DEFAULT_HOME_TITLE;
-  const description = cms?.meta_description?.trim() || DEFAULT_HOME_DESC;
+  const cfg = resolveHomepageConfig(cms);
+  const title = cfg.seo?.title?.trim() || cms?.meta_title?.trim() || DEFAULT_HOME_TITLE;
+  const description = cfg.seo?.description?.trim() || cms?.meta_description?.trim() || DEFAULT_HOME_DESC;
+  const ogImage = cfg.seo?.ogImage?.trim();
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: "/" },
-    openGraph: { title, description, url: "/", type: "website" },
+    openGraph: {
+      title,
+      description,
+      url: "/",
+      type: "website",
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+    },
   };
 }
 
@@ -50,25 +59,11 @@ export default async function Home() {
     fetchCMSPage("homepage").catch(() => null),
   ]);
 
-  const cmsSections = homepageCms && homepageCms.sections && !Array.isArray(homepageCms.sections)
-    ? (homepageCms.sections as Record<string, any>)
-    : {};
-
-  const heroContent = homepageCms
-    ? {
-        badge: homepageCms.subtitle || undefined,
-        titleLine1: homepageCms.title || undefined,
-        titleLine2: cmsSections.hero_title_line2 || undefined,
-        subtitle: homepageCms.content_html || undefined,
-      }
-    : undefined;
-
-  const stateImages = (cmsSections.state_images as Record<string, string> | undefined) || undefined;
-  const cityImages = (cmsSections.city_images as Record<string, string> | undefined) || undefined;
+  const cfg = resolveHomepageConfig(homepageCms);
 
   const faqItems =
-    homepageCms?.faqs && homepageCms.faqs.length > 0
-      ? homepageCms.faqs.map((f) => ({ question: f.q, answer: f.a }))
+    cfg.faqs && cfg.faqs.length > 0
+      ? cfg.faqs.map((f) => ({ question: f.q, answer: f.a }))
       : homeFaqs;
 
   return (
@@ -88,74 +83,86 @@ export default async function Home() {
         }}
       />
       {/* 1. Navbar */}
-      <Navbar />
+      <Navbar config={cfg.navbar} />
 
       {/* 2. Hero: Find the School That Feels Right + Integrated Image 2 Search Bar */}
-      <Hero schools={schools} content={heroContent} />
+      <Hero
+        schools={schools}
+        heroConfig={cfg.hero}
+        statsConfig={cfg.heroStats}
+        searchConfig={cfg.searchCard}
+        tickerConfig={cfg.ticker}
+      />
 
       {/* 3. Explore Schools Your Way (Image 3) */}
       <Reveal>
-        <Categories />
+        <Categories config={cfg.findYourFit} />
       </Reveal>
 
       {/* 4. Which school fits your child? (Browse by location/type + Jump to Gender/Fees/Board/Area) */}
       <FinderProvider schools={schools}>
-        <BrowseSections />
+        <BrowseSections config={cfg.cityPicker} />
       </FinderProvider>
 
-      {/* 5. Featured Schools (Filtered by cookie type & city, min 10 schools) */}
+      {/* 5. Featured Schools (Filtered by cookie type & city, or manual admin selection) */}
       <Reveal>
-        <FeaturedSchools allSchools={schools} />
+        <FeaturedSchools allSchools={schools} config={cfg.featuredSchools} />
       </Reveal>
 
       {/* 6. Three checks before you fill a form */}
       <Reveal>
-        <ParentDesk />
+        <ParentDesk config={cfg.parentDesk} />
       </Reveal>
 
-      {/* 7. Highest Rated Schools (Filtered by cookie type & city, min 10 schools) */}
+      {/* 7. Highest Rated Schools (Filtered by cookie type & city) */}
       <Reveal>
-        <HighestRatedSchools allSchools={schools} />
+        <HighestRatedSchools allSchools={schools} config={cfg.highestRated} />
       </Reveal>
 
-      {/* 8. Top States for Boarding Schools & Popular Cities for Day Schools (Image 4) */}
+      {/* 8. Top States for Boarding Schools & Popular Cities for Day Schools */}
       <Reveal>
-        <PopularLocations stateImages={stateImages} cityImages={cityImages} />
+        <PopularLocations
+          topStatesConfig={cfg.topStates}
+          popularCitiesConfig={cfg.popularCities}
+        />
       </Reveal>
 
       {/* 9. The same four questions, every city */}
       <Reveal>
-        <ParentVoices list={schools} />
+        <ParentVoices list={schools} config={cfg.howFamiliesDecide} />
       </Reveal>
 
-      {/* 10. Find schools by board (Image 5) */}
+      {/* 10. Find schools by board */}
       <Reveal>
-        <BoardCards list={schools} />
+        <BoardCards list={schools} config={cfg.boards} />
       </Reveal>
 
       {/* 11. A simpler path to the right school & Talk to a school counsellor, free */}
       <Reveal>
-        <SchoolGuidance />
+        <SchoolGuidance
+          journeyConfig={cfg.admissionJourney}
+          formConfig={cfg.counsellingForm}
+        />
       </Reveal>
 
-      {/* 12. Recommended Schools (Compact horizontal slider, NO images) */}
+      {/* 12. Recommended Schools */}
       <Reveal>
-        <RecommendedSchools allSchools={schools} />
+        <RecommendedSchools allSchools={schools} config={cfg.recommendedSchools} />
       </Reveal>
 
-      {/* 13. Read before you shortlist (Blog, compact clean images) */}
-      <BlogSection posts={posts} />
+      {/* 13. Read before you shortlist (Blog) */}
+      <BlogSection posts={posts} config={cfg.parentGuides} />
 
       {/* 14. Partner / For Schools Band */}
-      <ForSchoolsBand />
+      <ForSchoolsBand config={cfg.forSchoolsCta} />
 
       {/* 15. FAQs */}
       <Reveal>
-        <FAQ items={faqItems} />
+        <FAQ items={faqItems} config={cfg.faqSection} />
       </Reveal>
 
       {/* 16. Footer */}
-      <Footer />
+      <Footer featuresConfig={cfg.featuresStrip} footerConfig={cfg.footer} />
     </main>
   );
 }

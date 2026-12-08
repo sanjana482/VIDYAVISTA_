@@ -1,4 +1,5 @@
-from django.urls import path, include
+from django.urls import include, path
+from .listing_seo_admin import listing_seo_lookup
 from rest_framework.routers import DefaultRouter
 from . import admin_api as A
 from . import portal_api as P
@@ -71,6 +72,7 @@ urlpatterns = [
     path("curated-rankings/<path:slug>/", curated_ranking_detail, name="curated_ranking_detail"),
     path("cms-pages/", cms_page_list, name="cms_page_list"),
     path("cms-pages/<slug:slug>/", cms_page_detail, name="cms_page_detail"),
+    path("listing-seo/", listing_seo_lookup, name="listing_seo_lookup"),
     path("counsellor-request/", submit_counsellor_request, name="counsellor_request"),
     path("blog/", B.blog_list),
     path("blog/<slug:slug>/", B.blog_detail),

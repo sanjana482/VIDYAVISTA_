@@ -13,6 +13,7 @@ import SchoolSearchBar from "./SchoolSearchBar";
 import { APPLIED_EVENT, headingFor, type AppliedInfo } from "./PlaceHeading";
 import { useActiveLocation, useLocationContent } from "../lib/useActiveLocation";
 import { useListingParams, type ListingInitial } from "../lib/useListingParams";
+import { useListingSeo } from "../lib/useListingSeo";
 import { listingHref } from "../lib/links";
 
 export default function SchoolsHero({
@@ -30,6 +31,7 @@ export default function SchoolsHero({
 }) {
   const CITIES = citiesOf(schools);
   const STATES = statesOf(schools);
+  const listingSeo = useListingSeo();
   const router = useRouter();
   const params = useListingParams(initial);
   const [q, setQ] = useState("");
@@ -122,6 +124,7 @@ export default function SchoolsHero({
   const pickedTitle = picked ? `Best ${headingFor(picked)} 2027-28` : "";
 
   const heroDescription = (() => {
+    if (listingSeo?.subtitle) return listingSeo.subtitle;
     if (sameAsInitial && initialDescription) {
       return initialDescription;
     }
@@ -143,7 +146,9 @@ export default function SchoolsHero({
     return view.description;
   })();
 
-  const titleText = picked
+  const titleText = listingSeo?.title
+    ? listingSeo.title
+    : picked
     ? pickedTitle
     : heading
     ? applied && applied.place
@@ -219,7 +224,7 @@ export default function SchoolsHero({
         <div className="mt-8 grid items-center gap-10 lg:grid-cols-[1.25fr_0.75fr]">
           <div>
             <span className="inline-flex rounded-full border border-[#D6DDE5] bg-white px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#0A5C91] shadow-sm">
-              Find the right fit for your child
+              {listingSeo?.badge || "Find the right fit for your child"}
             </span>
 
             <Title className="mt-5 text-4xl font-extrabold tracking-tight text-[#0B2A47] sm:text-5xl">

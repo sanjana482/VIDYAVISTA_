@@ -1,0 +1,598 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+  .vv-studio { max-width: 1180px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
+  .vv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+  .vv-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: #f8fafc; cursor: pointer; border-bottom: 1px solid #e2e8f0; gap: 12px; flex-wrap: wrap; }
+  .vv-body { padding: 18px; }
+  .vv-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .vv-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .vv-lbl { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .vv-inp, .vv-sel, .vv-ta { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box; background: #fff; }
+  .vv-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .vv-btn-pri { background: #0a5c91; color: #fff; border-color: #0a5c91; }
+  .vv-btn-save { background: #059669; color: #fff; border-color: #059669; }
+  .vv-btn-del { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+  .vv-pill { padding: 7px 13px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+  .vv-row { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #f8fafc; margin-bottom: 10px; }
+  .vv-rte-bar { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 8px; background: #f1f5f9; border: 1px solid #cbd5e1; border-bottom: 0; border-radius: 8px 8px 0 0; }
+  .vv-rte-area { min-height: 110px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 0 0 8px 8px; background: #fff; font-size: 13.5px; line-height: 1.6; outline: none; }
+  .vv-toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; z-index: 9999; box-shadow: 0 8px 24px rgba(0,0,0,0.22); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="vv-cms-studio" class="vv-studio">Loading CMS Info Pages Studio...</div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+
+<script>
+  window.__VV_PAGES_META = {{ pages_meta_json|safe }};
+  window.__VV_ALL_CONFIGS = {{ all_configs_json|safe }};
+  window.__VV_ACTIVE_SLUG = "{{ active_slug|escapejs }}";
+  window.__VV_HP_FAQS = {{ homepage_faqs_json|safe }};
+  window.__VV_CSRF = "{{ csrf_token }}";
+</script>
+
+{% verbatim %}
+<script>
+(function () {
+  function boot() {
+    if (typeof React === "undefined" || typeof ReactDOM === "undefined" || typeof htm === "undefined") {
+      setTimeout(boot, 50);
+      return;
+    }
+    const { useState, useRef, useEffect } = React;
+    const html = htm.bind(React.createElement);
+    const ICON_OPTS = ["", "book", "compass", "shield", "check", "clock", "award", "file", "users", "phone", "mail", "sparkles", "🎓", "📘", "🧭", "🛡️", "📋", "💰", "❓", "📞"];
+    const FONTS = ["", "Plus Jakarta Sans", "Inter", "Poppins", "Merriweather", "Georgia", "System UI"];
+
+    function RichTextEditor({ value, onChange, minHeight = 110 }) {
+      const ref = useRef(null);
+      const fileRef = useRef(null);
+      useEffect(() => {
+        if (ref.current && ref.current.innerHTML !== (value || "")) {
+          ref.current.innerHTML = value || "";
+        }
+      }, [value]);
+
+      const cmd = (c, arg = null) => {
+        if (ref.current) ref.current.focus();
+        document.execCommand(c, false, arg);
+        if (ref.current) onChange(ref.current.innerHTML);
+      };
+
+      const insertLink = () => {
+        const u = prompt("Enter URL (e.g. https://... or /schools):");
+        if (u) cmd("createLink", u);
+      };
+
+      const uploadImg = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          const r = await fetch("/admin/upload-image/", { method: "POST", headers: { "X-CSRFToken": window.__VV_CSRF }, body: fd });
+          const j = await r.json();
+          if (j.ok && j.url) cmd("insertImage", j.url);
+        } catch (err) {} finally {
+          if (fileRef.current) fileRef.current.value = "";
+        }
+      };
+
+      return html`
+        <div>
+          <div className="vv-rte-bar">
+            <button type="button" className="vv-btn" onClick=${() => cmd("bold")}><strong>B</strong></button>
+            <button type="button" className="vv-btn" onClick=${() => cmd("italic")}><em>I</em></button>
+            <button type="button" className="vv-btn" onClick=${() => cmd("formatBlock", "H2")}>H2</button>
+            <button type="button" className="vv-btn" onClick=${() => cmd("formatBlock", "H3")}>H3</button>
+            <button type="button" className="vv-btn" onClick=${() => cmd("formatBlock", "P")}>Paragraph</button>
+            <button type="button" className="vv-btn" onClick=${() => cmd("insertUnorderedList")}>• List</button>
+            <button type="button" className="vv-btn" onClick=${insertLink}>🔗 Link</button>
+            <label className="vv-btn" style=${{ margin: 0, cursor: "pointer" }}>
+              🖼️ Insert Image
+              <input ref=${fileRef} type="file" accept="image/*" style=${{ display: "none" }} onChange=${uploadImg} />
+            </label>
+          </div>
+          <div
+            ref=${ref}
+            contentEditable="true"
+            className="vv-rte-area"
+            style=${{ minHeight }}
+            onInput=${(e) => onChange(e.currentTarget.innerHTML)}
+          />
+        </div>
+      `;
+    }
+
+    function ImageInput({ value, onChange, placeholder }) {
+      const [uploading, setUploading] = useState(false);
+      const fileRef = useRef(null);
+      const upload = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        setUploading(true);
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          const r = await fetch("/admin/upload-image/", { method: "POST", headers: { "X-CSRFToken": window.__VV_CSRF }, body: fd });
+          const j = await r.json();
+          if (j.ok && j.url) onChange(j.url);
+        } catch (err) {} finally {
+          setUploading(false);
+          if (fileRef.current) fileRef.current.value = "";
+        }
+      };
+      return html`
+        <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+          ${value && (value.startsWith("http") || value.startsWith("/")) ? html`
+            <img src=${value} alt="" style=${{ width: 32, height: 32, objectFit: "cover", borderRadius: 6, border: "1px solid #cbd5e1" }} />
+          ` : null}
+          <input className="vv-inp" style=${{ flex: 1, minWidth: 0 }} value=${value || ""} placeholder=${placeholder || "Image URL or Choose File"}
+            onChange=${(e) => onChange(e.target.value)} />
+          <label className="vv-btn" style=${{ margin: 0, cursor: "pointer", whiteSpace: "nowrap" }}>
+            ${uploading ? "..." : "Choose File"}
+            <input ref=${fileRef} type="file" accept="image/*" style=${{ display: "none" }} onChange=${upload} />
+          </label>
+        </div>
+      `;
+    }
+
+    function IconOrImage({ value, onChange }) {
+      return html`
+        <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+          <select className="vv-sel" style=${{ width: 130 }} value=${ICON_OPTS.includes(value) ? value : "__custom"}
+            onChange=${(e) => { if (e.target.value !== "__custom") onChange(e.target.value); }}>
+            <option value="">No Icon</option>
+            ${ICON_OPTS.filter(Boolean).map((ic) => html`<option key=${ic} value=${ic}>${ic}</option>`)}
+            <option value="__custom">Custom / Image</option>
+          </select>
+          <div style=${{ flex: 1 }}>
+            <${ImageInput} value=${value} onChange=${onChange} placeholder="Icon name, emoji, or upload" />
+          </div>
+        </div>
+      `;
+    }
+
+    function ColorField({ label, value, onChange }) {
+      return html`
+        <div>
+          <label className="vv-lbl">${label}</label>
+          <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input type="color" value=${value || "#0b2a47"} onChange=${(e) => onChange(e.target.value)}
+              style=${{ width: 32, height: 32, padding: 0, border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer" }} />
+            <input className="vv-inp" value=${value || ""} onChange=${(e) => onChange(e.target.value)} />
+          </div>
+        </div>
+      `;
+    }
+
+    function DragRepeater({ items, onChange, renderItem }) {
+      const dragIdx = useRef(null);
+      const move = (from, to) => {
+        if (to < 0 || to >= items.length || from === to) return;
+        const arr = [...items];
+        const [m] = arr.splice(from, 1);
+        arr.splice(to, 0, m);
+        onChange(arr);
+      };
+      return html`
+        <div>
+          ${items.map((it, idx) => html`
+            <div key=${idx} className="vv-row" draggable="true"
+              onDragStart=${() => { dragIdx.current = idx; }}
+              onDragOver=${(e) => e.preventDefault()}
+              onDrop=${() => { move(dragIdx.current, idx); dragIdx.current = null; }}
+              style=${{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+              <div style=${{ display: "flex", flexDirection: "column", gap: 3, alignItems: "center", paddingTop: 4 }}>
+                <span title="Drag to reorder" style=${{ cursor: "grab", color: "#94a3b8", fontSize: 15 }}>⋮⋮</span>
+                <button type="button" className="vv-btn" style=${{ padding: "1px 6px", fontSize: 10 }} onClick=${() => move(idx, idx - 1)}>↑</button>
+                <button type="button" className="vv-btn" style=${{ padding: "1px 6px", fontSize: 10 }} onClick=${() => move(idx, idx + 1)}>↓</button>
+              </div>
+              <div style=${{ flex: 1, minWidth: 0 }}>${renderItem(it, idx)}</div>
+            </div>
+          `)}
+        </div>
+      `;
+    }
+
+    function App() {
+      const metaList = window.__VV_PAGES_META || [];
+      const [slug, setSlug] = useState(window.__VV_ACTIVE_SLUG || "parents-guide");
+      const [allCfg, setAllCfg] = useState(() => window.__VV_ALL_CONFIGS || {});
+      const [openKey, setOpenKey] = useState("hero");
+      const [busy, setBusy] = useState(false);
+      const [toast, setToast] = useState("");
+
+      const showToast = (m) => { setToast(m); setTimeout(() => setToast(""), 3000); };
+      const cfg = allCfg[slug] || {};
+      const activeMeta = metaList.find((m) => m.slug === slug) || { label: slug, url: `/${slug}`, isLegal: false };
+
+      const updateSec = (secKey, val) => {
+        setAllCfg((prev) => ({ ...prev, [slug]: { ...prev[slug], [secKey]: val } }));
+      };
+
+      const apiPost = async (body) => {
+        setBusy(true);
+        try {
+          const r = await fetch(`/admin/cms-pages-studio/?slug=${encodeURIComponent(slug)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": window.__VV_CSRF },
+            body: JSON.stringify({ slug, ...body }),
+          });
+          const j = await r.json();
+          if (j.ok) {
+            if (j.config) setAllCfg((p) => ({ ...p, [slug]: j.config }));
+            showToast(j.message || "Saved!");
+          } else showToast("Error: " + (j.error || "Failed"));
+        } catch (e) { showToast("Network error"); }
+        finally { setBusy(false); }
+      };
+
+      const saveSection = (secKey) => apiPost({ action: "save_section", sectionKey: secKey, data: cfg[secKey] });
+      const resetSection = (secKey) => {
+        if (!confirm(`Reset "${secKey}" to default?`)) return;
+        apiPost({ action: "reset_section", sectionKey: secKey });
+      };
+
+      const ps = cfg.pageSettings || { title: activeMeta.label, slug, status: "published", showInFooter: true, footerColumn: "Admission Resources" };
+      const hero = cfg.hero || { visible: true, tag: { text: "", visible: true }, updatedDate: { visible: true, mode: "auto", manualDate: "", label: "Last updated:" }, effectiveDate: { visible: false, date: "", label: "Effective date:" }, heading: "", subtitle: "", intro: "", bgImage: "" };
+      const buttons = cfg.buttons || [];
+      const steps = cfg.steps || [];
+      const faq = cfg.faq || { heading: "Frequently Asked Questions", source: "own", items: [] };
+      const cta = cfg.cta || { visible: false, heading: "", description: "", buttonText: "", buttonLink: "" };
+      const grievance = cfg.grievance || { visible: false, showToc: false, officerName: "", email: "", phone: "", address: "" };
+      const contactExtra = cfg.contactExtra;
+      const seo = cfg.seo || { metaTitle: "", metaDescription: "", keywords: "", ogImage: "", canonical: "" };
+      const style = cfg.style || {};
+
+      const SectionCard = ({ sKey, title, desc, children }) => {
+        const isOpen = openKey === sKey;
+        return html`
+          <div className="vv-card">
+            <div className="vv-head" onClick=${() => setOpenKey(isOpen ? null : sKey)}>
+              <div>
+                <div style=${{ fontSize: 14.5, fontWeight: 800, color: "#0b2a47" }}>${title}</div>
+                <div style=${{ fontSize: 11.5, color: "#64748b" }}>${desc}</div>
+              </div>
+              <div style=${{ display: "flex", gap: 8, alignItems: "center" }} onClick=${(e) => e.stopPropagation()}>
+                <button type="button" className="vv-btn" onClick=${() => resetSection(sKey)} disabled=${busy}>Reset to Default</button>
+                <button type="button" className="vv-btn vv-btn-save" onClick=${() => saveSection(sKey)} disabled=${busy}>Save</button>
+                <span onClick=${() => setOpenKey(isOpen ? null : sKey)} style=${{ cursor: "pointer", fontSize: 16, padding: "0 4px" }}>${isOpen ? "▾" : "▸"}</span>
+              </div>
+            </div>
+            ${isOpen && html`<div className="vv-body">${children}</div>`}
+          </div>
+        `;
+      };
+
+      return html`
+        <div>
+          <div className="vv-card" style=${{ background: "linear-gradient(135deg,#091e33,#0a5c91)", color: "#fff", padding: 18 }}>
+            <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <h1 style=${{ margin: 0, fontSize: 20, fontWeight: 800, color: "#fff" }}>Website CMS &amp; Info Pages Studio (No-Code Rich Editor)</h1>
+                <p style=${{ margin: "4px 0 0", fontSize: 12.5, color: "rgba(255,255,255,0.82)" }}>
+                  Editing: <strong>${activeMeta.label}</strong> (${activeMeta.url}) • Status: <strong>${(ps.status || "published").toUpperCase()}</strong>
+                </p>
+              </div>
+              <div style=${{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <a href="/admin/" className="vv-btn">← Admin Home</a>
+                <a href=${`http://localhost:3000${activeMeta.url}`} target="_blank" className="vv-btn">View Page ↗</a>
+                <button type="button" className="vv-btn" style=${{ background: "#ec0e58", color: "#fff", borderColor: "#ec0e58" }}
+                  disabled=${busy} onClick=${() => apiPost({ action: "save_all", config: cfg })}>Save All Changes</button>
+              </div>
+            </div>
+            <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+              ${metaList.map((m) => html`
+                <button key=${m.slug} type="button" className="vv-pill"
+                  style=${slug === m.slug ? { background: "#ec0e58", borderColor: "#ec0e58", color: "#fff" } : { background: "rgba(255,255,255,0.12)", borderColor: "rgba(255,255,255,0.25)", color: "#fff" }}
+                  onClick=${() => { setSlug(m.slug); setOpenKey("hero"); }}>
+                  ${m.isLegal ? "⚖️ " : ""}${m.label}
+                </button>
+              `)}
+            </div>
+          </div>
+
+          <${SectionCard} sKey="pageSettings" title="1. Page Settings" desc="Title, slug, Draft / Published status & Footer placement">
+            <div className="vv-grid-3">
+              <div><label className="vv-lbl">Page Title</label><input className="vv-inp" value=${ps.title || ""} onChange=${(e) => updateSec("pageSettings", { ...ps, title: e.target.value })} /></div>
+              <div><label className="vv-lbl">URL Slug (Fixed)</label><input className="vv-inp" value=${ps.slug || slug} readOnly style=${{ background: "#f1f5f9" }} /></div>
+              <div><label className="vv-lbl">Status</label>
+                <select className="vv-sel" value=${ps.status || "published"} onChange=${(e) => updateSec("pageSettings", { ...ps, status: e.target.value })}>
+                  <option value="published">Published (Live)</option>
+                  <option value="draft">Draft (Hidden)</option>
+                </select>
+              </div>
+              <div><label className="vv-lbl">Footer Column</label>
+                <select className="vv-sel" value=${ps.footerColumn || "Admission Resources"} onChange=${(e) => updateSec("pageSettings", { ...ps, footerColumn: e.target.value })}>
+                  <option value="Explore">Explore</option>
+                  <option value="Admission Resources">Admission Resources</option>
+                  <option value="About VidyaVista">About VidyaVista</option>
+                  <option value="Legal">Legal / Bottom Bar</option>
+                </select>
+              </div>
+              <div style=${{ display: "flex", alignItems: "flex-end", paddingBottom: 8 }}>
+                <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="checkbox" checked=${ps.showInFooter !== false}
+                  onChange=${(e) => updateSec("pageSettings", { ...ps, showInFooter: e.target.checked })} /> Show in Footer</label>
+              </div>
+            </div>
+          <//>
+
+          <${SectionCard} sKey="hero" title="2. Hero & Main Content (Rich Text)" desc="Tag, Heading, Subtitle, Background Image, Dates & Visual Rich-Text Body">
+            <div style=${{ marginBottom: 10 }}>
+              <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="checkbox" checked=${hero.visible !== false}
+                onChange=${(e) => updateSec("hero", { ...hero, visible: e.target.checked })} /> Show Hero Section</label>
+            </div>
+            <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
+              <div className="vv-row" style=${{ marginBottom: 0 }}>
+                <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                  <label className="vv-lbl" style=${{ margin: 0 }}>Tag</label>
+                  <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${hero.tag?.visible !== false}
+                    onChange=${(e) => updateSec("hero", { ...hero, tag: { ...(hero.tag || {}), visible: e.target.checked } })} /> Show</label>
+                </div>
+                <input className="vv-inp" value=${hero.tag?.text || ""} onChange=${(e) => updateSec("hero", { ...hero, tag: { ...(hero.tag || {}), text: e.target.value } })} />
+              </div>
+
+              <div className="vv-row" style=${{ marginBottom: 0 }}>
+                <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                  <label className="vv-lbl" style=${{ margin: 0 }}>Last Updated</label>
+                  <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${hero.updatedDate?.visible !== false}
+                    onChange=${(e) => updateSec("hero", { ...hero, updatedDate: { ...(hero.updatedDate || {}), visible: e.target.checked } })} /> Show</label>
+                </div>
+                <div style=${{ display: "flex", gap: 8, marginBottom: 6 }}>
+                  <label style=${{ fontSize: 11.5, fontWeight: 700 }}><input type="radio" name="udMode" checked=${(hero.updatedDate?.mode || "auto") === "auto"}
+                    onChange=${() => updateSec("hero", { ...hero, updatedDate: { ...(hero.updatedDate || {}), mode: "auto" } })} /> Auto</label>
+                  <label style=${{ fontSize: 11.5, fontWeight: 700 }}><input type="radio" name="udMode" checked=${hero.updatedDate?.mode === "manual"}
+                    onChange=${() => updateSec("hero", { ...hero, updatedDate: { ...(hero.updatedDate || {}), mode: "manual" } })} /> Manual</label>
+                </div>
+                ${hero.updatedDate?.mode === "manual" && html`
+                  <input type="date" className="vv-inp" style=${{ marginBottom: 6 }} value=${hero.updatedDate?.manualDate || ""}
+                    onChange=${(e) => updateSec("hero", { ...hero, updatedDate: { ...(hero.updatedDate || {}), manualDate: e.target.value } })} />
+                `}
+                <input className="vv-inp" value=${hero.updatedDate?.label ?? "Last updated:"} onChange=${(e) => updateSec("hero", { ...hero, updatedDate: { ...(hero.updatedDate || {}), label: e.target.value } })} />
+              </div>
+
+              <div className="vv-row" style=${{ marginBottom: 0 }}>
+                <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                  <label className="vv-lbl" style=${{ margin: 0 }}>Effective Date (Legal)</label>
+                  <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(hero.effectiveDate?.visible)}
+                    onChange=${(e) => updateSec("hero", { ...hero, effectiveDate: { ...(hero.effectiveDate || {}), visible: e.target.checked } })} /> Show</label>
+                </div>
+                <input type="date" className="vv-inp" style=${{ marginBottom: 6 }} value=${hero.effectiveDate?.date || ""}
+                  onChange=${(e) => updateSec("hero", { ...hero, effectiveDate: { ...(hero.effectiveDate || {}), date: e.target.value } })} />
+                <input className="vv-inp" value=${hero.effectiveDate?.label ?? "Effective date:"} onChange=${(e) => updateSec("hero", { ...hero, effectiveDate: { ...(hero.effectiveDate || {}), label: e.target.value } })} />
+              </div>
+            </div>
+
+            <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+              <div><label className="vv-lbl">Heading (H1)</label><input className="vv-inp" value=${hero.heading || ""} onChange=${(e) => updateSec("hero", { ...hero, heading: e.target.value })} /></div>
+              <div><label className="vv-lbl">Hero Background Image (URL or Choose File)</label><${ImageInput} value=${hero.bgImage || ""} onChange=${(v) => updateSec("hero", { ...hero, bgImage: v })} /></div>
+            </div>
+            <div style=${{ marginBottom: 12 }}><label className="vv-lbl">Subtitle</label><input className="vv-inp" value=${hero.subtitle || ""} onChange=${(e) => updateSec("hero", { ...hero, subtitle: e.target.value })} /></div>
+            <div>
+              <label className="vv-lbl">Main Content / Intro (Visual Rich-Text Editor — No Raw HTML)</label>
+              <${RichTextEditor} value=${hero.intro || ""} onChange=${(v) => updateSec("hero", { ...hero, intro: v })} />
+            </div>
+          <//>
+
+          <${SectionCard} sKey="buttons" title="3. Hero Buttons" desc="Button 1 & Button 2 text, link & Show/Hide">
+            <div className="vv-grid-2">
+              ${[0, 1].map((idx) => {
+                const btn = buttons[idx] || { text: "", link: "", visible: true };
+                const setBtn = (patch) => {
+                  const arr = [buttons[0] || { text: "", link: "", visible: true }, buttons[1] || { text: "", link: "", visible: true }];
+                  arr[idx] = { ...arr[idx], ...patch };
+                  updateSec("buttons", arr);
+                };
+                return html`
+                  <div key=${idx} className="vv-row" style=${{ marginBottom: 0 }}>
+                    <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                      <strong style=${{ fontSize: 13 }}>Button ${idx + 1}</strong>
+                      <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${btn.visible !== false}
+                        onChange=${(e) => setBtn({ visible: e.target.checked })} /> Show</label>
+                    </div>
+                    <div style=${{ marginBottom: 8 }}><label className="vv-lbl">Text</label><input className="vv-inp" value=${btn.text || ""} onChange=${(e) => setBtn({ text: e.target.value })} /></div>
+                    <div><label className="vv-lbl">Link</label><input className="vv-inp" value=${btn.link || ""} onChange=${(e) => setBtn({ link: e.target.value })} /></div>
+                  </div>
+                `;
+              })}
+            </div>
+          <//>
+
+          ${contactExtra && html`
+            <${SectionCard} sKey="contactExtra" title="Contact & Support Cards" desc="Phone numbers, WhatsApp, Emails, Office hours & Response time">
+              <div style=${{ marginBottom: 10 }}>
+                <label style=${{ fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked=${contactExtra.visible !== false}
+                  onChange=${(e) => updateSec("contactExtra", { ...contactExtra, visible: e.target.checked })} /> Show Contact Cards Strip</label>
+              </div>
+              <div className="vv-grid-3">
+                <div><label className="vv-lbl">Primary Support Phone</label><input className="vv-inp" value=${contactExtra.supportPhone || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, supportPhone: e.target.value })} /></div>
+                <div><label className="vv-lbl">Secondary Phone</label><input className="vv-inp" value=${contactExtra.secondaryPhone || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, secondaryPhone: e.target.value })} /></div>
+                <div><label className="vv-lbl">WhatsApp Number</label><input className="vv-inp" value=${contactExtra.whatsapp || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, whatsapp: e.target.value })} /></div>
+                <div><label className="vv-lbl">Support Email</label><input className="vv-inp" value=${contactExtra.supportEmail || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, supportEmail: e.target.value })} /></div>
+                <div><label className="vv-lbl">Admissions Email</label><input className="vv-inp" value=${contactExtra.admissionsEmail || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, admissionsEmail: e.target.value })} /></div>
+                <div><label className="vv-lbl">Office Hours</label><input className="vv-inp" value=${contactExtra.officeHours || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, officeHours: e.target.value })} /></div>
+                <div><label className="vv-lbl">Response Time</label><input className="vv-inp" value=${contactExtra.responseTime || ""} onChange=${(e) => updateSec("contactExtra", { ...contactExtra, responseTime: e.target.value })} /></div>
+              </div>
+            <//>
+          `}
+
+          <${SectionCard} sKey="grievance" title="Legal Table of Contents & Grievance Contact" desc="Auto TOC from section headings + DPDP Act Grievance Officer contact block">
+            <div style=${{ display: "flex", gap: 18, flexWrap: "wrap", marginBottom: 12 }}>
+              <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(grievance.showToc)}
+                onChange=${(e) => updateSec("grievance", { ...grievance, showToc: e.target.checked })} /> Auto Table of Contents (from section headings)</label>
+              <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(grievance.visible)}
+                onChange=${(e) => updateSec("grievance", { ...grievance, visible: e.target.checked })} /> Show Grievance / Legal Contact Block</label>
+            </div>
+            <div className="vv-grid-2">
+              <div><label className="vv-lbl">Grievance Officer / Contact Title</label><input className="vv-inp" value=${grievance.officerName || ""} onChange=${(e) => updateSec("grievance", { ...grievance, officerName: e.target.value })} /></div>
+              <div><label className="vv-lbl">Grievance Email</label><input className="vv-inp" value=${grievance.email || ""} onChange=${(e) => updateSec("grievance", { ...grievance, email: e.target.value })} /></div>
+              <div><label className="vv-lbl">Phone</label><input className="vv-inp" value=${grievance.phone || ""} onChange=${(e) => updateSec("grievance", { ...grievance, phone: e.target.value })} /></div>
+              <div><label className="vv-lbl">Registered Address</label><input className="vv-inp" value=${grievance.address || ""} onChange=${(e) => updateSec("grievance", { ...grievance, address: e.target.value })} /></div>
+            </div>
+          <//>
+
+          <${SectionCard} sKey="steps" title="4. Sections / Guide Steps Repeater" desc="Rich-text body, bullet points repeater, image upload, icon & optional button (No JSON)">
+            <${DragRepeater} items=${steps} onChange=${(arr) => updateSec("steps", arr)}
+              renderItem=${(st, idx) => html`
+                <div>
+                  <div className="vv-grid-3" style=${{ marginBottom: 8 }}>
+                    <div><label className="vv-lbl">Number</label><input className="vv-inp" value=${st.number || ""} placeholder=${`0${idx + 1}`}
+                      onChange=${(e) => { const arr = [...steps]; arr[idx] = { ...st, number: e.target.value }; updateSec("steps", arr); }} /></div>
+                    <div><label className="vv-lbl">Section Title</label><input className="vv-inp" value=${st.title || ""}
+                      onChange=${(e) => { const arr = [...steps]; arr[idx] = { ...st, title: e.target.value }; updateSec("steps", arr); }} /></div>
+                    <div style=${{ display: "flex", alignItems: "flex-end", justifyContent: "flex-end" }}>
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("steps", steps.filter((_, i) => i !== idx))}>Remove Section</button>
+                    </div>
+                  </div>
+                  <div style=${{ marginBottom: 8 }}>
+                    <label className="vv-lbl">Body (Rich Text)</label>
+                    <${RichTextEditor} minHeight=${85} value=${st.body !== undefined ? st.body : (st.description || "")}
+                      onChange=${(v) => { const arr = [...steps]; arr[idx] = { ...st, body: v, description: v }; updateSec("steps", arr); }} />
+                  </div>
+                  <div style=${{ marginBottom: 8 }}>
+                    <label className="vv-lbl">Bullet Points</label>
+                    ${(st.points || []).map((pt, pIdx) => html`
+                      <div key=${pIdx} style=${{ display: "flex", gap: 6, marginBottom: 5 }}>
+                        <input className="vv-inp" value=${pt} placeholder="Bullet point..."
+                          onChange=${(e) => {
+                            const arr = [...steps];
+                            const pts = [...(st.points || [])];
+                            pts[pIdx] = e.target.value;
+                            arr[idx] = { ...st, points: pts };
+                            updateSec("steps", arr);
+                          }} />
+                        <button type="button" className="vv-btn vv-btn-del" onClick=${() => {
+                          const arr = [...steps];
+                          arr[idx] = { ...st, points: (st.points || []).filter((_, j) => j !== pIdx) };
+                          updateSec("steps", arr);
+                        }}>✕</button>
+                      </div>
+                    `)}
+                    <button type="button" className="vv-btn" onClick=${() => {
+                      const arr = [...steps];
+                      arr[idx] = { ...st, points: [...(st.points || []), ""] };
+                      updateSec("steps", arr);
+                    }}>+ Add Bullet Point</button>
+                  </div>
+                  <div className="vv-grid-2" style=${{ marginBottom: 8 }}>
+                    <div><label className="vv-lbl">Section Image (URL or Choose File)</label><${ImageInput} value=${st.image || ""} onChange=${(v) => { const arr = [...steps]; arr[idx] = { ...st, image: v }; updateSec("steps", arr); }} /></div>
+                    <div><label className="vv-lbl">Icon</label><${IconOrImage} value=${st.icon || ""} onChange=${(v) => { const arr = [...steps]; arr[idx] = { ...st, icon: v }; updateSec("steps", arr); }} /></div>
+                  </div>
+                  <div className="vv-grid-2">
+                    <div><label className="vv-lbl">Optional Button Text</label><input className="vv-inp" value=${st.buttonText || ""} onChange=${(e) => { const arr = [...steps]; arr[idx] = { ...st, buttonText: e.target.value }; updateSec("steps", arr); }} /></div>
+                    <div><label className="vv-lbl">Optional Button Link</label><input className="vv-inp" value=${st.buttonLink || ""} onChange=${(e) => { const arr = [...steps]; arr[idx] = { ...st, buttonLink: e.target.value }; updateSec("steps", arr); }} /></div>
+                  </div>
+                </div>
+              `}
+            />
+            <button type="button" className="vv-btn vv-btn-pri"
+              onClick=${() => updateSec("steps", [...steps, { number: String(steps.length + 1).padStart(2, "0"), title: "", body: "", points: [], image: "", icon: "", buttonText: "", buttonLink: "" }])}>
+              + Add Section
+            </button>
+          <//>
+
+          <${SectionCard} sKey="faq" title="5. FAQs Repeater" desc="Heading, Own vs Shared Homepage FAQs, Question & Answer repeater">
+            <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+              <div><label className="vv-lbl">FAQ Section Heading</label><input className="vv-inp" value=${faq.heading || ""} onChange=${(e) => updateSec("faq", { ...faq, heading: e.target.value })} /></div>
+              <div>
+                <label className="vv-lbl">FAQ Source</label>
+                <div style=${{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 4 }}>
+                  <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="radio" name="faqSrc" checked=${(faq.source || "own") === "own"}
+                    onChange=${() => updateSec("faq", { ...faq, source: "own" })} /> Alag FAQs, sirf is page ke liye</label>
+                  <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="radio" name="faqSrc" checked=${faq.source === "homepage"}
+                    onChange=${() => updateSec("faq", { ...faq, source: "homepage" })} /> Homepage wale FAQs same use karo (Shared)</label>
+                </div>
+              </div>
+            </div>
+            ${faq.source === "homepage" ? html`
+              <div className="vv-row" style=${{ background: "#eff6ff", borderColor: "#bfdbfe" }}>
+                <p style=${{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 700, color: "#1e40af" }}>
+                  Shared Mode Active — Homepage ke ${(window.__VV_HP_FAQS || []).length} FAQs automatically dikhenge.
+                </p>
+                <a href="/admin/homepage-content/" className="vv-btn">Edit Homepage FAQs →</a>
+              </div>
+            ` : html`
+              <${DragRepeater} items=${faq.items || []} onChange=${(items) => updateSec("faq", { ...faq, items })}
+                renderItem=${(it, idx) => html`
+                  <div>
+                    <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                      <strong style=${{ fontSize: 12 }}>FAQ #${idx + 1}</strong>
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("faq", { ...faq, items: (faq.items || []).filter((_, i) => i !== idx) })}>Remove</button>
+                    </div>
+                    <input className="vv-inp" style=${{ marginBottom: 6 }} placeholder="Question" value=${it.question || ""}
+                      onChange=${(e) => { const arr = [...(faq.items || [])]; arr[idx] = { ...it, question: e.target.value }; updateSec("faq", { ...faq, items: arr }); }} />
+                    <textarea rows="2" className="vv-ta" placeholder="Answer" value=${it.answer || ""}
+                      onChange=${(e) => { const arr = [...(faq.items || [])]; arr[idx] = { ...it, answer: e.target.value }; updateSec("faq", { ...faq, items: arr }); }} />
+                  </div>
+                `}
+              />
+              <button type="button" className="vv-btn vv-btn-pri"
+                onClick=${() => updateSec("faq", { ...faq, items: [...(faq.items || []), { question: "", answer: "" }] })}>
+                + Add FAQ
+              </button>
+            `}
+          <//>
+
+          <${SectionCard} sKey="cta" title="6. CTA Block" desc="Bottom call-to-action banner with heading, description & button">
+            <div style=${{ marginBottom: 10 }}>
+              <label style=${{ fontSize: 13, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(cta.visible)}
+                onChange=${(e) => updateSec("cta", { ...cta, visible: e.target.checked })} /> Show CTA Block</label>
+            </div>
+            <div className="vv-grid-2">
+              <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${cta.heading || ""} onChange=${(e) => updateSec("cta", { ...cta, heading: e.target.value })} /></div>
+              <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${cta.description || ""} onChange=${(e) => updateSec("cta", { ...cta, description: e.target.value })} /></div>
+              <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${cta.buttonText || ""} onChange=${(e) => updateSec("cta", { ...cta, buttonText: e.target.value })} /></div>
+              <div><label className="vv-lbl">Button Link (#counselling opens modal)</label><input className="vv-inp" value=${cta.buttonLink || ""} onChange=${(e) => updateSec("cta", { ...cta, buttonLink: e.target.value })} /></div>
+            </div>
+          <//>
+
+          <${SectionCard} sKey="seo" title="7. SEO Meta Tags" desc="Meta Title, Description, Keywords, OG Image & Canonical URL">
+            <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
+              <div><label className="vv-lbl">Meta Title</label><input className="vv-inp" value=${seo.metaTitle || ""} onChange=${(e) => updateSec("seo", { ...seo, metaTitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Canonical URL</label><input className="vv-inp" value=${seo.canonical || ""} onChange=${(e) => updateSec("seo", { ...seo, canonical: e.target.value })} /></div>
+              <div><label className="vv-lbl">Keywords (comma separated)</label><input className="vv-inp" value=${seo.keywords || ""} onChange=${(e) => updateSec("seo", { ...seo, keywords: e.target.value })} /></div>
+              <div><label className="vv-lbl">OG Image (URL or Choose File)</label><${ImageInput} value=${seo.ogImage || ""} onChange=${(v) => updateSec("seo", { ...seo, ogImage: v })} /></div>
+            </div>
+            <div><label className="vv-lbl">Meta Description</label><textarea rows="2" className="vv-ta" value=${seo.metaDescription || ""} onChange=${(e) => updateSec("seo", { ...seo, metaDescription: e.target.value })} /></div>
+          <//>
+
+          <${SectionCard} sKey="style" title="8. Section Style" desc="Heading, subtext, background, button colours & fonts">
+            <div className="vv-grid-3">
+              <${ColorField} label="Heading Colour" value=${style.headingColor || "#0B2A47"} onChange=${(v) => updateSec("style", { ...style, headingColor: v })} />
+              <${ColorField} label="Subtext Colour" value=${style.subtextColor || "#4E5A68"} onChange=${(v) => updateSec("style", { ...style, subtextColor: v })} />
+              <${ColorField} label="Background Colour" value=${style.bgColor || "#FFFFFF"} onChange=${(v) => updateSec("style", { ...style, bgColor: v })} />
+              <${ColorField} label="Button Colour" value=${style.buttonColor || "#0795DC"} onChange=${(v) => updateSec("style", { ...style, buttonColor: v })} />
+              <div><label className="vv-lbl">Heading Font</label>
+                <select className="vv-sel" value=${style.headingFont || ""} onChange=${(e) => updateSec("style", { ...style, headingFont: e.target.value })}>
+                  ${FONTS.map((f) => html`<option key=${f} value=${f}>${f || "Default"}</option>`)}
+                </select>
+              </div>
+              <div><label className="vv-lbl">Body Font</label>
+                <select className="vv-sel" value=${style.bodyFont || ""} onChange=${(e) => updateSec("style", { ...style, bodyFont: e.target.value })}>
+                  ${FONTS.map((f) => html`<option key=${f} value=${f}>${f || "Default"}</option>`)}
+                </select>
+              </div>
+            </div>
+          <//>
+
+          ${toast && html`<div className="vv-toast">${toast}</div>`}
+        </div>
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById("vv-cms-studio")).render(html`<${App} />`);
+  }
+  boot();
+})();
+</script>
+{% endverbatim %}
+{% endblock %}

@@ -12,6 +12,7 @@ import type { School } from "../data/schools";
 import { schoolPath } from "../lib/seo";
 import { feeRange, lakh } from "../data/profile";
 import Icon, { Stars } from "./Icon";
+import { badgeStyle, buttonStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const feeText = (s: School) => {
   const r = feeRange(s);
@@ -33,7 +34,15 @@ const toCard = (s: School) => ({
   image: s.image,
 });
 
-export default function HighestRatedSchools({ list = [], allSchools = [] }: { list?: School[]; allSchools?: School[] }) {
+export default function HighestRatedSchools({
+  list = [],
+  allSchools = [],
+  config,
+}: {
+  list?: School[];
+  allSchools?: School[];
+  config?: HomepageConfig["highestRated"];
+}) {
   const [pref, setPref] = useState(readPreference());
 
   useEffect(() => {
@@ -112,7 +121,8 @@ export default function HighestRatedSchools({ list = [], allSchools = [] }: { li
     }
   }
 
-  const ratedSchools = matches.slice(0, Math.max(4, Math.min(12, matches.length))).map(toCard);
+  const limit = config?.limit && config.limit > 0 ? config.limit : 12;
+  const ratedSchools = matches.slice(0, Math.min(limit, matches.length)).map(toCard);
 
   const router = useRouter();
 
@@ -142,22 +152,22 @@ export default function HighestRatedSchools({ list = [], allSchools = [] }: { li
     );
   }
 
-  if (ratedSchools.length === 0) return null;
+  if (config?.visible === false || ratedSchools.length === 0) return null;
 
   return (
-    <section className="overflow-hidden bg-gradient-to-b from-[#FCF6F8] via-[#F8F0F3] to-[#F3F8FB] py-12 sm:py-16">
+    <section className="overflow-hidden bg-gradient-to-b from-[#FCF6F8] via-[#F8F0F3] to-[#F3F8FB] py-12 sm:py-16" style={sectionBgStyle(config?.style)}>
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         {/* Heading and navigation arrows */}
         <div className="flex items-end justify-between gap-4">
           <div>
-            <span className="inline-flex rounded-full bg-[#FCDDE7] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]">
-              Parent favourites
+            <span className="inline-flex rounded-full bg-[#FCDDE7] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]" style={badgeStyle(config?.style)}>
+              {config?.badge || "Parent favourites"}
             </span>
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl">
-              Highest Rated Schools
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl" style={headingStyle(config?.style)}>
+              {config?.heading || "Highest Rated Schools"}
             </h2>
-            <p className="mt-2 max-w-2xl text-xs sm:text-sm leading-6 text-[#626F7D]">
-              Explore school ratings, parent reviews, and verified fee details.
+            <p className="mt-2 max-w-2xl text-xs sm:text-sm leading-6 text-[#626F7D]" style={subtextStyle(config?.style)}>
+              {config?.subtext || "Explore school ratings, parent reviews, and verified fee details."}
             </p>
           </div>
 

@@ -18,7 +18,14 @@ const FREQ_STYLE: Record<string, string> = {
   Annually: "bg-[#E1F1FA] text-[#0A5C91]",
 };
 
-export default function FeeSection({ schoolName, slabs, updated, source }: Props) {
+export default function FeeSection({
+  schoolName,
+  slabs,
+  updated,
+  source,
+  goodToKnowLabel = "Good to know:",
+  sourceLabel = "",
+}: Props & { goodToKnowLabel?: string; sourceLabel?: string }) {
   const [session, setSession] = useState<"2027-28" | "2026-27">("2027-28");
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -213,9 +220,9 @@ export default function FeeSection({ schoolName, slabs, updated, source }: Props
       </div>
 
       <div className="mt-5 rounded-2xl border border-[#F7B6CB] bg-[#FDF0F5] px-5 py-4 text-[#4E3A44]">
-        <Icon name="bulb" className="mr-1.5 inline h-4 w-4 text-[#EC0E58]" /> <strong className="font-extrabold text-[#C8104F]">Good to know:</strong> ask the school whether transport, uniform, books, meals and activities are included in these figures or charged separately, and request the official fee letter before you pay.
+        <Icon name="bulb" className="mr-1.5 inline h-4 w-4 text-[#EC0E58]" /> <strong className="font-extrabold text-[#C8104F]">{goodToKnowLabel}</strong> ask the school whether transport, uniform, books, meals and activities are included in these figures or charged separately, and request the official fee letter before you pay.
       </div>
-      <p className="mt-4 text-sm leading-6 text-[#707E8F]">{source}</p>
+      <p className="mt-4 text-sm leading-6 text-[#707E8F]">{sourceLabel ? `${sourceLabel} ` : ""}{source}</p>
     </div>
   );
 }

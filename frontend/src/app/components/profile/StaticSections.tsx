@@ -2,19 +2,20 @@ import type { Profile } from "../../data/profile";
 import type { SchoolOwner } from "../../data/schools";
 import EnquiryButton from "./EnquiryButton";
 import Icon from "../Icon";
+import { MaskedEmail, MaskedPhone } from "./MaskedContact";
 
 const FACILITY_ICON: Record<string, string> = { building: "building", book: "book", trophy: "trophy", flask: "flask", palette: "palette", shield: "shield", accessibility: "accessibility" };
 
-export function Facilities({ p }: { p: Profile }) {
+export function Facilities({ p, heading = "Facilities", subtitle = "Campus infrastructure, sports and academic amenities" }: { p: Profile; heading?: string; subtitle?: string }) {
   const totalCount = p.facilities.reduce((sum, g) => sum + g.items.length, 0);
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0B2A47]">Facilities</h2>
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
           <p className="mt-1 text-xs sm:text-sm text-[#707E8F]">
-            Campus infrastructure, sports and academic amenities
+            {subtitle}
           </p>
         </div>
         <span className="rounded-full bg-[#E1F1FA] px-3.5 py-1 text-xs font-extrabold text-[#0A5C91]">
@@ -66,11 +67,11 @@ export function Facilities({ p }: { p: Profile }) {
   );
 }
 
-export function Admission({ p }: { p: Profile }) {
+export function Admission({ p, heading = "Admission process 2027-28" }: { p: Profile; heading?: string }) {
   const a = p.admission;
   return (
     <div>
-      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Admission process 2027-28</h2>
+      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
 
       <div className="mt-5 rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD] p-6">
         <div className="flex flex-wrap items-center gap-3">
@@ -110,14 +111,14 @@ const SOCIAL: { key: string; label: string; icon: string }[] = [
   { key: "linkedin", label: "LinkedIn", icon: "linkedin" }, { key: "other", label: "Link", icon: "link" },
 ];
 
-export function Contact({ p, name, social = {} }: { p: Profile; name: string; social?: Record<string, string | undefined> }) {
+export function Contact({ p, name, social = {}, heading = "Contact & location", maskContacts = true, maskLabel }: { p: Profile; name: string; social?: Record<string, string | undefined>; heading?: string; maskContacts?: boolean; maskLabel?: string }) {
   const c = p.contact;
   const q = encodeURIComponent(`${name}, ${c.address}`);
   const card = "rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD] p-5";
   const lbl = "text-[11px] font-extrabold uppercase tracking-wider text-[#5C6A7B]";
   return (
     <div>
-      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Contact &amp; location</h2>
+      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className={card}>
           <p className={lbl}>Address</p>
@@ -126,13 +127,13 @@ export function Contact({ p, name, social = {} }: { p: Profile; name: string; so
         <div className={card}>
           <p className={lbl}>Phone</p>
           {c.phone.split(" / ").map((n) => (
-            <a key={n} href={`tel:${n.replace(/\D/g, "")}`} className="mt-2 block font-bold text-[#0B2A47] hover:text-[#0A7BBF]">{n}</a>
+            <MaskedPhone key={n} phone={n} mask={maskContacts} maskLabel={maskLabel} />
           ))}
         </div>
         {c.email && (
           <div className={card}>
             <p className={lbl}>Email</p>
-            <a href={`mailto:${c.email}`} className="mt-2 block break-all font-bold text-[#0B2A47] hover:text-[#0A7BBF]">{c.email}</a>
+            <MaskedEmail email={c.email} mask={maskContacts} maskLabel={maskLabel} />
           </div>
         )}
         {c.website && (

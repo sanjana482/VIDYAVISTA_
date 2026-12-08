@@ -10,8 +10,9 @@ import { typePath } from "../lib/links";
 import { clearPortalSession, getStoredPortalUser, type PortalUser } from "../lib/portalApi";
 import { openCounsellorModal } from "../lib/counsellor";
 import Icon from "./Icon";
+import { buttonStyle, headingStyle, sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
 
-export default function Navbar() {
+export default function Navbar({ config }: { config?: HomepageConfig["navbar"] } = {}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [schoolDropdownOpen, setSchoolDropdownOpen] = useState(false);
   const [user, setUser] = useState<PortalUser | null>(null);
@@ -34,12 +35,17 @@ export default function Navbar() {
   };
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-  const mainLinks = [
-    { name: "Home", href: "/" },
-    { name: "Schools", href: "/schools" },
-    { name: "Compare", href: "/compare" },
-    { name: "Blog", href: "/blog" },
-  ];
+  const mainLinks = (config?.items && config.items.length > 0
+    ? config.items.filter((it) => it.visible !== false && it.label.toLowerCase() !== "for schools").map((it) => ({ name: it.label, href: it.link }))
+    : [
+        { name: "Home", href: "/" },
+        { name: "Schools", href: "/schools" },
+        { name: "Compare", href: "/compare" },
+        { name: "Blog", href: "/blog" },
+      ]
+  );
+
+  if (config?.visible === false) return null;
 
   const handleLogout = () => {
     clearPortalSession();
@@ -49,7 +55,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-[100] border-b border-[#D6DDE5]/80 bg-white/95 shadow-[0_6px_24px_rgba(12,50,54,0.05)] backdrop-blur-xl">
+      <header className="sticky top-0 z-[100] border-b border-[#D6DDE5]/80 bg-white/95 shadow-[0_6px_24px_rgba(12,50,54,0.05)] backdrop-blur-xl" style={sectionBgStyle(config?.style)}>
         <nav className="mx-auto flex min-h-[64px] sm:min-h-[80px] max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8 py-2.5 sm:py-4">
           <div className="flex items-center gap-2">
             {/* Mobile Back Arrow Button */}
@@ -75,7 +81,7 @@ export default function Navbar() {
             {/* Logo */}
             <Link href="/" className="flex items-center" aria-label="VidyaVista home">
             <img
-              src="/logo.png"
+              src={config?.logo || "/logo.png"}
               alt="VidyaVista - Discover | Learn | Grow"
               className="h-8 w-auto object-contain sm:h-9 transition hover:opacity-95"
             />
@@ -173,7 +179,7 @@ export default function Navbar() {
               className="inline-flex items-center gap-1.5 rounded-full bg-[#E1F1FA] border border-[#BDE0F5] px-3.5 py-1.5 text-xs font-bold text-[#0A5C91] hover:bg-[#D0E9F7] hover:border-[#96CDF0] transition shadow-sm cursor-pointer"
             >
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Free Counselling</span>
+              <span>{config?.ctaText || "Free Counselling"}</span>
             </button>
 
             {user ? (
@@ -198,14 +204,16 @@ export default function Navbar() {
                 <Link
                   href="/login?role=parent&mode=login"
                   className="inline-flex h-8 sm:h-9 items-center justify-center rounded-lg border border-[#D6DDE5] bg-white px-3.5 sm:px-4 text-xs sm:text-[13px] font-bold text-[#25343a] transition hover:border-[#0795DC] hover:text-[#0A5C91] hover:bg-[#F8FBFE]"
+                  style={headingStyle(config?.style)}
                 >
-                  Login
+                  {config?.loginText || "Login"}
                 </Link>
                 <Link
                   href="/login?role=parent&mode=register"
                   className="art-btn-p inline-flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-lg px-4 sm:px-4.5 text-xs sm:text-[13px] font-bold text-white shadow-md transition hover:-translate-y-0.5"
+                  style={buttonStyle(config?.style)}
                 >
-                  <span>Sign Up</span>
+                  <span>{config?.signupText || "Sign Up"}</span>
                   <span className="text-white/90">→</span>
                 </Link>
               </>

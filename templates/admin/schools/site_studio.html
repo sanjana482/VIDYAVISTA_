@@ -1,0 +1,338 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+  .vv-studio { max-width: 1160px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
+  .vv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+  .vv-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: #f8fafc; cursor: pointer; border-bottom: 1px solid #e2e8f0; gap: 10px; flex-wrap: wrap; }
+  .vv-body { padding: 18px; }
+  .vv-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .vv-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .vv-lbl { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .vv-inp, .vv-ta { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box; background: #fff; }
+  .vv-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .vv-btn-pri { background: #0a5c91; color: #fff; border-color: #0a5c91; }
+  .vv-btn-save { background: #059669; color: #fff; border-color: #059669; }
+  .vv-btn-del { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+  .vv-row { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #f8fafc; margin-bottom: 10px; }
+  .vv-toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; z-index: 9999; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="vv-site-studio" class="vv-studio">Loading Site & Global Settings Studio...</div>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+  window.__VV_SITE_CFG = {{ config_json|safe }};
+  window.__VV_INIT_TAB = "{{ initial_tab|escapejs }}";
+  window.__VV_CSRF = "{{ csrf_token }}";
+</script>
+{% verbatim %}
+<script>
+(function () {
+  function boot() {
+    if (typeof React === "undefined" || typeof ReactDOM === "undefined" || typeof htm === "undefined") {
+      setTimeout(boot, 50);
+      return;
+    }
+    const { useState, useRef } = React;
+    const html = htm.bind(React.createElement);
+
+    function ImageUpload({ label, value, onChange, hint }) {
+      const [busy, setBusy] = useState(false);
+      const ref = useRef(null);
+      const upload = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        setBusy(true);
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          const r = await fetch("/admin/upload-image/", { method: "POST", headers: { "X-CSRFToken": window.__VV_CSRF }, body: fd });
+          const j = await r.json();
+          if (j.ok && j.url) onChange(j.url);
+        } catch (err) {} finally {
+          setBusy(false);
+          if (ref.current) ref.current.value = "";
+        }
+      };
+      return html`
+        <div>
+          <label className="vv-lbl">${label}</label>
+          <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+            ${value ? html`<img src=${value} alt="" style=${{ width: 32, height: 32, objectFit: "contain", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff" }} />` : null}
+            <input className="vv-inp" style=${{ flex: 1 }} value=${value || ""} placeholder="URL or Choose File" onChange=${(e) => onChange(e.target.value)} />
+            <label className="vv-btn" style=${{ margin: 0, cursor: "pointer", whiteSpace: "nowrap" }}>
+              ${busy ? "..." : "Choose File"}
+              <input ref=${ref} type="file" accept="image/*,.ico" style=${{ display: "none" }} onChange=${upload} />
+            </label>
+          </div>
+          ${hint && html`<div style=${{ fontSize: 11, color: "#64748b", marginTop: 3 }}>${hint}</div>`}
+        </div>
+      `;
+    }
+
+    function ColorBox({ label, value, onChange }) {
+      return html`
+        <div>
+          <label className="vv-lbl">${label}</label>
+          <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input type="color" value=${value || "#000000"} onChange=${(e) => onChange(e.target.value)}
+              style=${{ width: 34, height: 34, padding: 0, border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer" }} />
+            <input className="vv-inp" value=${value || ""} onChange=${(e) => onChange(e.target.value)} />
+          </div>
+        </div>
+      `;
+    }
+
+    function App() {
+      const [cfg, setCfg] = useState(() => window.__VV_SITE_CFG || {});
+      const [open, setOpen] = useState(window.__VV_INIT_TAB || "siteIdentity");
+      const [busy, setBusy] = useState(false);
+      const [toast, setToast] = useState("");
+      const showToast = (m) => { setToast(m); setTimeout(() => setToast(""), 3000); };
+
+      const upd = (sec, patch) => setCfg((p) => ({ ...p, [sec]: { ...(p[sec] || {}), ...patch } }));
+
+      const post = async (body) => {
+        setBusy(true);
+        try {
+          const r = await fetch("/admin/site-studio/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": window.__VV_CSRF },
+            body: JSON.stringify(body),
+          });
+          const j = await r.json();
+          if (j.ok) {
+            if (j.config) setCfg(j.config);
+            showToast(j.message || "Saved!");
+          } else showToast("Error: " + (j.error || "Failed"));
+        } catch (e) { showToast("Network error"); }
+        finally { setBusy(false); }
+      };
+
+      const si = cfg.siteIdentity || {};
+      const labels = cfg.uiLabels || [];
+      const cm = cfg.counsellingModal || {};
+      const b = cfg.badges || {};
+      const pr = cfg.profile || {};
+      const au = cfg.auth || {};
+
+      const Card = ({ k, title, desc, children }) => html`
+        <div className="vv-card">
+          <div className="vv-head" onClick=${() => setOpen(open === k ? null : k)}>
+            <div>
+              <div style=${{ fontSize: 15, fontWeight: 800, color: "#0b2a47" }}>${title}</div>
+              <div style=${{ fontSize: 12, color: "#64748b" }}>${desc}</div>
+            </div>
+            <div style=${{ display: "flex", gap: 8, alignItems: "center" }} onClick=${(e) => e.stopPropagation()}>
+              <button type="button" className="vv-btn" disabled=${busy} onClick=${() => post({ action: "reset_section", sectionKey: k })}>Reset</button>
+              <button type="button" className="vv-btn vv-btn-save" disabled=${busy} onClick=${() => post({ action: "save_section", sectionKey: k, data: cfg[k] })}>Save</button>
+              <span onClick=${() => setOpen(open === k ? null : k)} style=${{ cursor: "pointer", fontSize: 16 }}>${open === k ? "▾" : "▸"}</span>
+            </div>
+          </div>
+          ${open === k && html`<div className="vv-body">${children}</div>`}
+        </div>
+      `;
+
+      return html`
+        <div>
+          <div className="vv-card" style=${{ background: "linear-gradient(135deg,#091e33,#0a5c91)", color: "#fff", padding: 18 }}>
+            <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <h1 style=${{ margin: 0, fontSize: 20, fontWeight: 800, color: "#fff" }}>Site &amp; Global Settings Studio</h1>
+                <p style=${{ margin: "4px 0 0", fontSize: 12.5, color: "rgba(255,255,255,0.82)" }}>
+                  Favicon &amp; Site Identity, UI Labels, Free Counselling Modal, Badges, School Profile Headings &amp; Masking, Auth Copy.
+                </p>
+              </div>
+              <div style=${{ display: "flex", gap: 8 }}>
+                <a href="/admin/" className="vv-btn">← Admin Home</a>
+                <button type="button" className="vv-btn" style=${{ background: "#ec0e58", color: "#fff", borderColor: "#ec0e58" }}
+                  disabled=${busy} onClick=${() => post({ action: "save_all", config: cfg })}>Save All</button>
+              </div>
+            </div>
+          </div>
+
+          <${Card} k="siteIdentity" title="1. Favicon & Site Identity (Global Settings)" desc="Favicon (?v= cache-buster), Apple Touch Icon, PWA Icon, Logos, Site Name, OG Image & Theme Colour">
+            <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+              <div><label className="vv-lbl">Site Name</label><input className="vv-inp" value=${si.siteName || ""} onChange=${(e) => upd("siteIdentity", { siteName: e.target.value })} /></div>
+              <${ColorBox} label="Theme Colour (Mobile Browser Bar)" value=${si.themeColor || "#0A5C91"} onChange=${(v) => upd("siteIdentity", { themeColor: v })} />
+              <${ImageUpload} label="Favicon (32x32 or 48x48 PNG/ICO)" value=${si.favicon || ""} hint="Cache version ?v= automatically appended" onChange=${(v) => upd("siteIdentity", { favicon: v, faviconVersion: String(Number(si.faviconVersion || 1) + 1) })} />
+              <div><label className="vv-lbl">Favicon Cache Version (?v=...)</label><input className="vv-inp" value=${si.faviconVersion || "1"} onChange=${(e) => upd("siteIdentity", { faviconVersion: e.target.value })} /></div>
+              <${ImageUpload} label="Apple Touch Icon (180x180)" value=${si.appleIcon || ""} onChange=${(v) => upd("siteIdentity", { appleIcon: v })} />
+              <${ImageUpload} label="Android / PWA Icon (512x512)" value=${si.pwaIcon || ""} onChange=${(v) => upd("siteIdentity", { pwaIcon: v })} />
+              <${ImageUpload} label="Logo (Light)" value=${si.logoLight || ""} onChange=${(v) => upd("siteIdentity", { logoLight: v })} />
+              <${ImageUpload} label="Logo (Dark)" value=${si.logoDark || ""} onChange=${(v) => upd("siteIdentity", { logoDark: v })} />
+              <${ImageUpload} label="Default OG Image" value=${si.ogImage || ""} onChange=${(v) => upd("siteIdentity", { ogImage: v })} />
+            </div>
+          <//>
+
+          <${Card} k="uiLabels" title="2. UI Labels (Back to top, Open full list, Jump to, etc.)" desc="Edit small site-wide UI strings & add new keys anytime">
+            ${labels.map((lb, idx) => html`
+              <div key=${idx} style=${{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
+                <input className="vv-inp" style=${{ width: 220, fontFamily: "monospace", background: "#f8fafc" }} value=${lb.key || ""} placeholder="key_name"
+                  onChange=${(e) => { const arr = [...labels]; arr[idx] = { ...lb, key: e.target.value }; setCfg((p) => ({ ...p, uiLabels: arr })); }} />
+                <input className="vv-inp" style=${{ flex: 1 }} value=${lb.text || ""} placeholder="Display text"
+                  onChange=${(e) => { const arr = [...labels]; arr[idx] = { ...lb, text: e.target.value }; setCfg((p) => ({ ...p, uiLabels: arr })); }} />
+                <button type="button" className="vv-btn vv-btn-del" onClick=${() => setCfg((p) => ({ ...p, uiLabels: labels.filter((_, i) => i !== idx) }))}>Remove</button>
+              </div>
+            `)}
+            <button type="button" className="vv-btn vv-btn-pri" onClick=${() => setCfg((p) => ({ ...p, uiLabels: [...labels, { key: "", text: "" }] }))}>+ Add UI Label</button>
+          <//>
+
+          <${Card} k="counsellingModal" title="3. Free Counselling Form (Modal)" desc="Badge, Title, Subtitle, Header Colours, Fields, Class/Board Options, City Chips, Button & Notifications">
+            <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
+              <div><label className="vv-lbl">Badge Text</label><input className="vv-inp" value=${cm.badge || ""} onChange=${(e) => upd("counsellingModal", { badge: e.target.value })} /></div>
+              <div><label className="vv-lbl">Modal Title</label><input className="vv-inp" value=${cm.title || ""} onChange=${(e) => upd("counsellingModal", { title: e.target.value })} /></div>
+              <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${cm.buttonText || ""} onChange=${(e) => upd("counsellingModal", { buttonText: e.target.value })} /></div>
+            </div>
+            <div style=${{ marginBottom: 12 }}><label className="vv-lbl">Subtitle</label><input className="vv-inp" value=${cm.subtitle || ""} onChange=${(e) => upd("counsellingModal", { subtitle: e.target.value })} /></div>
+            <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
+              <${ColorBox} label="Header Gradient Start" value=${cm.headerColor1 || "#091E33"} onChange=${(v) => upd("counsellingModal", { headerColor1: v })} />
+              <${ColorBox} label="Header Gradient End" value=${cm.headerColor2 || "#0795DC"} onChange=${(v) => upd("counsellingModal", { headerColor2: v })} />
+              <${ColorBox} label="Submit Button Colour" value=${cm.buttonColor || "#0A5C91"} onChange=${(v) => upd("counsellingModal", { buttonColor: v })} />
+            </div>
+
+            <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+              <div><label className="vv-lbl">Privacy Note</label><input className="vv-inp" value=${cm.privacyNote || ""} onChange=${(e) => upd("counsellingModal", { privacyNote: e.target.value })} /></div>
+              <div><label className="vv-lbl">Privacy Policy Link</label><input className="vv-inp" value=${cm.privacyLink || "/privacy-policy"} onChange=${(e) => upd("counsellingModal", { privacyLink: e.target.value })} /></div>
+              <div><label className="vv-lbl">Success Heading</label><input className="vv-inp" value=${cm.successTitle || ""} onChange=${(e) => upd("counsellingModal", { successTitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Success Message</label><input className="vv-inp" value=${cm.successMessage || ""} onChange=${(e) => upd("counsellingModal", { successMessage: e.target.value })} /></div>
+              <div><label className="vv-lbl">Mobile Validation Error</label><input className="vv-inp" value=${cm.mobileError || ""} onChange=${(e) => upd("counsellingModal", { mobileError: e.target.value })} /></div>
+              <div><label className="vv-lbl">Notification Email / WhatsApp</label><input className="vv-inp" value=${cm.notifyEmail || ""} placeholder="counsellor@vidyavista.in" onChange=${(e) => upd("counsellingModal", { notifyEmail: e.target.value })} /></div>
+            </div>
+
+            <div className="vv-row">
+              <label className="vv-lbl">Quick City Chips (Comma separated or add/remove)</label>
+              <div style=${{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+                ${(cm.cityChips || []).map((c, idx) => html`
+                  <span key=${idx} style=${{ display: "inline-flex", alignItems: "center", gap: 6, background: "#e0f2fe", color: "#0a5c91", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700 }}>
+                    ${c}
+                    <button type="button" style=${{ border: 0, background: "transparent", cursor: "pointer", fontWeight: 800, color: "#0a5c91" }}
+                      onClick=${() => upd("counsellingModal", { cityChips: (cm.cityChips || []).filter((_, i) => i !== idx) })}>×</button>
+                  </span>
+                `)}
+              </div>
+              <div style=${{ display: "flex", gap: 8 }}>
+                <input id="vv-new-chip" className="vv-inp" style=${{ maxWidth: 240 }} placeholder="Add city chip..." />
+                <button type="button" className="vv-btn" onClick=${() => {
+                  const el = document.getElementById("vv-new-chip");
+                  if (el && el.value.trim()) {
+                    upd("counsellingModal", { cityChips: [...(cm.cityChips || []), el.value.trim()] });
+                    el.value = "";
+                  }
+                }}>+ Add City</button>
+              </div>
+            </div>
+
+            <label className="vv-lbl" style=${{ marginTop: 12 }}>Form Fields Configuration</label>
+            ${(cm.fields || []).map((fld, idx) => html`
+              <div key=${fld.key || idx} className="vv-row">
+                <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <strong style=${{ fontSize: 13 }}>Field: ${fld.key}</strong>
+                  <div style=${{ display: "flex", gap: 12 }}>
+                    <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${fld.visible !== false}
+                      onChange=${(e) => { const arr = [...cm.fields]; arr[idx] = { ...fld, visible: e.target.checked }; upd("counsellingModal", { fields: arr }); }} /> Show</label>
+                    <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(fld.required)}
+                      onChange=${(e) => { const arr = [...cm.fields]; arr[idx] = { ...fld, required: e.target.checked }; upd("counsellingModal", { fields: arr }); }} /> Required</label>
+                  </div>
+                </div>
+                <div className="vv-grid-3">
+                  <div><label className="vv-lbl">Label</label><input className="vv-inp" value=${fld.label || ""}
+                    onChange=${(e) => { const arr = [...cm.fields]; arr[idx] = { ...fld, label: e.target.value }; upd("counsellingModal", { fields: arr }); }} /></div>
+                  <div><label className="vv-lbl">Placeholder</label><input className="vv-inp" value=${fld.placeholder || ""}
+                    onChange=${(e) => { const arr = [...cm.fields]; arr[idx] = { ...fld, placeholder: e.target.value }; upd("counsellingModal", { fields: arr }); }} /></div>
+                  <div><label className="vv-lbl">Helper Text</label><input className="vv-inp" value=${fld.helperText || ""}
+                    onChange=${(e) => { const arr = [...cm.fields]; arr[idx] = { ...fld, helperText: e.target.value }; upd("counsellingModal", { fields: arr }); }} /></div>
+                </div>
+                ${(fld.key === "childClass" || fld.key === "board") && html`
+                  <div style=${{ marginTop: 8 }}>
+                    <label className="vv-lbl">Dropdown Options (comma separated)</label>
+                    <input className="vv-inp" value=${(fld.options || []).join(", ")}
+                      onChange=${(e) => {
+                        const arr = [...cm.fields];
+                        arr[idx] = { ...fld, options: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) };
+                        upd("counsellingModal", { fields: arr });
+                      }} />
+                  </div>
+                `}
+              </div>
+            `)}
+          <//>
+
+          <${Card} k="badges" title="4. Badges (Listing & Profile Pages)" desc="Edit badge text & colors for Featured, Admission Now, Beginning Soon, Closing Soon, Closed">
+            ${[
+              ["Featured Badge", "featuredText", "featuredBg", "featuredColor"],
+              ["Admission Now", "openText", "openBg", "openColor"],
+              ["Beginning Soon", "soonText", "soonBg", "soonColor"],
+              ["Closing Soon", "closingText", "closingBg", "closingColor"],
+              ["Admissions Closed", "closedText", "closedBg", "closedColor"],
+            ].map(([label, tKey, bgKey, cKey]) => html`
+              <div key=${tKey} className="vv-row">
+                <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <strong style=${{ fontSize: 13 }}>${label}</strong>
+                  <span style=${{ padding: "4px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 800, background: b[bgKey], color: b[cKey] }}>${b[tKey]}</span>
+                </div>
+                <div className="vv-grid-3">
+                  <div><label className="vv-lbl">Badge Text</label><input className="vv-inp" value=${b[tKey] || ""} onChange=${(e) => upd("badges", { [tKey]: e.target.value })} /></div>
+                  <${ColorBox} label="Background Color" value=${b[bgKey]} onChange=${(v) => upd("badges", { [bgKey]: v })} />
+                  <${ColorBox} label="Text Color" value=${b[cKey]} onChange=${(v) => upd("badges", { [cKey]: v })} />
+                </div>
+              </div>
+            `)}
+          <//>
+
+          <${Card} k="profile" title="5. School Profile Headings & Contact Masking" desc="Mask school phone/email + edit profile section headings & reviews toggle">
+            <div style=${{ border: "1px solid #bfdbfe", background: "#eff6ff", borderRadius: 10, padding: 12, marginBottom: 14 }}>
+              <label style=${{ fontSize: 13, fontWeight: 800, color: "#1e3a8a", display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                <input type="checkbox" checked=${pr.maskContacts !== false} onChange=${(e) => upd("profile", { maskContacts: e.target.checked })} />
+                Mask School Phone Numbers & Emails on Profile Page
+              </label>
+              <div style=${{ marginTop: 8 }}>
+                <label className="vv-lbl">Masked Contact Helper Text</label>
+                <input className="vv-inp" value=${pr.maskLabel || ""} onChange=${(e) => upd("profile", { maskLabel: e.target.value })} />
+              </div>
+            </div>
+            <div className="vv-grid-2">
+              <div><label className="vv-lbl">About Heading Prefix</label><input className="vv-inp" value=${pr.aboutHeadingPrefix || ""} onChange=${(e) => upd("profile", { aboutHeadingPrefix: e.target.value })} /></div>
+              <div><label className="vv-lbl">"Good to know:" Label</label><input className="vv-inp" value=${pr.goodToKnowLabel || ""} onChange=${(e) => upd("profile", { goodToKnowLabel: e.target.value })} /></div>
+              <div><label className="vv-lbl">"Source:" Label</label><input className="vv-inp" value=${pr.sourceLabel || ""} onChange=${(e) => upd("profile", { sourceLabel: e.target.value })} /></div>
+              <div><label className="vv-lbl">Facilities Heading</label><input className="vv-inp" value=${pr.facilitiesHeading || ""} onChange=${(e) => upd("profile", { facilitiesHeading: e.target.value })} /></div>
+              <div><label className="vv-lbl">Facilities Subtitle</label><input className="vv-inp" value=${pr.facilitiesSubtitle || ""} onChange=${(e) => upd("profile", { facilitiesSubtitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Admission Process Heading</label><input className="vv-inp" value=${pr.admissionHeading || ""} onChange=${(e) => upd("profile", { admissionHeading: e.target.value })} /></div>
+              <div><label className="vv-lbl">Contact & Location Heading</label><input className="vv-inp" value=${pr.contactHeading || ""} onChange=${(e) => upd("profile", { contactHeading: e.target.value })} /></div>
+              <div><label className="vv-lbl">Photos Heading</label><input className="vv-inp" value=${pr.photosHeading || ""} onChange=${(e) => upd("profile", { photosHeading: e.target.value })} /></div>
+              <div><label className="vv-lbl">FAQs Heading Prefix</label><input className="vv-inp" value=${pr.faqsHeadingPrefix || ""} onChange=${(e) => upd("profile", { faqsHeadingPrefix: e.target.value })} /></div>
+              <div><label className="vv-lbl">Similar Schools Heading</label><input className="vv-inp" value=${pr.similarHeading || ""} onChange=${(e) => upd("profile", { similarHeading: e.target.value })} /></div>
+            </div>
+          <//>
+
+          <${Card} k="auth" title="6. Login & Register Copy (Parent & School Owner)" desc="Customize headings, subtitles & CTA labels on /login">
+            <div className="vv-grid-2">
+              <div><label className="vv-lbl">Parent Login Title</label><input className="vv-inp" value=${au.parentLoginTitle || ""} onChange=${(e) => upd("auth", { parentLoginTitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Parent Login Subtitle</label><input className="vv-inp" value=${au.parentLoginSubtitle || ""} onChange=${(e) => upd("auth", { parentLoginSubtitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Parent Register Title</label><input className="vv-inp" value=${au.parentRegisterTitle || ""} onChange=${(e) => upd("auth", { parentRegisterTitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Parent Register Subtitle</label><input className="vv-inp" value=${au.parentRegisterSubtitle || ""} onChange=${(e) => upd("auth", { parentRegisterSubtitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">School Owner Login Title</label><input className="vv-inp" value=${au.schoolLoginTitle || ""} onChange=${(e) => upd("auth", { schoolLoginTitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">School Owner Login Subtitle</label><input className="vv-inp" value=${au.schoolLoginSubtitle || ""} onChange=${(e) => upd("auth", { schoolLoginSubtitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">School Owner Register Title</label><input className="vv-inp" value=${au.schoolRegisterTitle || ""} onChange=${(e) => upd("auth", { schoolRegisterTitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">School Owner Register Subtitle</label><input className="vv-inp" value=${au.schoolRegisterSubtitle || ""} onChange=${(e) => upd("auth", { schoolRegisterSubtitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">CAPTCHA Label</label><input className="vv-inp" value=${au.captchaLabel || ""} onChange=${(e) => upd("auth", { captchaLabel: e.target.value })} /></div>
+              <div><label className="vv-lbl">Sign In Button Text</label><input className="vv-inp" value=${au.loginButton || ""} onChange=${(e) => upd("auth", { loginButton: e.target.value })} /></div>
+            </div>
+          <//>
+
+          ${toast && html`<div className="vv-toast">${toast}</div>`}
+        </div>
+      `;
+    }
+    ReactDOM.createRoot(document.getElementById("vv-site-studio")).render(html`<${App} />`);
+  }
+  boot();
+})();
+</script>
+{% endverbatim %}
+{% endblock %}

@@ -128,7 +128,27 @@ JAZZMIN_SETTINGS = {
                 "name": "Edit Homepage Content",
                 "url": "/admin/homepage-content/",
                 "icon": "fas fa-home",
-            }
+            },
+            {
+                "name": "Info Pages (About, Privacy, Terms)",
+                "url": "/admin/cms-pages-studio/",
+                "icon": "fas fa-file-alt",
+            },
+            {
+                "name": "Listing SEO Studio",
+                "url": "/admin/listing-seo-studio/",
+                "icon": "fas fa-search-location",
+            },
+            {
+                "name": "Site & Global Settings",
+                "url": "/admin/site-studio/",
+                "icon": "fas fa-sliders-h",
+            },
+            {
+                "name": "Counselling Form Studio",
+                "url": "/admin/site-studio/?tab=counselling",
+                "icon": "fas fa-headset",
+            },
         ]
     },
     "icons": {

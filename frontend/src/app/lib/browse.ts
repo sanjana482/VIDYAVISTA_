@@ -55,7 +55,8 @@ export function sectionsFor(schools: School[], scope: Scope): Section[] {
     .map((b) => {
       const min = b.min ? Number(b.min) : 0;
       const max = b.max ? Number(b.max) : Infinity;
-      return { key: b.id, label: b.label, count: pool.filter((s) => s.fee > 0 && s.fee >= min && s.fee <= max).length, href: `${base}/fees/${b.slug}` };
+      const inBand = (s: School) => s.fee > 0 && s.fee >= min && (max === Infinity ? true : s.fee < max);
+      return { key: b.id, label: b.label, count: pool.filter(inBand).length, href: `${base}/fees/${b.slug}` };
     })
     .filter((r) => r.count > 0);
   if (fees.length) out.push({ id: "fees", title: `${head} by annual fees`, intro: "Annual tuition bands. Fees are indicative.", rows: fees });

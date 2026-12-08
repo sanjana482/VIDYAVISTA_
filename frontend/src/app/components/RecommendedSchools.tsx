@@ -10,6 +10,7 @@ import { BOARD_LABEL, stateFor } from "../data/schools";
 import { schoolPath } from "../lib/seo";
 import { feeRange, lakh } from "../data/profile";
 import Icon, { Stars } from "./Icon";
+import { badgeStyle, buttonStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const feeText = (s: School) => {
   const r = feeRange(s);
@@ -28,7 +29,15 @@ const toCard = (s: School) => ({
   fees: feeText(s),
 });
 
-export default function RecommendedSchools({ list = [], allSchools = [] }: { list?: School[]; allSchools?: School[] }) {
+export default function RecommendedSchools({
+  list = [],
+  allSchools = [],
+  config,
+}: {
+  list?: School[];
+  allSchools?: School[];
+  config?: HomepageConfig["recommendedSchools"];
+}) {
   const [pref, setPref] = useState(readPreference());
 
   useEffect(() => {
@@ -107,7 +116,15 @@ export default function RecommendedSchools({ list = [], allSchools = [] }: { lis
     }
   }
 
-  const selectedList = matches.slice(0, Math.max(4, Math.min(12, matches.length)));
+  const manualIds = config?.schoolIds || [];
+  let selectedList: School[] = [];
+  if (manualIds.length > 0) {
+    const byId = new Map(pool.map((s) => [s.id, s]));
+    selectedList = manualIds.map((id) => byId.get(id)).filter(Boolean) as School[];
+  }
+  if (selectedList.length === 0) {
+    selectedList = matches.slice(0, Math.max(4, Math.min(12, matches.length)));
+  }
   const schools = selectedList.map(toCard);
   const router = useRouter();
 
@@ -146,17 +163,25 @@ export default function RecommendedSchools({ list = [], allSchools = [] }: { lis
     }
   }
 
-  if (schools.length === 0) return null;
+  if (config?.visible === false || schools.length === 0) return null;
 
   return (
-    <section className="bg-[#FAFDFE] py-12 sm:py-16 border-t border-[#E8EEF5]">
+    <section className="bg-[#FAFDFE] py-12 sm:py-16 border-t border-[#E8EEF5]" style={sectionBgStyle(config?.style)}>
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         {/* Section heading & slider buttons */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <span className="inline-flex rounded-full bg-[#DDEAF2] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0E547C]">
-              Discover schools
+            <span className="inline-flex rounded-full bg-[#DDEAF2] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0E547C]" style={badgeStyle(config?.style)}>
+              {config?.badge || config?.eyebrow || "Discover schools"}
             </span>
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl" style={headingStyle(config?.style)}>
+              {config?.heading || "Recommended Schools"}
+            </h2>
+            {config?.subtext && (
+              <p className="mt-1.5 max-w-xl text-xs sm:text-sm text-[#5C6A7B]" style={subtextStyle(config?.style)}>
+                {config.subtext}
+              </p>
+            )}
 
             <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl">
               Recommended Schools

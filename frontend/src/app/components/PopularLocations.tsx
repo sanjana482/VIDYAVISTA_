@@ -12,6 +12,7 @@ import { savePreference } from "../lib/preferences";
 import { typePath } from "../lib/links";
 import { slugify } from "../lib/seo";
 import Icon from "./Icon";
+import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 type Place = { name: string; image: string };
 const place = (name: string): Place => ({ name, image: `/images/places/${slugify(name)}.jpg` });
@@ -168,31 +169,45 @@ function Row({ items, onPick }: { items: Place[]; onPick: (name: string) => void
 export default function PopularLocations({
   stateImages,
   cityImages,
+  topStatesConfig,
+  popularCitiesConfig,
 }: {
   stateImages?: Record<string, string>;
   cityImages?: Record<string, string>;
+  topStatesConfig?: HomepageConfig["topStates"];
+  popularCitiesConfig?: HomepageConfig["popularCities"];
 }) {
   const router = useRouter();
-  const stateItems = states.map((s) => ({
-    ...s,
-    image: stateImages?.[s.name]?.trim() || s.image,
+  const stateSource = topStatesConfig?.items && topStatesConfig.items.length > 0 ? topStatesConfig.items : states;
+  const citySource = popularCitiesConfig?.items && popularCitiesConfig.items.length > 0 ? popularCitiesConfig.items : cities;
+
+  const stateItems = stateSource.map((s) => ({
+    name: s.name,
+    image: (s.image && s.image.trim()) || stateImages?.[s.name]?.trim() || `/images/places/${slugify(s.name)}.jpg`,
   }));
-  const cityItems = cities.map((c) => ({
-    ...c,
-    image: cityImages?.[c.name]?.trim() || c.image,
+  const cityItems = citySource.map((c) => ({
+    name: c.name,
+    image: (c.image && c.image.trim()) || cityImages?.[c.name]?.trim() || `/images/places/${slugify(c.name)}.jpg`,
   }));
+
+  if (topStatesConfig?.visible === false && popularCitiesConfig?.visible === false) return null;
 
   return (
     <section id="places" className="overflow-hidden bg-gradient-to-b from-[#FAFCFD] via-[#F0F5F8] to-[#EEF5FA] py-12 sm:py-16">
       <div className="mx-auto max-w-[1240px] space-y-14 px-4 sm:px-6 lg:px-8">
         {/* Popular States */}
-        <div>
+        {topStatesConfig?.visible !== false && (
+        <div style={sectionBgStyle(topStatesConfig?.style)}>
           <div className="mb-8">
-            <span className="inline-flex rounded-full bg-[#FAE5EC] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]">
-              Explore by state
+            <span className="inline-flex rounded-full bg-[#FAE5EC] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]" style={badgeStyle(topStatesConfig?.style)}>
+              {topStatesConfig?.badge || "Explore by state"}
             </span>
-            <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl">Top States for Boarding Schools</h2>
-            <p className="mt-3 text-base leading-7 text-[#5C6A7B]">Explore boarding schools in popular education destinations across India.</p>
+            <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl" style={headingStyle(topStatesConfig?.style)}>
+              {topStatesConfig?.heading || "Top States for Boarding Schools"}
+            </h2>
+            <p className="mt-3 text-base leading-7 text-[#5C6A7B]" style={subtextStyle(topStatesConfig?.style)}>
+              {topStatesConfig?.subtext || "Explore boarding schools in popular education destinations across India."}
+            </p>
           </div>
           <Row
             items={stateItems}
@@ -202,15 +217,21 @@ export default function PopularLocations({
             }}
           />
         </div>
+        )}
 
         {/* Popular Cities */}
-        <div>
+        {popularCitiesConfig?.visible !== false && (
+        <div style={sectionBgStyle(popularCitiesConfig?.style)}>
           <div className="mb-8">
-            <span className="inline-flex rounded-full bg-[#DDEAF2] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]">
-              Explore by city
+            <span className="inline-flex rounded-full bg-[#DDEAF2] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]" style={badgeStyle(popularCitiesConfig?.style)}>
+              {popularCitiesConfig?.badge || "Explore by city"}
             </span>
-            <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl">Popular Cities for Day Schools</h2>
-            <p className="mt-3 text-base leading-7 text-[#5C6A7B]">Discover day schools across India&apos;s leading education destinations.</p>
+            <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl" style={headingStyle(popularCitiesConfig?.style)}>
+              {popularCitiesConfig?.heading || "Popular Cities for Day Schools"}
+            </h2>
+            <p className="mt-3 text-base leading-7 text-[#5C6A7B]" style={subtextStyle(popularCitiesConfig?.style)}>
+              {popularCitiesConfig?.subtext || "Discover day schools across India's leading education destinations."}
+            </p>
           </div>
           <Row
             items={cityItems}
@@ -220,6 +241,7 @@ export default function PopularLocations({
             }}
           />
         </div>
+        )}
       </div>
     </section>
   );

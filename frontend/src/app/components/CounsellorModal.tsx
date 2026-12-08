@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { submitCounsellorRequest, type OpenCounsellorOptions } from "../lib/counsellor";
+import { useSiteSettings } from "../lib/useSiteSettings";
 
 const CLASS_OPTIONS = [
   "Toddler / Pre-Nursery",
@@ -27,6 +29,7 @@ const BOARD_OPTIONS = ["Any / Not Sure", "CBSE", "ICSE", "IB", "State Board", "C
 const POPULAR_CITIES = ["Indore", "Bhopal", "Delhi NCR", "Mumbai", "Pune", "Bengaluru", "Hyderabad", "Jaipur"];
 
 export default function CounsellorModal() {
+  const { counsellingModal: cm } = useSiteSettings();
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
@@ -34,10 +37,22 @@ export default function CounsellorModal() {
   const [city, setCity] = useState("");
   const [board, setBoard] = useState("CBSE");
   const [notes, setNotes] = useState("");
+  const [hpField, setHpField] = useState("");
   const [source, setSource] = useState("Website");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+
+  const fld = (key: string) => (cm.fields || []).find((f) => f.key === key);
+  const fName = fld("name");
+  const fMobile = fld("mobile");
+  const fClass = fld("childClass");
+  const fBoard = fld("board");
+  const fCity = fld("city");
+  const fNotes = fld("notes");
+  const classOptions = fClass?.options?.length ? fClass.options : CLASS_OPTIONS;
+  const boardOptions = fBoard?.options?.length ? fBoard.options : BOARD_OPTIONS;
+  const cityChips = cm.cityChips?.length ? cm.cityChips : POPULAR_CITIES;
 
   useEffect(() => {
     // Listen for custom trigger event
@@ -110,15 +125,20 @@ export default function CounsellorModal() {
     e.preventDefault();
     setError("");
 
+    if (cm.enableHoneypot && hpField.trim()) {
+      setSuccess(true);
+      return;
+    }
+
     const cleanName = name.trim();
-    if (!cleanName) {
+    if (fName?.visible !== false && fName?.required !== false && !cleanName) {
       setError("Please enter your name.");
       return;
     }
 
     const cleanMobile = mobile.replace(/\D/g, "");
-    if (cleanMobile.length !== 10 || !/^[6-9]/.test(cleanMobile)) {
-      setError("Please enter a valid 10-digit Indian mobile number (starts with 6-9).");
+    if (fMobile?.visible !== false && fMobile?.required !== false && (cleanMobile.length !== 10 || !/^[6-9]/.test(cleanMobile))) {
+      setError(cm.mobileError || "Please enter a valid 10-digit Indian mobile number (starts with 6-9).");
       return;
     }
 
@@ -158,7 +178,10 @@ export default function CounsellorModal() {
       {/* Modal Dialog Card */}
       <div className="relative w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl border border-slate-100 transition-all max-h-[92vh] flex flex-col">
         {/* Top Header Gradient Bar */}
-        <div className="relative bg-gradient-to-r from-[#091E33] via-[#0A5C91] to-[#0795DC] px-6 py-6 text-white sm:px-8">
+        <div
+          className="relative px-6 py-6 text-white sm:px-8"
+          style={{ background: `linear-gradient(90deg, ${cm.headerColor1 || "#091E33"}, ${cm.headerColor2 || "#0795DC"})` }}
+        >
           <button
             type="button"
             onClick={handleClose}
@@ -170,14 +193,14 @@ export default function CounsellorModal() {
 
           <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-sky-200 border border-white/20 backdrop-blur-sm">
             <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            100% Free School Counselling
+            {cm.badge || "100% Free School Counselling"}
           </div>
 
           <h2 className="mt-2 text-xl sm:text-2xl font-black tracking-tight text-white">
-            Talk to an Admission Counsellor
+            {cm.title || "Talk to an Admission Counsellor"}
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-sky-100">
-            Share a few quick details to get free guidance on schools, fees, admission dates & campus visits.
+            {cm.subtitle || "Share a few quick details to get free guidance on schools, fees, admission dates & campus visits."}
           </p>
         </div>
 
@@ -193,11 +216,10 @@ export default function CounsellorModal() {
               </div>
 
               <h3 className="text-2xl font-black text-[#0B2A47]">
-                Callback Requested!
+                {cm.successTitle || "Callback Requested!"}
               </h3>
               <p className="mt-2 text-sm text-slate-600 max-w-sm mx-auto leading-6">
-                Thank you, <strong className="text-slate-900">{name}</strong>! Our expert school counsellor will call you on{" "}
-                <strong className="text-[#0795DC]">+91 {mobile}</strong> shortly.
+                {cm.successMessage || "Thank you! Our expert school counsellor will call you shortly."}
               </p>
 
               <div className="mt-5 rounded-2xl bg-sky-50 border border-sky-100 p-4 text-xs text-sky-900 text-left space-y-1.5">
@@ -225,25 +247,33 @@ export default function CounsellorModal() {
                 </div>
               )}
 
+              {/* Honeypot anti-spam field */}
+              {cm.enableHoneypot && (
+                <input type="text" tabIndex={-1} autoComplete="off" value={hpField} onChange={(e) => setHpField(e.target.value)} className="hidden" aria-hidden="true" />
+              )}
+
               {/* 1. Parent Name */}
+              {fName?.visible !== false && (
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Your Name <span className="text-[#EC0E58]">*</span>
+                  {fName?.label || "Your Name *"}
                 </label>
                 <input
                   type="text"
-                  required
+                  required={fName?.required !== false}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Rajesh Kumar"
+                  placeholder={fName?.placeholder || "e.g. Rajesh Kumar"}
                   className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20"
                 />
               </div>
+              )}
 
               {/* 2. Mobile Number */}
+              {fMobile?.visible !== false && (
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  10-Digit Mobile Number <span className="text-[#EC0E58]">*</span>
+                  {fMobile?.label || "10-Digit Mobile Number *"}
                 </label>
                 <div className="relative flex items-center">
                   <span className="absolute left-3.5 text-xs font-bold text-slate-400 select-none">
@@ -251,71 +281,79 @@ export default function CounsellorModal() {
                   </span>
                   <input
                     type="tel"
-                    required
+                    required={fMobile?.required !== false}
                     inputMode="numeric"
                     maxLength={10}
                     value={mobile}
                     onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                    placeholder="9876543210"
+                    placeholder={fMobile?.placeholder || "9876543210"}
                     className="w-full rounded-xl border border-slate-200 pl-12 pr-4 py-3 text-sm font-mono text-slate-900 outline-none transition focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20"
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">Our counsellor will call you on this number.</p>
+                <p className="mt-1 text-[11px] text-slate-400">{fMobile?.helperText || "Our counsellor will call you on this number."}</p>
               </div>
+              )}
 
               {/* 3. Class & Board in 2 columns */}
+              {(fClass?.visible !== false || fBoard?.visible !== false) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {fClass?.visible !== false && (
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Admission for Class
+                    {fClass?.label || "Admission for Class"}
                   </label>
                   <select
                     value={childClass}
                     onChange={(e) => setChildClass(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20 bg-white"
                   >
-                    {CLASS_OPTIONS.map((c) => (
+                    {classOptions.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
                     ))}
                   </select>
                 </div>
+                )}
 
+                {fBoard?.visible !== false && (
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Preferred Board
+                    {fBoard?.label || "Preferred Board"}
                   </label>
                   <select
                     value={board}
                     onChange={(e) => setBoard(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20 bg-white"
                   >
-                    {BOARD_OPTIONS.map((b) => (
+                    {boardOptions.map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
                     ))}
                   </select>
                 </div>
+                )}
               </div>
+              )}
 
               {/* 4. City / Location */}
+              {fCity?.visible !== false && (
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  City / Location Preferred
+                  {fCity?.label || "City / Location Preferred"}
                 </label>
                 <input
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="e.g. Bhopal, Indore, Delhi, Mumbai..."
+                  placeholder={fCity?.placeholder || "e.g. Bhopal, Indore, Delhi, Mumbai..."}
                   className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20"
                 />
 
                 {/* Quick city suggestions */}
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {POPULAR_CITIES.slice(0, 6).map((c) => (
+                  {cityChips.slice(0, 8).map((c) => (
                     <button
                       key={c}
                       type="button"
@@ -327,26 +365,31 @@ export default function CounsellorModal() {
                   ))}
                 </div>
               </div>
+              )}
 
               {/* 5. Optional Note / Specific Requirement */}
+              {fNotes?.visible !== false && (
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Any specific requirement? <span className="text-slate-400 font-normal lowercase">(optional)</span>
+                  {fNotes?.label || "Any specific requirement? (optional)"}
                 </label>
                 <input
                   type="text"
+                  required={Boolean(fNotes?.required)}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Need boarding with swimming pool & sports"
+                  placeholder={fNotes?.placeholder || "e.g. Need boarding with swimming pool & sports"}
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs sm:text-sm text-slate-900 outline-none transition focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20"
                 />
               </div>
+              )}
 
               {/* Submit CTA Button */}
               <div className="pt-2">
                 <button
                   type="submit"
                   disabled={loading}
+                  style={cm.buttonColor ? { background: cm.buttonColor } : undefined}
                   className="w-full rounded-2xl bg-gradient-to-r from-[#0A5C91] via-[#0795DC] to-[#0A5C91] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-sky-500/25 transition hover:opacity-95 hover:shadow-xl disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {loading ? (
@@ -355,13 +398,16 @@ export default function CounsellorModal() {
                       <span>Sending Request...</span>
                     </>
                   ) : (
-                    <span>Request Free Callback →</span>
+                    <span>{cm.buttonText || "Request Free Callback →"}</span>
                   )}
                 </button>
               </div>
 
               <p className="text-center text-[11px] text-slate-400">
-                🔒 100% Privacy Guarantee · We never spam your phone.
+                🔒 {cm.privacyNote || "100% Privacy Guarantee · We never spam."}{" "}
+                <Link href={cm.privacyLink || "/privacy-policy"} onClick={handleClose} className="underline hover:text-slate-600">
+                  Privacy Policy
+                </Link>
               </p>
             </form>
           )}

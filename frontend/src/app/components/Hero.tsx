@@ -10,6 +10,7 @@ import {
 } from "../lib/preferences";
 import { openLocationPicker } from "../lib/places";
 import SchoolSearchBar, { type SearchSchool } from "./SchoolSearchBar";
+import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const schoolTypesConfig: { type: SchoolTypeLabel; shortLabel: string; icon: string }[] = [
   { type: "Boarding Schools", shortLabel: "Boarding", icon: "school" },
@@ -131,7 +132,21 @@ export type HeroContent = {
   subtitle?: string;
 };
 
-export default function Hero({ schools = [], content }: { schools?: SearchSchool[]; content?: HeroContent }) {
+export default function Hero({
+  schools = [],
+  content,
+  heroConfig,
+  statsConfig,
+  searchConfig,
+  tickerConfig,
+}: {
+  schools?: SearchSchool[];
+  content?: HeroContent;
+  heroConfig?: HomepageConfig["hero"];
+  statsConfig?: HomepageConfig["heroStats"];
+  searchConfig?: HomepageConfig["searchCard"];
+  tickerConfig?: HomepageConfig["ticker"];
+}) {
   const [schoolType, setSchoolType] = useState<SchoolTypeLabel>(DEFAULT_PREF.type);
   const [selectedLocation, setSelectedLocation] = useState("");
 
@@ -208,9 +223,26 @@ export default function Hero({ schools = [], content }: { schools?: SearchSchool
     openLocationPicker(type);
   }
 
+  const dbSchoolCount = schools.length > 0 ? schools.length : 2500;
+  const dbStateCount = schools.length > 0 ? new Set(schools.map((s) => s.state).filter(Boolean)).size || 28 : 28;
+  const hBadge = heroConfig?.badge || content?.badge || "A Brighter Future Begins Here";
+  const hTitle1 = heroConfig?.titleLine1 || content?.titleLine1 || "Find the School";
+  const hTitle2 = heroConfig?.titleLine2 || content?.titleLine2 || "That Feels Right.";
+  const hSub = heroConfig?.subtitle || content?.subtitle || "Explore schools, compare facilities and fees, and find a learning environment where your child can learn, grow and shine.";
+  const hStyle = heroConfig?.style;
+
+  const activeTabs = searchConfig?.tabs && searchConfig.tabs.length > 0
+    ? searchConfig.tabs.map((t) => ({ type: t.type as SchoolTypeLabel, shortLabel: t.shortLabel, icon: t.icon }))
+    : schoolTypesConfig;
+
+  const activeTicker = tickerConfig?.items && tickerConfig.items.length > 0
+    ? tickerConfig.items.map((it) => [it.icon, it.autoStates ? `${dbStateCount} States` : it.label] as [string, string])
+    : tickerPills;
+
   return (
     <>
-      <section className="hero-art relative z-40">
+      {heroConfig?.visible !== false && (
+      <section className="hero-art relative z-40" style={sectionBgStyle(hStyle)}>
         {/* Decorative background layer safely clipped to hero section */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden -z-1">
           {/* Rotating Conic Arc Glow */}
@@ -287,73 +319,72 @@ export default function Hero({ schools = [], content }: { schools?: SearchSchool
           {/* ================= LEFT COLUMN ================= */}
           <div>
             {/* Pill Badge */}
-            <span className="pill inline-flex items-center gap-2 rounded-full border border-[#dbe6f3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0a69a8] shadow-sm">
+            <span className="pill inline-flex items-center gap-2 rounded-full border border-[#dbe6f3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0a69a8] shadow-sm" style={badgeStyle(hStyle)}>
               <span className="dot" />
-              {content?.badge || "A Brighter Future Begins Here"}
+              {hBadge}
             </span>
 
             {/* Heading */}
-            <h1 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] xl:text-[50px] font-extrabold leading-[1.12] tracking-tight text-[#0f2742]">
+            <h1 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] xl:text-[50px] font-extrabold leading-[1.12] tracking-tight text-[#0f2742]" style={headingStyle(hStyle)}>
               <span className="l block overflow-hidden pb-[0.2em] -mb-[0.14em]">
                 <span className="inline-block animate-[up_0.9s_cubic-bezier(0.2,0.8,0.2,1)_both]">
-                  {content?.titleLine1 || "Find the School"}
+                  {hTitle1}
                 </span>
               </span>
               <span className="l block overflow-hidden pb-[0.2em] -mb-[0.14em]">
                 <span className="art-g">
-                  {content?.titleLine2 || "That Feels Right."}
+                  {hTitle2}
                 </span>
               </span>
             </h1>
 
             {/* Subtitle */}
-            <p className="sub mt-3 max-w-lg text-[15px] sm:text-base leading-relaxed text-[#5b6b80]">
-              {content?.subtitle ||
-                "Explore schools, compare facilities and fees, and find a learning environment where your child can learn, grow and shine."}
+            <p className="sub mt-3 max-w-lg text-[15px] sm:text-base leading-relaxed text-[#5b6b80]" style={subtextStyle(hStyle)}>
+              {hSub}
             </p>
 
             {/* Stats Counter Row */}
-            <div className="stats mt-7 flex flex-wrap gap-6 sm:gap-8">
-              <div className="stat border-l-[3px] border-[#e91e63] pl-3">
-                <b className="block font-heading text-2xl sm:text-[28px] font-extrabold text-[#0f2742] leading-none">
-                  {countSchools.toLocaleString("en-IN")}+
-                </b>
-                <span className="mt-1 block text-[11px] sm:text-xs font-semibold text-[#64748b]">
-                  Schools listed
-                </span>
-              </div>
-
-              <div className="stat border-l-[3px] border-[#e91e63] pl-3">
-                <b className="block font-heading text-2xl sm:text-[28px] font-extrabold text-[#0f2742] leading-none">
-                  {countStates}
-                </b>
-                <span className="mt-1 block text-[11px] sm:text-xs font-semibold text-[#64748b]">
-                  States covered
-                </span>
-              </div>
-
-              <div className="stat border-l-[3px] border-[#e91e63] pl-3">
-                <b className="block font-heading text-2xl sm:text-[28px] font-extrabold text-[#0f2742] leading-none">
-                  {countParents.toLocaleString("en-IN")}+
-                </b>
-                <span className="mt-1 block text-[11px] sm:text-xs font-semibold text-[#64748b]">
-                  Happy parents
-                </span>
-              </div>
+            {statsConfig?.visible !== false && (
+            <div className="stats mt-7 flex flex-wrap gap-6 sm:gap-8" style={sectionBgStyle(statsConfig?.style)}>
+              {(statsConfig?.items && statsConfig.items.length > 0 ? statsConfig.items : [
+                { label: "Schools listed", value: String(countSchools), auto: true },
+                { label: "States covered", value: String(countStates), auto: true },
+                { label: "Happy parents", value: String(countParents), auto: false },
+              ]).map((st, idx) => {
+                let displayVal = st.value;
+                if (st.auto) {
+                  if (idx === 0) displayVal = `${dbSchoolCount.toLocaleString("en-IN")}+`;
+                  else if (idx === 1) displayVal = String(dbStateCount);
+                } else if (/^\d+$/.test(String(st.value || "").replace(/,/g, ""))) {
+                  displayVal = `${Number(String(st.value).replace(/,/g, "")).toLocaleString("en-IN")}+`;
+                }
+                return (
+                  <div key={idx} className="stat border-l-[3px] border-[#e91e63] pl-3">
+                    <b className="block font-heading text-2xl sm:text-[28px] font-extrabold text-[#0f2742] leading-none" style={headingStyle(statsConfig?.style)}>
+                      {displayVal}
+                    </b>
+                    <span className="mt-1 block text-[11px] sm:text-xs font-semibold text-[#64748b]" style={subtextStyle(statsConfig?.style)}>
+                      {st.label}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
+            )}
           </div>
 
           {/* ================= RIGHT COLUMN (GLASS PANEL) ================= */}
+          {searchConfig?.visible !== false && (
           <div className="stage relative z-40 w-full">
-            <div className="art-panel relative p-6 sm:p-7 rounded-[24px] w-full shadow-xl">
+            <div className="art-panel relative p-6 sm:p-7 rounded-[24px] w-full shadow-xl" style={sectionBgStyle(searchConfig?.style)}>
               {/* Header */}
               <div className="ph flex items-center justify-between">
                 <div>
-                  <h2 className="font-heading text-lg sm:text-xl lg:text-[22px] font-bold text-[#0f2742]">
-                    Find your ideal school
+                  <h2 className="font-heading text-lg sm:text-xl lg:text-[22px] font-bold text-[#0f2742]" style={headingStyle(searchConfig?.style)}>
+                    {searchConfig?.title || "Find your ideal school"}
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#5b6b80]">
-                    Select a school type to get started.
+                  <p className="mt-0.5 text-xs text-[#5b6b80]" style={subtextStyle(searchConfig?.style)}>
+                    {searchConfig?.subtitle || "Select a school type to get started."}
                   </p>
                 </div>
                 <span className="tag rounded-full bg-[#e6f0fa] px-3 py-1 text-xs font-bold text-[#0a69a8]">
@@ -363,7 +394,7 @@ export default function Hero({ schools = [], content }: { schools?: SearchSchool
 
               {/* 3 Tabs */}
               <div className="tabs my-4 grid grid-cols-3 gap-2.5">
-                {schoolTypesConfig.map(({ type, shortLabel, icon }) => {
+                {activeTabs.map(({ type, shortLabel, icon }) => {
                   const active = schoolType === type;
                   return (
                     <button
@@ -398,7 +429,7 @@ export default function Hero({ schools = [], content }: { schools?: SearchSchool
                     SELECT {locationLabel.toUpperCase()}
                   </small>
                   <b className="mt-0.5 block truncate text-sm sm:text-base font-extrabold text-[#0f2742]">
-                    {selectedLocation || `Choose your ${locationLabel.toLowerCase()}`}
+                    {selectedLocation || (isBoarding ? searchConfig?.statePlaceholder : searchConfig?.cityPlaceholder) || `Choose your ${locationLabel.toLowerCase()}`}
                   </b>
                 </div>
                 <a className="ml-auto text-xs font-bold text-[#0a69a8] hover:underline">
@@ -409,28 +440,32 @@ export default function Hero({ schools = [], content }: { schools?: SearchSchool
               {/* Direct School Search Bar */}
               <div className="mt-4 relative z-50">
                 <div className="sl mb-1.5 flex items-center justify-between text-[11px] font-bold tracking-wider text-[#0a69a8]">
-                  <span>DIRECT SCHOOL SEARCH</span>
+                  <span>{(searchConfig?.directSearchLabel || "DIRECT SCHOOL SEARCH").toUpperCase()}</span>
                   <i className="normal-case tracking-normal text-[11px] text-[#5b6b80]">Instant profile preview</i>
                 </div>
                 <SchoolSearchBar
                   schools={schools}
                   schoolType={schoolType}
                   location={selectedLocation}
+                  customPlaceholder={searchConfig?.searchPlaceholder}
                 />
               </div>
             </div>
           </div>
+          )}
         </div>
       </section>
+      )}
 
       {/* ================= RUNNING MARQUEE STRIP ================= */}
-      <div className="art-strip relative z-10">
+      {tickerConfig?.visible !== false && (
+      <div className="art-strip relative z-10" style={sectionBgStyle(tickerConfig?.style)}>
         <div className="art-mr">
           <div className="art-track">
             {/* 4 loops for endless smooth continuous scrolling */}
             {[0, 1, 2, 3].map((loopIdx) => (
               <div key={`group-${loopIdx}`} className="inline-flex">
-                {tickerPills.map(([ic, text], idx) => (
+                {activeTicker.map(([ic, text], idx) => (
                   <span key={`pill-${loopIdx}-${idx}`} className="art-pill">
                     <em>
                       <TickerIcon name={ic} className="h-5 w-5 text-white" />
@@ -443,6 +478,7 @@ export default function Hero({ schools = [], content }: { schools?: SearchSchool
           </div>
         </div>
       </div>
+      )}
     </>
   );
 }

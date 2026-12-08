@@ -17,6 +17,8 @@ import { Admission, Contact, Facilities, OwnerCard } from "../../components/prof
 import Icon from "../../components/Icon";
 import { BOARD_LABEL, stateFor } from "../../data/schools";
 import { fetchSchool, fetchSchoolBySlug, fetchSimilarSchools } from "../../lib/schoolsApi";
+import { fetchCMSPage } from "../../lib/cmsApi";
+import { resolveSiteSettings } from "../../lib/siteSettings";
 import {
   abs, idFromParam, jsonLd, schoolPath, schoolSectionPath, schoolSlug, cityPath, statePath,
   SECTION_LABEL, type Section,
@@ -114,8 +116,12 @@ export default async function SchoolProfileView({ param, section }: { param: str
   const classes = classList(s);
   const lastCls = classes[classes.length - 1].cls;
   const slabs = { "2027-28": feeSlabs(s, "2027-28"), "2026-27": feeSlabs(s, "2026-27") };
-  const similarList = await fetchSimilarSchools(s);
-  const similar = { list: similarList, sameCity: similarList.length >= 3 };   
+  const [similarList, siteCms] = await Promise.all([
+    fetchSimilarSchools(s),
+    fetchCMSPage("site-settings").catch(() => null),
+  ]);
+  const siteProfile = resolveSiteSettings(siteCms).profile;
+  const similar = { list: similarList, sameCity: similarList.length >= 3 };
 
   const stats = [
     { label: "Board", value: BOARD_LABEL[s.board] ?? s.board },
@@ -197,7 +203,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
       <div className="mx-auto grid max-w-[1720px] gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_380px] xl:grid-cols-[1fr_420px] lg:px-8 xl:px-12">
         <div className="min-w-0">
           <Section id="about">
-            <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">About {s.name}</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.aboutHeadingPrefix || "About"} {s.name}</h2>
             <div className="mt-5"><ReadMore paragraphs={p.about} /></div>
             {p.highlights.length > 0 && (
               <ul className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -212,16 +218,38 @@ export default async function SchoolProfileView({ param, section }: { param: str
           </Section>
 
           <Section id="fees">
-            <FeeSection schoolName={s.name} slabs={slabs} updated={p.feeUpdated} source={p.feeSource} />
+            <FeeSection
+              schoolName={s.name}
+              slabs={slabs}
+              updated={p.feeUpdated}
+              source={p.feeSource}
+              goodToKnowLabel={siteProfile.goodToKnowLabel}
+              sourceLabel={siteProfile.sourceLabel}
+            />
           </Section>
 
-          {p.facilities.length > 0 && <Section id="facilities"><Facilities p={p} /></Section>}
-          <Section id="admission"><Admission p={p} /></Section>
-          <Section id="contact"><Contact p={p} name={s.name} social={s.social} /></Section>
+          {p.facilities.length > 0 && (
+            <Section id="facilities">
+              <Facilities p={p} heading={siteProfile.facilitiesHeading} subtitle={siteProfile.facilitiesSubtitle} />
+            </Section>
+          )}
+          <Section id="admission">
+            <Admission p={p} heading={siteProfile.admissionHeading} />
+          </Section>
+          <Section id="contact">
+            <Contact
+              p={p}
+              name={s.name}
+              social={s.social}
+              heading={siteProfile.contactHeading}
+              maskContacts={siteProfile.maskContacts}
+              maskLabel={siteProfile.maskLabel}
+            />
+          </Section>
 
           {p.gallery.length > 0 && (
             <Section id="photos">
-              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">School photos</h2>
+              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.photosHeading}</h2>
               <PhotoGallery images={p.gallery} name={s.name} />
             </Section>
           )}
@@ -232,7 +260,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
 
           {p.faqs.length > 0 && (
             <Section id="faqs">
-              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">FAQs about {s.name}</h2>
+              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.faqsHeadingPrefix || "FAQs about"} {s.name}</h2>
               <FaqList faqs={p.faqs} />
             </Section>
           )}
@@ -254,7 +282,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
       <section className="mt-6 bg-gradient-to-b from-[#F3F9FD] to-white py-14">
         <div className="mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8 xl:px-12">
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
-            {similar.sameCity ? `Similar schools near ${s.area.split(",").slice(-1)[0].trim()}, ${s.city}` : "Similar schools you may like"}
+            {similar.sameCity ? `Similar schools near ${s.area.split(",").slice(-1)[0].trim()}, ${s.city}` : siteProfile.similarHeading || "Similar schools you may like"}
           </h2>
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {similar.list.map((x) => (

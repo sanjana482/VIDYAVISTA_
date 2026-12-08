@@ -10,6 +10,7 @@ import { openLocationPicker } from "../lib/places";
 import { schoolPath } from "../lib/seo";
 import { feeRange, lakh } from "../data/profile";
 import Icon from "./Icon";
+import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const BOARD_COLOR = [
   "bg-[#DDEAF2] text-[#0A5C91]",
@@ -59,7 +60,15 @@ const toCard = (s: School, i: number) => ({
   color: BOARD_COLOR[i % BOARD_COLOR.length],
 });
 
-export default function FeaturedSchools({ list = [], allSchools = [] }: { list?: School[]; allSchools?: School[] }) {
+export default function FeaturedSchools({
+  list = [],
+  allSchools = [],
+  config,
+}: {
+  list?: School[];
+  allSchools?: School[];
+  config?: HomepageConfig["featuredSchools"];
+}) {
   const [pref, setPref] = useState(readPreference());
 
   useEffect(() => {
@@ -85,8 +94,13 @@ export default function FeaturedSchools({ list = [], allSchools = [] }: { list?:
   // Sort by rating descending
   featuredOfType.sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
+  const manualIds = config?.schoolIds || [];
   let selectedList: School[] = [];
-  if (featuredOfType.length > 0) {
+  if (manualIds.length > 0) {
+    const byId = new Map(pool.map((s) => [s.id, s]));
+    selectedList = manualIds.map((id) => byId.get(id)).filter(Boolean) as School[];
+  }
+  if (selectedList.length === 0 && featuredOfType.length > 0) {
     if (activeLoc) {
       const locMatches = featuredOfType.filter((s) =>
         isBoarding
@@ -190,10 +204,10 @@ export default function FeaturedSchools({ list = [], allSchools = [] }: { list?:
     }
   }
 
-  if (schools.length === 0) return null;
+  if (config?.visible === false || schools.length === 0) return null;
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-[#FAFCFD] via-[#F1F5F8] to-[#F0F4F7] py-12 sm:py-16">
+    <section className="relative overflow-hidden bg-gradient-to-b from-[#FAFCFD] via-[#F1F5F8] to-[#F0F4F7] py-12 sm:py-16" style={sectionBgStyle(config?.style)}>
       <div className="pointer-events-none absolute -right-32 top-20 h-80 w-80 rounded-full bg-[#F6D7E1]/30 blur-3xl" />
       <div className="pointer-events-none absolute -left-32 bottom-10 h-80 w-80 rounded-full bg-[#D6DEE8]/30 blur-3xl" />
 
@@ -202,16 +216,18 @@ export default function FeaturedSchools({ list = [], allSchools = [] }: { list?:
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#DDEAF2] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]">
               <span className="h-2 w-2 rounded-full bg-[#0A7BBF]" />
-              Handpicked for you
+              {config?.eyebrow || "Handpicked for you"}
             </span>
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl">Featured Schools</h2>
-            <p className="mt-2 max-w-xl text-xs sm:text-sm leading-6 text-[#5C6A7B]">
-              Discover schools highlighted by our verified partners.
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl" style={headingStyle(config?.style)}>
+              {config?.heading || "Featured Schools"}
+            </h2>
+            <p className="mt-2 max-w-xl text-xs sm:text-sm leading-6 text-[#5C6A7B]" style={subtextStyle(config?.style)}>
+              {config?.subtext || "Discover schools highlighted by our verified partners."}
             </p>
           </div>
 
-          <div className="w-fit rounded-full border border-[#F3D9E2] bg-[#FFF0F5] px-3.5 py-1.5 text-xs font-bold text-[#C8104F] shadow-sm">
-            ✦ Featured partner schools
+          <div className="w-fit rounded-full border border-[#F3D9E2] bg-[#FFF0F5] px-3.5 py-1.5 text-xs font-bold text-[#C8104F] shadow-sm" style={badgeStyle(config?.style)}>
+            {config?.badge || "✦ Featured partner schools"}
           </div>
         </div>
 

@@ -3,14 +3,18 @@
 import { useState } from "react";
 import { listingFaqs } from "../data/faqs";
 import { useActiveLocation, useLocationContent } from "../lib/useActiveLocation";
+import { useListingSeo } from "../lib/useListingSeo";
 
 
 export default function SchoolsFAQ() {
   const [open, setOpen] = useState<number | null>(0);
   const active = useActiveLocation();
   const content = useLocationContent(active);
-  // FAQs the admin wrote for the selected state / city come first, the general ones follow
-  const own = (content?.faqs ?? []).map((f): [string, string] => [f.q, f.a]);
+  const listingSeo = useListingSeo();
+  // URL-specific Listing SEO FAQs -> LocationPage FAQs -> General Listing FAQs
+  const seoOwn = (listingSeo?.faqs ?? []).filter((f) => f.q && f.a).map((f): [string, string] => [f.q, f.a]);
+  const locOwn = (content?.faqs ?? []).map((f): [string, string] => [f.q, f.a]);
+  const own = [...seoOwn, ...locOwn.filter(([q]) => !seoOwn.some(([sq]) => sq === q))];
   const faqs = [...own, ...listingFaqs.filter(([q]) => !own.some(([oq]) => oq === q))];
   return (
     <section id="reviews" className="bg-gradient-to-b from-[#F6FAFD] to-[#FDE8EF]/60 py-16">
