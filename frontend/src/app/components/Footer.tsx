@@ -1,32 +1,37 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import FooterLocationLinks, { type FooterContext } from "./FooterLocationLinks";
 import Icon from "./Icon";
+import { openCounsellorModal } from "../lib/counsellor";
+import { API_URL } from "../lib/api";
+import { sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
+import { useSiteSettings } from "../lib/useSiteSettings";
+import { getUiLabel } from "../lib/siteSettings";
 
 type BrowseTab = "region" | "board" | "popular";
 
 const regions = [
   {
     name: "North India",
-    types: ["Day Schools", "Boarding Schools", "Play School Schools"],
+    types: ["Day Schools", "Boarding Schools", "Play Schools"],
     cities: ["Delhi NCR", "Gurugram", "Noida", "Dehradun", "Chandigarh", "Jaipur", "Lucknow", "Shimla"],
   },
   {
     name: "South India",
-    types: ["Day Schools", "Boarding Schools", "Play School Schools"],
+    types: ["Day Schools", "Boarding Schools", "Play Schools"],
     cities: ["Bengaluru", "Chennai", "Hyderabad", "Kochi", "Coimbatore", "Mysuru", "Visakhapatnam"],
   },
   {
     name: "West India",
-    types: ["Day Schools", "Boarding Schools", "Play School Schools"],
+    types: ["Day Schools", "Boarding Schools", "Play Schools"],
     cities: ["Mumbai", "Pune", "Thane", "Nashik", "Nagpur", "Ahmedabad", "Surat", "Vadodara"],
   },
   {
     name: "East India",
-    types: ["Day Schools", "Boarding Schools", "Play School Schools"],
+    types: ["Day Schools", "Boarding Schools", "Play Schools"],
     cities: ["Kolkata", "Bhubaneswar", "Patna", "Ranchi", "Guwahati", "Siliguri", "Jamshedpur"],
   },
 ];
@@ -41,7 +46,7 @@ const boards = [
 const popular = [
   { name: "Best Schools in India", cities: ["Top Rated Schools", "Affordable Schools", "Best CBSE Schools"] },
   { name: "Schools by Budget", cities: ["Below ₹50,000", "₹50,000–₹1 Lakh", "₹1–₹3 Lakh", "Above ₹3 Lakh"] },
-  { name: "Schools by Type", cities: ["Day Schools", "Boarding Schools", "Play School Schools"] },
+  { name: "Schools by Type", cities: ["Day Schools", "Boarding Schools", "Play Schools"] },
   { name: "Admission Searches", cities: ["Nursery Admissions", "Class 1 Admissions", "International Schools"] },
 ];
 
@@ -56,7 +61,7 @@ const BOARD_PARAM: Record<string, string> = {
 const TYPE_OPTIONS = [
   { label: "Day Schools", value: "Day School", icon: "home", hint: "Home every evening" },
   { label: "Boarding Schools", value: "Boarding School", icon: "school", hint: "Fully residential" },
-  { label: "Play School Schools", value: "Play School", icon: "puzzle", hint: "Both options on one campus" },
+  { label: "Play Schools", value: "Play School", icon: "puzzle", hint: "Both options on one campus" },
 ];
 const TYPE_BY_LABEL: Record<string, string> = Object.fromEntries(TYPE_OPTIONS.map((t) => [t.label, t.value]));
 
@@ -159,15 +164,44 @@ const features = [
   },
 ];
 
-export default function Footer({ context }: { context?: FooterContext } = {}) {
+export default function Footer({
+  context,
+  featuresConfig,
+  footerConfig,
+}: {
+  context?: FooterContext;
+  featuresConfig?: HomepageConfig["featuresStrip"];
+  footerConfig?: HomepageConfig["footer"];
+} = {}) {
+  const siteSettings = useSiteSettings();
   const [activeTab, setActiveTab] = useState<BrowseTab>("region");
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const [boardCity, setBoardCity] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [supportEmail, setSupportEmail] = useState(footerConfig?.email || "hello@vidyavista.in");
+  const [supportPhone, setSupportPhone] = useState(footerConfig?.phone || "+91 91723 93083");
 
+  useEffect(() => {
+    if (footerConfig?.email) setSupportEmail(footerConfig.email);
+    if (footerConfig?.phone) setSupportPhone(footerConfig.phone);
+    let active = true;
+    fetch(`${API_URL}/cms-pages/homepage/`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!active || !j?.data?.sections) return;
+        const sec = j.data.sections;
+        if (sec.footer?.email || sec.support_email) setSupportEmail(sec.footer?.email || sec.support_email);
+        if (sec.footer?.phone || sec.support_phone) setSupportPhone(sec.footer?.phone || sec.support_phone);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [footerConfig?.email, footerConfig?.phone]);
+
+  const activeFeatures = featuresConfig?.cards && featuresConfig.cards.length > 0 ? featuresConfig.cards : features;
+  const activeRegions = footerConfig?.regions && footerConfig.regions.length > 0 ? footerConfig.regions : regions;
   const browseItems =
-    activeTab === "region" ? regions : activeTab === "board" ? boards : popular;
+    activeTab === "region" ? activeRegions : activeTab === "board" ? boards : popular;
 
   function subscribe(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -181,36 +215,48 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
     setMessage("Newsletter signup UI is ready to connect to your backend.");
   }
 
+  if (footerConfig?.visible === false && featuresConfig?.visible === false) return null;
+
   return (
-    <footer className="relative overflow-hidden bg-[#0B2A47] text-white">
+    <footer className="relative overflow-hidden bg-[#0B2A47] text-white" style={sectionBgStyle(footerConfig?.style)}>
       <div className="pointer-events-none absolute bottom-0 right-0 select-none text-[180px] font-black leading-none text-white/[0.025] sm:text-[260px]">
         VV
       </div>
 
-      <div className="relative mx-auto max-w-[1600px] px-5 sm:px-8 lg:px-12">
-        {/* Quick links */}
-        <div className="grid gap-4 border-b border-white/10 py-10 sm:grid-cols-2 xl:grid-cols-4">
-          {features.map((feature) => (
-            <Link
-              href={feature.href}
+      <div className="relative mx-auto w-full max-w-[1720px] px-4 sm:px-6 lg:px-8 xl:px-12">
+        {/* Value Proposition Highlights */}
+        {featuresConfig?.visible !== false && (
+        <div className="grid gap-4 border-b border-white/10 py-10 sm:grid-cols-2 xl:grid-cols-4" style={sectionBgStyle(featuresConfig?.style)}>
+          {activeFeatures.map((feature) => (
+            <div
               key={feature.title}
-              className="group flex gap-4 rounded-2xl border border-white/10 bg-white/[0.055] p-5 transition duration-300 hover:-translate-y-1 hover:border-[#FF6B9A]/60 hover:bg-white/[0.09]"
+              className="flex gap-4 rounded-2xl border border-white/10 bg-white/[0.055] p-5 select-none transition duration-300 hover:border-white/20 hover:bg-white/[0.08]"
             >
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF6B9A] to-[#EC0E58] text-xl shadow-lg">
-                <Icon name={feature.icon} className="h-6 w-6" />
+                <Icon name={feature.icon} className="h-6 w-6 text-white" />
               </span>
 
-              <span>
+              <div className="flex-1">
                 <span className="block font-extrabold text-white">
                   {feature.title}
                 </span>
                 <span className="mt-1.5 block text-sm leading-6 text-[#C5CED8]">
                   {feature.description}
                 </span>
-              </span>
-            </Link>
+                {feature.title.toLowerCase().includes("counselling") && (
+                  <button
+                    type="button"
+                    onClick={() => openCounsellorModal({ source: "Footer: Free Counselling" })}
+                    className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-[#FF6B9A] hover:text-[#FFE3EC] transition cursor-pointer"
+                  >
+                    <span>{featuresConfig?.ctaText || "Talk to a counsellor →"}</span>
+                  </button>
+                )}
+              </div>
+            </div>
           ))}
         </div>
+        )}
 
         {/* Main footer */}
         <div className="grid gap-12 border-b border-white/10 py-12 lg:grid-cols-[1.35fr_0.8fr_1fr_0.8fr]">
@@ -225,25 +271,28 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
             </Link>
 
             <p className="mt-5 max-w-sm text-sm leading-7 text-[#CDD4DD]">
-              Helping families discover, compare and choose the right school
-              for their child.
+              {footerConfig?.tagline || "Helping families discover, compare and choose the right school for their child."}
             </p>
 
             <p className="mt-3 max-w-sm text-sm leading-7 text-[#A5B0BD]">
-              Explore schools by region, board, city and admission needs, all
-              in one place.
+              {footerConfig?.subTagline || "Explore schools by region, board, city and admission needs, all in one place."}
             </p>
 
             <div className="mt-6 flex gap-3">
-              {[
-                { label: "Instagram", text: "ig" },
-                { label: "LinkedIn", text: "in" },
-                { label: "YouTube", text: "▶" },
-                { label: "X", text: "X" },
-              ].map((social) => (
+              {(footerConfig?.social && footerConfig.social.length > 0
+                ? footerConfig.social
+                : [
+                    { label: "Instagram", text: "ig", url: "#" },
+                    { label: "LinkedIn", text: "in", url: "#" },
+                    { label: "YouTube", text: "▶", url: "#" },
+                    { label: "X", text: "X", url: "#" },
+                  ]
+              ).map((social) => (
                 <a
                   key={social.label}
-                  href="#"
+                  href={social.url || "#"}
+                  target={social.url && social.url !== "#" ? "_blank" : undefined}
+                  rel={social.url && social.url !== "#" ? "noopener noreferrer" : undefined}
                   aria-label={social.label}
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-sm font-bold text-white transition hover:border-[#FF6B9A] hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
                 >
@@ -258,7 +307,7 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
                 htmlFor="footer-email"
                 className="mb-3 block text-sm font-bold text-white"
               >
-                Get admission alerts and school guides
+                {footerConfig?.newsletterLabel || "Get admission alerts and school guides"}
               </label>
 
               <div className="flex gap-2 rounded-2xl border border-white/15 bg-white/[0.07] p-2">
@@ -270,7 +319,7 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
                     setEmail(e.target.value);
                     setMessage("");
                   }}
-                  placeholder="Your email address"
+                  placeholder={footerConfig?.newsletterPlaceholder || "Your email address"}
                   className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white outline-none placeholder:text-[#A5B0BD]"
                   required
                 />
@@ -279,7 +328,7 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
                   type="submit"
                   className="rounded-xl bg-[#FF6B9A] px-4 py-3 text-sm font-extrabold text-[#0B2A47] transition hover:bg-[#FFE3EC]"
                 >
-                  Subscribe
+                  {footerConfig?.newsletterButton || "Subscribe"}
                 </button>
               </div>
 
@@ -289,50 +338,95 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
             </form>
 
             <div className="mt-4 space-y-2 text-sm text-[#CDD4DD]">
-              <p className="flex items-center gap-2"><Icon name="mail" className="h-4 w-4" /> hello@vidyavista.example</p>
-              <p className="flex items-center gap-2"><Icon name="phone" className="h-4 w-4" /> Contact details coming soon</p>
+              <p className="flex items-center gap-2">
+                <Icon name="mail" className="h-4 w-4" />
+                <a href={`mailto:${supportEmail}`} className="hover:text-white transition">{supportEmail}</a>
+              </p>
+              <p className="flex items-center gap-2">
+                <Icon name="phone" className="h-4 w-4" />
+                <a href={`tel:${supportPhone.replace(/[^+\d]/g, "")}`} className="hover:text-white transition">{supportPhone}</a>
+              </p>
             </div>
           </div>
 
-          {/* Explore */}
-          <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
-              Explore
-            </h3>
-            <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
-              <Link className="hover:text-white" href="/schools">Explore All Schools</Link>
-              <Link className="hover:text-white" href="/compare">Compare Schools</Link>
-              <Link className="hover:text-white" href="/counselling">Get Counselling</Link>
-              <Link className="hover:text-white" href="/parents-guide">Parent&apos;s Guide</Link>
-            </div>
-          </div>
+          {/* Columns */}
+          {footerConfig?.columns && footerConfig.columns.length > 0 ? (
+            footerConfig.columns.map((col, idx) => (
+              <div key={col.heading || idx}>
+                <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
+                  {col.heading}
+                </h3>
+                <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
+                  {(col.links || []).map((lnk, lIdx) =>
+                    lnk.href === "#counselling" ? (
+                      <button
+                        key={lIdx}
+                        type="button"
+                        onClick={() => openCounsellorModal({ source: `Footer: ${lnk.label}` })}
+                        className="text-left text-sm text-[#CDD4DD] hover:text-white cursor-pointer transition"
+                      >
+                        {lnk.label}
+                      </button>
+                    ) : (
+                      <Link key={lIdx} className="hover:text-white" href={lnk.href || "/"}>
+                        {lnk.label}
+                      </Link>
+                    )
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <>
+              {/* Explore */}
+              <div>
+                <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
+                  Explore
+                </h3>
+                <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
+                  <Link className="hover:text-white" href="/schools">Explore All Schools</Link>
+                  <Link className="hover:text-white" href="/schools?type=Boarding+School">Top Boarding Schools</Link>
+                  <Link className="hover:text-white" href="/compare">Compare Schools</Link>
+                  <button
+                    type="button"
+                    onClick={() => openCounsellorModal({ source: "Footer: Get Counselling" })}
+                    className="text-left text-sm text-[#CDD4DD] hover:text-white cursor-pointer transition"
+                  >
+                    Get Counselling
+                  </button>
+                  <Link className="hover:text-white" href="/parents-guide">Parent&apos;s Guide</Link>
+                  <Link className="hover:text-white" href="/blog">Blog &amp; Guides</Link>
+                </div>
+              </div>
 
-          {/* Resources */}
-          <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
-              Admission Resources
-            </h3>
-            <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
-              <Link className="hover:text-white" href="/admission-guide">School Admission Guide</Link>
-              <Link className="hover:text-white" href="/admission-process">Admission Process</Link>
-              <Link className="hover:text-white" href="/documents-required">Documents Required</Link>
-              <Link className="hover:text-white" href="/school-fees-guide">School Fees Guide</Link>
-              <Link className="hover:text-white" href="/faqs">FAQs</Link>
-            </div>
-          </div>
+              {/* Resources */}
+              <div>
+                <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
+                  Admission Resources
+                </h3>
+                <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
+                  <Link className="hover:text-white" href="/admission-guide">School Admission Guide</Link>
+                  <Link className="hover:text-white" href="/admission-process">Admission Process</Link>
+                  <Link className="hover:text-white" href="/documents-required">Documents Required</Link>
+                  <Link className="hover:text-white" href="/school-fees-guide">School Fees Guide</Link>
+                  <Link className="hover:text-white" href="/faqs">FAQs</Link>
+                </div>
+              </div>
 
-          {/* About */}
-          <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
-              About VidyaVista
-            </h3>
-            <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
-              <Link className="hover:text-white" href="/about">About Us</Link>
-              <Link className="hover:text-white" href="/contact">Contact Us</Link>
-              <Link className="hover:text-white" href="/list-school">List Your School</Link>
-              <Link className="hover:text-white" href="/support">Help &amp; Support</Link>
-            </div>
-          </div>
+              {/* About */}
+              <div>
+                <h3 className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#FF6B9A]">
+                  About VidyaVista
+                </h3>
+                <div className="mt-6 flex flex-col gap-4 text-sm text-[#CDD4DD]">
+                  <Link className="hover:text-white" href="/about">About Us</Link>
+                  <Link className="hover:text-white" href="/contact">Contact Us</Link>
+                  <Link className="hover:text-white" href="/login?role=school&mode=register">List Your School</Link>
+                  <Link className="hover:text-white" href="/support">Help &amp; Support</Link>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Links for the selected state / city / school */}
@@ -429,14 +523,12 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
 
         {/* Disclaimer */}
         <div className="border-b border-white/10 py-6 text-xs leading-6 text-[#A5B0BD]">
-          Fees, ratings and facilities shown on VidyaVista are indicative and
-          may change. Please confirm all details directly with the school
-          before applying.
+          {footerConfig?.disclaimer || "Fees, ratings and facilities shown on VidyaVista are indicative and may change. Please confirm all details directly with the school before applying."}
         </div>
 
         {/* Bottom links */}
         <div className="flex flex-col gap-5 py-7 text-sm text-[#B6BFCA] lg:flex-row lg:items-center lg:justify-between">
-          <p>© {new Date().getFullYear()} VidyaVista. All rights reserved.</p>
+          <p>{footerConfig?.copyright || `© ${new Date().getFullYear()} VidyaVista. All rights reserved.`}</p>
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
@@ -448,7 +540,7 @@ export default function Footer({ context }: { context?: FooterContext } = {}) {
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
               className="rounded-full border border-white/20 px-5 py-3 font-bold text-white transition hover:border-[#FF6B9A] hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
             >
-              Back to top ↑
+              {getUiLabel(siteSettings, "back_to_top", "Back to top ↑")}
             </button>
           </div>
         </div>

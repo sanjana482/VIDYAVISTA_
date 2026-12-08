@@ -98,7 +98,7 @@ export default function ProfileHero({ school: s, intro, phoneHref, stats }: Prop
 
   return (
     <section className="bg-gradient-to-b from-[#F3F9FD] to-white">
-      <div className="mx-auto max-w-7xl px-5 pb-10 pt-5 lg:px-8">
+      <div className="mx-auto max-w-[1720px] px-4 sm:px-6 pb-10 pt-5 lg:px-8 xl:px-12">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-2 text-sm text-[#5C6A7B]">
           <Link href="/" className="hover:text-[#0A7BBF]">Home</Link>›
           <Link href="/schools" className="hover:text-[#0A7BBF]">Schools</Link>›
@@ -202,14 +202,21 @@ export default function ProfileHero({ school: s, intro, phoneHref, stats }: Prop
         </div>
 
         {/* Key facts */}
-        <dl className="mt-10 grid gap-px overflow-hidden rounded-3xl border border-[#E1E7EE] bg-[#E1E7EE] shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
           {stats.map((f) => (
-            <div key={f.label} className="bg-white px-6 py-5">
-              <dt className="text-[11px] font-extrabold uppercase tracking-wider text-[#5C6A7B]">{f.label}</dt>
-              <dd className="mt-2 text-xl font-extrabold text-[#0B2A47]">{f.value}</dd>
+            <div
+              key={f.label}
+              className="rounded-2xl border border-[#E1E7EE] bg-white p-4 sm:p-5 shadow-sm transition hover:border-[#0795DC]/40 hover:shadow-md flex flex-col justify-center"
+            >
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-[#687789]">
+                {f.label}
+              </span>
+              <p className="mt-1.5 text-base sm:text-lg lg:text-xl font-extrabold text-[#0B2A47] truncate" title={f.value}>
+                {f.value}
+              </p>
             </div>
           ))}
-        </dl>
+        </div>
       </div>
 
       {toast && (

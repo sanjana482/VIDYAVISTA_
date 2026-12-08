@@ -13,6 +13,7 @@ import SchoolSearchBar from "./SchoolSearchBar";
 import { APPLIED_EVENT, headingFor, type AppliedInfo } from "./PlaceHeading";
 import { useActiveLocation, useLocationContent } from "../lib/useActiveLocation";
 import { useListingParams, type ListingInitial } from "../lib/useListingParams";
+import { useListingSeo } from "../lib/useListingSeo";
 import { listingHref } from "../lib/links";
 
 export default function SchoolsHero({
@@ -20,14 +21,17 @@ export default function SchoolsHero({
   initial,
   heading,
   initialContent,
+  initialDescription,
 }: {
   schools: School[];
   initial?: ListingInitial;
   heading?: string;
   initialContent?: LocationContent | null;
+  initialDescription?: string;
 }) {
   const CITIES = citiesOf(schools);
   const STATES = statesOf(schools);
+  const listingSeo = useListingSeo();
   const router = useRouter();
   const params = useListingParams(initial);
   const [q, setQ] = useState("");
@@ -120,6 +124,13 @@ export default function SchoolsHero({
   const pickedTitle = picked ? `Best ${headingFor(picked)} 2027-28` : "";
 
   const heroDescription = (() => {
+    if (listingSeo?.subtitle) return listingSeo.subtitle;
+    if (sameAsInitial && initialDescription) {
+      return initialDescription;
+    }
+    if (content?.description) {
+      return content.description;
+    }
     if (activeType || picked) {
       const bName = activeBoard ? (BOARD_LABEL[activeBoard] ?? activeBoard) + " " : "";
       const where = activePlace ? `in ${activePlace.name}` : "across India";
@@ -135,7 +146,9 @@ export default function SchoolsHero({
     return view.description;
   })();
 
-  const titleText = picked
+  const titleText = listingSeo?.title
+    ? listingSeo.title
+    : picked
     ? pickedTitle
     : heading
     ? applied && applied.place
@@ -193,7 +206,7 @@ export default function SchoolsHero({
         <div className="absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-[#EC0E58]/10 blur-3xl" />
       </div>
 
-      <div className="relative mx-auto max-w-7xl px-5 pb-10 pt-6 lg:px-8">
+      <div className="relative mx-auto max-w-[1720px] px-4 sm:px-6 pb-10 pt-6 lg:px-8 xl:px-12">
         <nav aria-label="Breadcrumb" className="text-sm text-[#5C6A7B]">
           <Link href="/" className="hover:text-[#0A7BBF]">Home</Link>
           <span className="mx-2">›</span>
@@ -211,7 +224,7 @@ export default function SchoolsHero({
         <div className="mt-8 grid items-center gap-10 lg:grid-cols-[1.25fr_0.75fr]">
           <div>
             <span className="inline-flex rounded-full border border-[#D6DDE5] bg-white px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#0A5C91] shadow-sm">
-              Find the right fit for your child
+              {listingSeo?.badge || "Find the right fit for your child"}
             </span>
 
             <Title className="mt-5 text-4xl font-extrabold tracking-tight text-[#0B2A47] sm:text-5xl">
@@ -253,16 +266,14 @@ export default function SchoolsHero({
           />
         </div>
 
-        {/* Search bar matching home page */}
-        <div className="mt-8 mx-auto max-w-2xl relative z-50">
-          <div className="rounded-3xl border border-[#D0DBE5] bg-white/95 p-3 shadow-lg shadow-[#0B2A47]/5 backdrop-blur-sm sm:p-4 relative z-50">
-            <SchoolSearchBar
-              schools={schools}
-              schoolType={activeType || type || "Day School"}
-              location={activePlace?.name || (loc ? loc.split(":")[1] : "") || ""}
-              initialQuery={q}
-            />
-          </div>
+        {/* Prominent Search bar matching Ezyschooling */}
+        <div className="mt-8 mx-auto max-w-3xl relative z-50">
+          <SchoolSearchBar
+            schools={schools}
+            schoolType={activeType || type || "Day School"}
+            location={activePlace?.name || (loc ? loc.split(":")[1] : "") || ""}
+            initialQuery={q}
+          />
         </div>
       </div>
     </section>

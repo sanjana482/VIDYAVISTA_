@@ -17,11 +17,14 @@ import { Admission, Contact, Facilities, OwnerCard } from "../../components/prof
 import Icon from "../../components/Icon";
 import { BOARD_LABEL, stateFor } from "../../data/schools";
 import { fetchSchool, fetchSchoolBySlug, fetchSimilarSchools } from "../../lib/schoolsApi";
+import { fetchCMSPage } from "../../lib/cmsApi";
+import { resolveSiteSettings } from "../../lib/siteSettings";
 import {
   abs, idFromParam, jsonLd, schoolPath, schoolSectionPath, schoolSlug, cityPath, statePath,
   SECTION_LABEL, type Section,
 } from "../../lib/seo";
 import { classList, feeRange, feeSlabs, getProfile, lakh, rupee } from "../../data/profile";
+import SchoolPreferenceSaver from "../../components/profile/SchoolPreferenceSaver";
 
 export const findSchool = async (param: string) => {
   const bySlug = await fetchSchoolBySlug(param);
@@ -40,8 +43,8 @@ export async function schoolMetadata(param: string, section?: Section): Promise<
   const place = `${s.area}, ${s.city}`;
   const META: Record<Section | "about", [string, string]> = {
     about: [
-      `${s.name}, ${s.area} – Fees, Admission 2027-28 & Reviews`,
-      `${s.name} is a ${s.board} ${s.type.toLowerCase()} in ${place}. Annual fees ${range}. See fees, facilities, admission process and parent reviews.`,
+      s.profile?.metaTitle?.trim() || `${s.name}, ${s.area} – Fees, Admission 2027-28 & Reviews`,
+      s.profile?.metaDescription?.trim() || `${s.name} is a ${s.board} ${s.type.toLowerCase()} in ${place}. Annual fees ${range}. See fees, facilities, admission process and parent reviews.`,
     ],
     fees: [
       `${s.name} Fees 2027-28 – Class-wise Fee Structure`,
@@ -113,12 +116,17 @@ export default async function SchoolProfileView({ param, section }: { param: str
   const classes = classList(s);
   const lastCls = classes[classes.length - 1].cls;
   const slabs = { "2027-28": feeSlabs(s, "2027-28"), "2026-27": feeSlabs(s, "2026-27") };
-  const similarList = await fetchSimilarSchools(s);
-  const similar = { list: similarList, sameCity: similarList.length >= 3 };   
+  const [similarList, siteCms] = await Promise.all([
+    fetchSimilarSchools(s),
+    fetchCMSPage("site-settings").catch(() => null),
+  ]);
+  const siteProfile = resolveSiteSettings(siteCms).profile;
+  const similar = { list: similarList, sameCity: similarList.length >= 3 };
 
   const stats = [
     { label: "Board", value: BOARD_LABEL[s.board] ?? s.board },
     { label: "School type", value: s.type },
+    s.gender ? { label: "Gender", value: s.gender } : null,
     { label: "Classes", value: `${classes[0].cls} - ${lastCls}` },
     p.established ? { label: "Established", value: String(p.established) } : null,
     p.ratio ? { label: "Student : Teacher", value: `${p.ratio} : 1` } : null,
@@ -185,13 +193,17 @@ export default async function SchoolProfileView({ param, section }: { param: str
     <main className="min-h-screen bg-white pb-20 lg:pb-0">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />
       <Navbar />
+      {/* Auto-save school city+type to cookie for next visit */}
+      <SchoolPreferenceSaver schoolType={s.type} city={s.city} state={stateFor(s)} />
+
+
       <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} />
       <ProfileTabs basePath={basePath} active={show} sections={sectionIds} />
 
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 lg:grid-cols-[1fr_370px] lg:px-8">
+      <div className="mx-auto grid max-w-[1720px] gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_380px] xl:grid-cols-[1fr_420px] lg:px-8 xl:px-12">
         <div className="min-w-0">
           <Section id="about">
-            <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">About {s.name}</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.aboutHeadingPrefix || "About"} {s.name}</h2>
             <div className="mt-5"><ReadMore paragraphs={p.about} /></div>
             {p.highlights.length > 0 && (
               <ul className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -206,27 +218,49 @@ export default async function SchoolProfileView({ param, section }: { param: str
           </Section>
 
           <Section id="fees">
-            <FeeSection schoolName={s.name} slabs={slabs} updated={p.feeUpdated} source={p.feeSource} />
+            <FeeSection
+              schoolName={s.name}
+              slabs={slabs}
+              updated={p.feeUpdated}
+              source={p.feeSource}
+              goodToKnowLabel={siteProfile.goodToKnowLabel}
+              sourceLabel={siteProfile.sourceLabel}
+            />
           </Section>
 
-          {p.facilities.length > 0 && <Section id="facilities"><Facilities p={p} /></Section>}
-          <Section id="admission"><Admission p={p} /></Section>
-          <Section id="contact"><Contact p={p} name={s.name} social={s.social} /></Section>
+          {p.facilities.length > 0 && (
+            <Section id="facilities">
+              <Facilities p={p} heading={siteProfile.facilitiesHeading} subtitle={siteProfile.facilitiesSubtitle} />
+            </Section>
+          )}
+          <Section id="admission">
+            <Admission p={p} heading={siteProfile.admissionHeading} />
+          </Section>
+          <Section id="contact">
+            <Contact
+              p={p}
+              name={s.name}
+              social={s.social}
+              heading={siteProfile.contactHeading}
+              maskContacts={siteProfile.maskContacts}
+              maskLabel={siteProfile.maskLabel}
+            />
+          </Section>
 
           {p.gallery.length > 0 && (
             <Section id="photos">
-              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">School photos</h2>
+              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.photosHeading}</h2>
               <PhotoGallery images={p.gallery} name={s.name} />
             </Section>
           )}
 
           <Section id="reviews">
-            <ReviewSection schoolId={s.id} schoolName={s.name} rating={s.rating} count={s.reviews} reviews={s.reviewList ?? []} />
+            <ReviewSection schoolId={s.id} schoolSlug={s.slug} schoolName={s.name} rating={s.rating} count={s.reviews} reviews={s.reviewList ?? []} />
           </Section>
 
           {p.faqs.length > 0 && (
             <Section id="faqs">
-              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">FAQs about {s.name}</h2>
+              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.faqsHeadingPrefix || "FAQs about"} {s.name}</h2>
               <FaqList faqs={p.faqs} />
             </Section>
           )}
@@ -246,9 +280,9 @@ export default async function SchoolProfileView({ param, section }: { param: str
 
       {/* Similar schools */}
       <section className="mt-6 bg-gradient-to-b from-[#F3F9FD] to-white py-14">
-        <div className="mx-auto max-w-7xl px-5 lg:px-8">
+        <div className="mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8 xl:px-12">
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
-            {similar.sameCity ? `Similar schools near ${s.area.split(",").slice(-1)[0].trim()}, ${s.city}` : "Similar schools you may like"}
+            {similar.sameCity ? `Similar schools near ${s.area.split(",").slice(-1)[0].trim()}, ${s.city}` : siteProfile.similarHeading || "Similar schools you may like"}
           </h2>
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {similar.list.map((x) => (
@@ -271,15 +305,22 @@ export default async function SchoolProfileView({ param, section }: { param: str
       </section>
 
       {/* CTA banner */}
-      <section className="mx-auto max-w-6xl px-5 pb-16 lg:px-8">
+      <section className="mx-auto max-w-[1720px] px-4 sm:px-6 pb-16 lg:px-8 xl:px-12">
         <div className="flex flex-col items-start justify-between gap-5 rounded-3xl bg-gradient-to-r from-[#0A5C91] via-[#0795DC] to-[#EC0E58] px-6 py-8 sm:px-8 sm:py-10 text-white shadow-2xl shadow-[#0795DC]/25 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-2xl font-extrabold sm:text-3xl">Need help choosing the right school?</h2>
             <p className="mt-2 max-w-xl text-white/90">Talk to a free counsellor, compare fees and shortlist schools that match your child&apos;s needs.</p>
           </div>
-          <Link href="/counselling" className="shrink-0 rounded-xl bg-white px-7 py-4 text-sm font-extrabold text-[#0A5C91] shadow-lg transition hover:-translate-y-0.5">
+          <button
+            type="button"
+            data-open-counsellor="true"
+            data-source={`School Profile: ${s.name}`}
+            data-city={s.city}
+            data-class={classes[0]?.cls || "Class 1"}
+            className="shrink-0 rounded-xl bg-white px-7 py-4 text-sm font-extrabold text-[#0A5C91] shadow-lg transition hover:-translate-y-0.5 hover:bg-[#F0F8FF]"
+          >
             Get Counselling →
-          </Link>
+          </button>
         </div>
       </section>
 

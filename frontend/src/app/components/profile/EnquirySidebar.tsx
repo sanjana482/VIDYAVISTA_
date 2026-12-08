@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { openEnquiry } from "./enquiry";
 import { postEnquiry } from "../../lib/api";
 import Icon from "../Icon";
+import { useSiteSettings } from "../../lib/useSiteSettings";
+import { maskPhoneNumber } from "../../lib/siteSettings";
 
 type Props = {
   schoolName: string;
@@ -15,6 +17,8 @@ type Props = {
 };
 
 export default function EnquirySidebar({ schoolName, schoolId, feeRange, phone, phoneHref, classes }: Props) {
+  const { profile } = useSiteSettings();
+  const [showPhone, setShowPhone] = useState(false);
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [cls, setCls] = useState("");
@@ -97,9 +101,19 @@ export default function EnquirySidebar({ schoolName, schoolId, feeRange, phone, 
           </form>
         )}
 
-        <a href={`tel:${phoneHref}`} className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] transition hover:bg-[#D7EEFA]">
-          <Icon name="phone" className="h-4 w-4" /> Or call the school: {phone.split(" / ")[0]}
-        </a>
+        {profile.maskContacts && !showPhone ? (
+          <button
+            type="button"
+            onClick={() => setShowPhone(true)}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] transition hover:bg-[#D7EEFA] cursor-pointer"
+          >
+            <Icon name="phone" className="h-4 w-4" /> Call: {maskPhoneNumber(phone.split(" / ")[0])} (Show)
+          </button>
+        ) : (
+          <a href={`tel:${phoneHref}`} className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] transition hover:bg-[#D7EEFA]">
+            <Icon name="phone" className="h-4 w-4" /> Or call the school: {phone.split(" / ")[0]}
+          </a>
+        )}
 
         <div className="mt-5 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-center">
           <p className="text-xs font-bold text-[#0B2A47]">Are you the Owner or Principal?</p>

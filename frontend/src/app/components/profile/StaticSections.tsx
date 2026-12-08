@@ -2,35 +2,76 @@ import type { Profile } from "../../data/profile";
 import type { SchoolOwner } from "../../data/schools";
 import EnquiryButton from "./EnquiryButton";
 import Icon from "../Icon";
+import { MaskedEmail, MaskedPhone } from "./MaskedContact";
 
 const FACILITY_ICON: Record<string, string> = { building: "building", book: "book", trophy: "trophy", flask: "flask", palette: "palette", shield: "shield", accessibility: "accessibility" };
 
-export function Facilities({ p }: { p: Profile }) {
+export function Facilities({ p, heading = "Facilities", subtitle = "Campus infrastructure, sports and academic amenities" }: { p: Profile; heading?: string; subtitle?: string }) {
+  const totalCount = p.facilities.reduce((sum, g) => sum + g.items.length, 0);
+
   return (
     <div>
-      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Facilities</h2>
-      <div className="mt-6 space-y-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
+          <p className="mt-1 text-xs sm:text-sm text-[#707E8F]">
+            {subtitle}
+          </p>
+        </div>
+        <span className="rounded-full bg-[#E1F1FA] px-3.5 py-1 text-xs font-extrabold text-[#0A5C91]">
+          {totalCount} {totalCount === 1 ? "amenity" : "amenities"} available
+        </span>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-5">
         {p.facilities.map((g) => (
-          <div key={g.title}>
-            <h3 className="flex items-center gap-2 font-extrabold text-[#0B2A47]"><Icon name={FACILITY_ICON[g.icon] ?? "building"} className="h-5 w-5 text-[#0795DC]" />{g.title}</h3>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {g.items.map((i) => (
-                <span key={i} className="rounded-full border border-[#D6DDE5] bg-white px-5 py-3 text-sm text-[#4E5A68] transition hover:border-[#0795DC] hover:bg-[#F1F8FC] hover:text-[#0A5C91]">{i}</span>
-              ))}
+          <div
+            key={g.title}
+            className="rounded-2xl border border-[#E1E7EE] bg-white p-5 shadow-sm transition hover:border-[#0795DC]/40 hover:shadow-md flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between border-b border-[#F0F4F8] pb-3">
+                <h3 className="flex items-center gap-2.5 font-extrabold text-sm sm:text-base text-[#0B2A47]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E1F1FA] text-[#0A5C91]">
+                    <Icon name={FACILITY_ICON[g.icon] ?? "building"} className="h-4 w-4" />
+                  </span>
+                  <span>{g.title}</span>
+                </h3>
+                <span className="rounded-md bg-[#F4F7FA] px-2 py-0.5 text-[11px] font-bold text-[#627282]">
+                  {g.items.length}
+                </span>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {g.items.map((i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#334155] transition hover:border-[#0795DC] hover:bg-[#F0F9FF] hover:text-[#0A5C91]"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#0795DC]" />
+                    <span>{i}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         ))}
       </div>
-      {p.notAvailable.length > 0 && <p className="mt-6 text-sm text-[#707E8F]">Not available: {p.notAvailable.join(", ")}.</p>}
+
+      {p.notAvailable.length > 0 && (
+        <div className="mt-6 rounded-xl border border-[#FDE8EF] bg-[#FFF5F8] p-4 text-xs sm:text-sm text-[#C8104F]">
+          <strong>Not available:</strong> {p.notAvailable.join(", ")}.
+        </div>
+      )}
     </div>
   );
 }
 
-export function Admission({ p }: { p: Profile }) {
+export function Admission({ p, heading = "Admission process 2027-28" }: { p: Profile; heading?: string }) {
   const a = p.admission;
   return (
     <div>
-      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Admission process 2027-28</h2>
+      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
 
       <div className="mt-5 rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD] p-6">
         <div className="flex flex-wrap items-center gap-3">
@@ -70,14 +111,14 @@ const SOCIAL: { key: string; label: string; icon: string }[] = [
   { key: "linkedin", label: "LinkedIn", icon: "linkedin" }, { key: "other", label: "Link", icon: "link" },
 ];
 
-export function Contact({ p, name, social = {} }: { p: Profile; name: string; social?: Record<string, string | undefined> }) {
+export function Contact({ p, name, social = {}, heading = "Contact & location", maskContacts = true, maskLabel }: { p: Profile; name: string; social?: Record<string, string | undefined>; heading?: string; maskContacts?: boolean; maskLabel?: string }) {
   const c = p.contact;
   const q = encodeURIComponent(`${name}, ${c.address}`);
   const card = "rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD] p-5";
   const lbl = "text-[11px] font-extrabold uppercase tracking-wider text-[#5C6A7B]";
   return (
     <div>
-      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Contact &amp; location</h2>
+      <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className={card}>
           <p className={lbl}>Address</p>
@@ -86,13 +127,13 @@ export function Contact({ p, name, social = {} }: { p: Profile; name: string; so
         <div className={card}>
           <p className={lbl}>Phone</p>
           {c.phone.split(" / ").map((n) => (
-            <a key={n} href={`tel:${n.replace(/\D/g, "")}`} className="mt-2 block font-bold text-[#0B2A47] hover:text-[#0A7BBF]">{n}</a>
+            <MaskedPhone key={n} phone={n} mask={maskContacts} maskLabel={maskLabel} />
           ))}
         </div>
         {c.email && (
           <div className={card}>
             <p className={lbl}>Email</p>
-            <a href={`mailto:${c.email}`} className="mt-2 block break-all font-bold text-[#0B2A47] hover:text-[#0A7BBF]">{c.email}</a>
+            <MaskedEmail email={c.email} mask={maskContacts} maskLabel={maskLabel} />
           </div>
         )}
         {c.website && (

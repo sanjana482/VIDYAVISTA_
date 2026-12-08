@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BOARD_LABEL } from "../data/schools";
 import { normalizeType, readPreference, savePreference, toHeroType } from "../lib/preferences";
 import Icon from "./Icon";
+import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 type Row = { type: string; board: string };
 
@@ -121,8 +122,13 @@ function Count({ n }: { n: number }) {
   return <>{v.toLocaleString("en-IN")}</>;
 }
 
-export default function BoardCards({ list }: { list: Row[] }) {
+export default function BoardCards({ list = [], config }: { list?: Row[]; config?: HomepageConfig["boards"] }) {
   const [type, setType] = useState<string>("Boarding School");
+  const visibleMap = useMemo(() => {
+    const m = new Map<string, { fullForm?: string; icon?: string; link?: string; visible?: boolean }>();
+    (config?.items || []).forEach((it) => m.set(it.name, it));
+    return m;
+  }, [config?.items]);
 
   // start on the saved type preference
   useEffect(() => {
@@ -150,8 +156,10 @@ export default function BoardCards({ list }: { list: Row[] }) {
     const extra = Array.from(counts.keys())
       .filter((b) => !BOARD_ORDER.includes(b))
       .sort();
-    return [...known, ...extra].map((b) => ({ board: b, count: counts.get(b) ?? 0 }));
-  }, [list, type]);
+    return [...known, ...extra]
+      .filter((b) => visibleMap.get(b)?.visible !== false)
+      .map((b) => ({ board: b, count: counts.get(b) ?? 0 }));
+  }, [list, type, visibleMap]);
 
   const total = boards.reduce((n, b) => n + b.count, 0);
 
@@ -161,24 +169,26 @@ export default function BoardCards({ list }: { list: Row[] }) {
     savePreference({ type: heroType, location: saved && saved.type === heroType ? saved.location : "" });
   }
 
+  if (config?.visible === false) return null;
+
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-white via-[#F6F9FC] to-white py-14 sm:py-18">
+    <section id="boards" className="relative overflow-hidden bg-gradient-to-b from-white via-[#F6F9FC] to-white py-12 sm:py-16" style={sectionBgStyle(config?.style)}>
       <div className="pointer-events-none absolute -left-24 top-24 h-72 w-72 rounded-full bg-[#A6D8F5]/20 blur-3xl" />
       <div className="pointer-events-none absolute -right-24 bottom-10 h-72 w-72 rounded-full bg-[#FFC2D4]/20 blur-3xl" />
 
-      <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+      <div className="relative mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         {/* Header with Curriculum Pill */}
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#FAE5EC] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#FAE5EC] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]" style={badgeStyle(config?.style)}>
               <span className="h-2 w-2 rounded-full bg-[#EC0E58]" />
-              Curriculum
+              {config?.badge || "Curriculum"}
             </span>
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl">
-              Find schools by board
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl" style={headingStyle(config?.style)}>
+              {config?.heading || "Find schools by board"}
             </h2>
-            <p className="mt-2 text-xs sm:text-sm leading-6 text-[#5C6A7B]">
-              Filter schools by the curriculum that fits your child best.
+            <p className="mt-2 text-xs sm:text-sm leading-6 text-[#5C6A7B]" style={subtextStyle(config?.style)}>
+              {config?.subtext || "Filter schools by the curriculum that fits your child best."}
             </p>
           </div>
 
@@ -224,7 +234,7 @@ export default function BoardCards({ list }: { list: Row[] }) {
               No {type.toLowerCase()}s listed yet.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
               {boards.map((b) => {
                 const theme = BOARD_THEMES[b.board] ?? BOARD_THEMES.CBSE;
                 const label = BOARD_LABEL[b.board] ?? b.board;

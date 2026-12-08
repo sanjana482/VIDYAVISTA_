@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { School } from "../data/schools";
-import { BOARD_LABEL } from "../data/schools";
+import { BOARD_LABEL, stateFor } from "../data/schools";
+import { normalizeType, readPreference, PREF_EVENT } from "../lib/preferences";
+import { typePath } from "../lib/links";
+import { openLocationPicker } from "../lib/places";
 import { schoolPath } from "../lib/seo";
 import { feeRange, lakh } from "../data/profile";
 import Icon from "./Icon";
+import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const BOARD_COLOR = [
   "bg-[#DDEAF2] text-[#0A5C91]",
@@ -28,6 +32,18 @@ function getMonogram(name: string): string {
   return name.slice(0, 2).toUpperCase();
 }
 
+function cleanGrades(g?: string): string {
+  if (!g) return "-";
+  const m = g.match(/^0?(\d+)-([A-Za-z]+)$/i);
+  if (m) {
+    const start = m[1];
+    const month = m[2].toLowerCase();
+    const end = month === 'dec' ? '12' : month === 'oct' ? '10' : month === 'nov' ? '11' : month === 'sep' ? '9' : month === 'aug' ? '8' : month === 'jul' ? '7' : month === 'jun' ? '6' : month === 'may' ? '5' : month === 'apr' ? '4' : month === 'mar' ? '3' : month === 'feb' ? '2' : month === 'jan' ? '1' : month;
+    return `Class ${start} – Class ${end}`;
+  }
+  return g;
+}
+
 const toCard = (s: School, i: number) => ({
   id: s.id,
   href: schoolPath(s),
@@ -36,7 +52,7 @@ const toCard = (s: School, i: number) => ({
   type: s.type,
   gender: s.gender,
   location: `${s.area}, ${s.city}`,
-  grades: s.grades || "-",
+  grades: cleanGrades(s.grades),
   fees: feeText(s),
   image: s.image,
   logo: s.logo || s.logoUrl || s.logo_url,
@@ -44,9 +60,78 @@ const toCard = (s: School, i: number) => ({
   color: BOARD_COLOR[i % BOARD_COLOR.length],
 });
 
-export default function FeaturedSchools({ list }: { list: School[] }) {
-  const schools = list.map(toCard);
+export default function FeaturedSchools({
+  list = [],
+  allSchools = [],
+  config,
+}: {
+  list?: School[];
+  allSchools?: School[];
+  config?: HomepageConfig["featuredSchools"];
+}) {
+  const [pref, setPref] = useState(readPreference());
+
+  useEffect(() => {
+    const sync = () => setPref(readPreference());
+    sync();
+    window.addEventListener(PREF_EVENT, sync);
+    return () => window.removeEventListener(PREF_EVENT, sync);
+  }, []);
+
+  const pool = allSchools.length > 0 ? allSchools : list;
+  const activeType = pref ? normalizeType(pref.type) : "Boarding School";
+  const isBoarding = activeType === "Boarding School";
+  const activeLoc = (pref?.location || "").trim().toLowerCase();
+
+  // Only show schools marked isFeatured === true for the active school type
+  const featuredOfType = pool.filter((s) => {
+    if (!s.isFeatured) return false;
+    if (isBoarding) return s.type === "Boarding School";
+    if (activeType === "Play School") return s.type === "Play School";
+    return s.type === "Day School" || (s.type !== "Boarding School" && s.type !== "Play School");
+  });
+
+  // Sort by rating descending
+  featuredOfType.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+
+  const manualIds = config?.schoolIds || [];
+  let selectedList: School[] = [];
+  if (manualIds.length > 0) {
+    const byId = new Map(pool.map((s) => [s.id, s]));
+    selectedList = manualIds.map((id) => byId.get(id)).filter(Boolean) as School[];
+  }
+  if (selectedList.length === 0 && featuredOfType.length > 0) {
+    if (activeLoc) {
+      const locMatches = featuredOfType.filter((s) =>
+        isBoarding
+          ? stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
+          : s.city.toLowerCase() === activeLoc || (s.area && s.area.toLowerCase() === activeLoc) || stateFor(s).toLowerCase() === activeLoc
+      );
+      if (locMatches.length > 0) {
+        // Show all featured schools in the selected state/city
+        selectedList = locMatches;
+      } else {
+        // No featured schools in selected state/city -> show up to 5 featured schools from other states/cities
+        selectedList = featuredOfType.slice(0, 5);
+      }
+    } else {
+      selectedList = featuredOfType;
+    }
+  }
+
+  const schools = selectedList.map(toCard);
   const router = useRouter();
+
+  const handleExploreAll = () => {
+    const p = readPreference();
+    const type = p ? normalizeType(p.type) : normalizeType(activeType);
+    if (p?.location && type) {
+      router.push(typePath(type, p.location));
+    } else {
+      openLocationPicker(type);
+    }
+  };
+
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [savedIds, setSavedIds] = useState<number[]>([]);
 
@@ -119,28 +204,30 @@ export default function FeaturedSchools({ list }: { list: School[] }) {
     }
   }
 
-  if (schools.length === 0) return null;
+  if (config?.visible === false || schools.length === 0) return null;
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-[#FAFCFD] via-[#F1F5F8] to-[#F0F4F7] py-14 sm:py-18">
+    <section className="relative overflow-hidden bg-gradient-to-b from-[#FAFCFD] via-[#F1F5F8] to-[#F0F4F7] py-12 sm:py-16" style={sectionBgStyle(config?.style)}>
       <div className="pointer-events-none absolute -right-32 top-20 h-80 w-80 rounded-full bg-[#F6D7E1]/30 blur-3xl" />
       <div className="pointer-events-none absolute -left-32 bottom-10 h-80 w-80 rounded-full bg-[#D6DEE8]/30 blur-3xl" />
 
-      <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+      <div className="relative mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#DDEAF2] px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]">
               <span className="h-2 w-2 rounded-full bg-[#0A7BBF]" />
-              Handpicked for you
+              {config?.eyebrow || "Handpicked for you"}
             </span>
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl">Featured Schools</h2>
-            <p className="mt-2 max-w-xl text-xs sm:text-sm leading-6 text-[#5C6A7B]">
-              Discover schools highlighted by our verified partners.
+            <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl lg:text-4xl" style={headingStyle(config?.style)}>
+              {config?.heading || "Featured Schools"}
+            </h2>
+            <p className="mt-2 max-w-xl text-xs sm:text-sm leading-6 text-[#5C6A7B]" style={subtextStyle(config?.style)}>
+              {config?.subtext || "Discover schools highlighted by our verified partners."}
             </p>
           </div>
 
-          <div className="w-fit rounded-full border border-[#F3D9E2] bg-[#FFF0F5] px-3.5 py-1.5 text-xs font-bold text-[#C8104F] shadow-sm">
-            ✦ Featured partner schools
+          <div className="w-fit rounded-full border border-[#F3D9E2] bg-[#FFF0F5] px-3.5 py-1.5 text-xs font-bold text-[#C8104F] shadow-sm" style={badgeStyle(config?.style)}>
+            {config?.badge || "✦ Featured partner schools"}
           </div>
         </div>
 
@@ -202,7 +289,7 @@ export default function FeaturedSchools({ list }: { list: School[] }) {
                 {...(active ? {} : ({ inert: "" } as object))}
               >
                 {/* Photo container */}
-                <div className="relative h-44 sm:h-52 md:h-full md:w-[38%] shrink-0 overflow-hidden bg-slate-100">
+                <div className="relative h-40 sm:h-52 md:h-full md:w-[38%] shrink-0 overflow-hidden bg-slate-100">
                   <img
                     src={school.image}
                     alt={`${school.name} campus`}
@@ -231,7 +318,7 @@ export default function FeaturedSchools({ list }: { list: School[] }) {
                 </div>
 
                 {/* Details container */}
-                <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+                <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-5">
                   <div>
                     {/* Tags */}
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -266,7 +353,7 @@ export default function FeaturedSchools({ list }: { list: School[] }) {
                     </div>
 
                     {/* Grades & Fees compact box */}
-                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[#F4F7F9] p-2.5 sm:p-3 border border-[#E8EFF4]">
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-[#F4F7F9] p-2 sm:p-2.5 border border-[#E8EFF4]">
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-[#89938B]">Grades</p>
                         <p className="mt-0.5 text-xs font-bold text-[#404A56] truncate">{school.grades}</p>
@@ -279,7 +366,7 @@ export default function FeaturedSchools({ list }: { list: School[] }) {
                   </div>
 
                   {/* Actions row */}
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#E8EFF4] pt-3">
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#E8EFF4] pt-2.5">
                     <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#5C6A7B] hover:text-[#0B2A47]">
                       <input
                         type="checkbox"
@@ -346,7 +433,7 @@ export default function FeaturedSchools({ list }: { list: School[] }) {
       <div className="relative mt-8 text-center">
         <button
           type="button"
-          onClick={() => router.push("/schools")}
+          onClick={handleExploreAll}
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#1E4366] px-6 py-3 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-[#0B2A47]/15 transition hover:-translate-y-0.5 hover:shadow-lg vv-btn"
         >
           Explore All Schools

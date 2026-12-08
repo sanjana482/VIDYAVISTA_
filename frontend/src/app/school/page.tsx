@@ -23,6 +23,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Menu,
   MessageSquare,
   Eye,
   EyeOff,
@@ -71,6 +72,7 @@ type TabKey = "dashboard" | "school_setup" | "leads" | "wizard" | "plans" | "inv
 export default function SchoolPortalPage() {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("dashboard");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -573,7 +575,7 @@ export default function SchoolPortalPage() {
     return (
       <div className="min-h-screen bg-[#F4F7FA]">
         <Navbar />
-        <div className="mx-auto max-w-7xl px-6 py-16 text-center">
+        <div className="mx-auto max-w-[1720px] px-4 sm:px-6 py-16 text-center lg:px-8 xl:px-12">
           <div className="inline-block h-10 w-10 animate-spin rounded-full border-4 border-[#0795DC] border-t-transparent" />
           <p className="mt-4 font-bold text-[#0A5C91]">Loading Institution Portal...</p>
         </div>
@@ -599,7 +601,7 @@ export default function SchoolPortalPage() {
       )}
 
       {error && (
-        <div className="mx-auto mt-4 flex max-w-7xl items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm font-semibold text-rose-700">
+        <div className="mx-auto mt-4 flex max-w-[1720px] items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 sm:px-6 py-3 text-sm font-semibold text-rose-700 lg:px-8 xl:px-12">
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
@@ -610,7 +612,7 @@ export default function SchoolPortalPage() {
         </div>
       )}
 
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8 sm:px-6 lg:px-8 pb-28 lg:pb-8">
+      <div className="mx-auto max-w-[1720px] px-4 sm:px-6 py-6 sm:py-8 lg:px-8 xl:px-12 pb-28 lg:pb-8">
         {/* Top Institution Header Bar (Compact & Mobile-Optimized) */}
         <div className="vv-rise rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#0B2A47] via-[#0A5C91] to-[#0795DC] p-4 sm:p-6 lg:p-7 text-white shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -740,8 +742,173 @@ export default function SchoolPortalPage() {
 
 
 
+        {/* Mobile Sticky Navigation Menubar (School Portal) */}
+        <div className="lg:hidden sticky top-[64px] sm:top-[80px] z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2.5 bg-white/95 backdrop-blur-md border-b border-[#D6DDE5] shadow-sm my-3">
+          <div className="flex items-center gap-2">
+            {/* Horizontal Scrollable Tabs */}
+            <div
+              className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth touch-pan-x min-w-0 py-0.5"
+              style={{ WebkitOverflowScrolling: "touch", scrollbarWidth: "none" }}
+            >
+              {[
+                { key: "dashboard", label: "Overview", icon: LayoutDashboard },
+                { key: "school_setup", label: schoolApproved ? "School Status" : "Add/Claim School", icon: Building2 },
+                { key: "leads", label: `Leads (${stats?.totalLeads ?? 0})`, icon: Inbox },
+                { key: "wizard", label: "Edit Profile", icon: FileEdit },
+                { key: "plans", label: "Plans", icon: CreditCard },
+                { key: "invoices", label: `Invoices (${invoices.length})`, icon: FileText },
+                { key: "reviews", label: `Reviews (${school?.reviews?.length ?? 0})`, icon: Star },
+                { key: "password", label: "Password", icon: KeyRound },
+              ].map((t) => {
+                const IconC = t.icon;
+                const isActive = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setTab(t.key as TabKey)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition shadow-xs active:scale-95 ${
+                      isActive
+                        ? "bg-[#0A5C91] text-white shadow-sm ring-1 ring-[#0A5C91]"
+                        : "border border-[#D6DDE5] bg-white text-[#4E5A68] hover:text-[#0B2A47] hover:border-[#0A5C91]"
+                    }`}
+                  >
+                    <IconC className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* All Menu Button */}
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F0F4F8] hover:bg-[#E1F1FA] border border-[#D6DDE5] px-3 py-2 text-xs font-bold text-[#0A5C91] shadow-xs active:scale-95"
+              title="All Navigation Menu"
+            >
+              <Menu className="h-4 w-4 shrink-0" />
+              <span className="font-extrabold">Menu</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Slide-Over Drawer */}
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-[120] lg:hidden">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <div className="fixed inset-y-0 right-0 w-[85%] max-w-sm bg-white p-5 shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-200">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A5C91] text-white font-bold text-xs">
+                    VV
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-[#0B2A47] text-sm">Institution Portal</h3>
+                    <p className="text-xs text-[#707E8F] truncate">{account?.institutionName || "My School"}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="rounded-xl border border-[#D6DDE5] p-2 text-[#4E5A68] hover:bg-[#F1F5F9]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Profile Completion */}
+              <div className="my-4 rounded-2xl bg-[#F0F8FF] p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold text-[#0A5C91]">
+                  <span>Profile Completion</span>
+                  <span>{account?.profileCompletion ?? 20}%</span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#D6DDE5]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#0A5C91] to-[#0795DC]"
+                    style={{ width: `${account?.profileCompletion ?? 20}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Navigation Items */}
+              <nav className="space-y-1">
+                {(
+                  [
+                    { key: "dashboard", label: "Dashboard Overview", icon: LayoutDashboard },
+                    {
+                      key: "school_setup",
+                      label: schoolApproved ? "Linked School Status" : "Add or Claim School",
+                      icon: Building2,
+                      badge: account?.schoolLinkStatus === "pending_claim" || account?.schoolLinkStatus === "pending_new" ? "Pending" : undefined,
+                    },
+                    { key: "leads", label: `Admission Leads (${stats?.totalLeads ?? 0})`, icon: Inbox },
+                    {
+                      key: "wizard",
+                      label: "Edit School Profile (10 Steps)",
+                      icon: FileEdit,
+                      badge: account?.editApprovalStatus === "pending" ? "In Review" : undefined,
+                    },
+                    { key: "plans", label: "Plans & Lead Top-ups", icon: CreditCard },
+                    { key: "invoices", label: `GST Invoices (${invoices.length})`, icon: FileText },
+                    { key: "reviews", label: `Parent Reviews (${school?.reviews?.length ?? 0})`, icon: Star },
+                    { key: "password", label: "Change Password", icon: KeyRound },
+                  ] as const
+                ).map((item) => {
+                  const IconComp = item.icon;
+                  const isAct = tab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setTab(item.key as TabKey);
+                        setMobileNavOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm font-semibold transition ${
+                        isAct
+                          ? "bg-[#0A5C91] text-white shadow-sm"
+                          : "text-[#4E5A68] hover:bg-[#F1F5F9] hover:text-[#0B2A47]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <IconComp className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </span>
+                      {"badge" in item && item.badge && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            isAct ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPortalSession();
+                    router.push("/login?role=school");
+                  }}
+                  className="mt-4 flex w-full items-center gap-2.5 rounded-xl px-4 py-3 text-left text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span>Sign Out</span>
+                </button>
+              </nav>
+            </div>
+          </div>
+        )}
+
         {/* Main Grid: Sidebar + Active View */}
-        <div className="mt-4 lg:mt-8 grid gap-6 lg:grid-cols-12">
+        <div className="mt-4 lg:mt-8 grid gap-6 grid-cols-1 lg:grid-cols-12 w-full min-w-0">
           {/* Sidebar Menu (Desktop) */}
           <aside className="hidden lg:block lg:col-span-3">
             <div className="rounded-3xl border border-[#D6DDE5] bg-white p-4 shadow-sm">
@@ -826,7 +993,7 @@ export default function SchoolPortalPage() {
           </aside>
 
           {/* Main Content Area */}
-          <section className="space-y-6 lg:col-span-9">
+          <section className="space-y-6 col-span-1 lg:col-span-9 w-full min-w-0">
             {/* 3-STAGE APPROVAL STATUS TRACKER BANNER (Only on Dashboard once approved) */}
             {(!ownerApproved || !schoolApproved || tab === "dashboard") && (
             <div className="vv-rise rounded-3xl border border-[#D6DDE5] bg-white p-6 shadow-sm">
@@ -2748,29 +2915,121 @@ export default function SchoolPortalPage() {
             {/* TAB 7: PARENT REVIEWS */}
             {tab === "reviews" && (
               <div className="vv-rise rounded-3xl border border-[#D6DDE5] bg-white p-6 shadow-sm">
-                <h2 className="text-xl font-extrabold text-[#0B2A47]">Parent &amp; Student Reviews</h2>
-                <p className="mt-1 text-xs text-[#64748B]">
-                  Respond to parent reviews with an official reply from your school.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[#0B2A47]">Parent &amp; Student Reviews</h2>
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Verified reviews posted by parents and students.
+                    </p>
+                  </div>
+                </div>
+
                 {!school?.reviews?.length ? (
-                  <div className="py-12 text-center text-sm text-[#64748B]">No reviews posted yet.</div>
+                  <div className="py-12 text-center text-sm text-[#64748B]">
+                    No parent reviews received yet for this school.
+                  </div>
                 ) : (
-                  <div className="mt-4 space-y-4">
+                  <div className="mt-5 space-y-4">
                     {school.reviews.map((rv: any) => (
-                      <div key={rv.id} className="rounded-2xl border border-[#E2E8F0] p-4">
-                        <div className="flex items-center justify-between">
-                          <p className="font-bold text-[#0B2A47]">
-                            {rv.name} <span className="text-xs font-normal text-[#64748B]">({rv.role})</span>
-                          </p>
-                          <span className="inline-flex items-center gap-1 text-sm font-bold text-amber-500">
-                            <Star className="h-4 w-4 fill-amber-500" />
+                      <div key={rv.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-[#0B2A47] text-sm">{rv.name}</span>
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                {rv.role || "Parent"}
+                              </span>
+                              {rv.isApproved ? (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                                  ✔ Approved &amp; Live
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                  ⏳ Pending Admin Verification
+                                </span>
+                              )}
+                            </div>
+                            {rv.createdAt && (
+                              <p className="mt-0.5 text-[11px] text-[#64748B]">Reviewed {rv.createdAt}</p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 border border-amber-200">
+                            <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
                             <span>{rv.rating} / 5</span>
-                          </span>
+                          </div>
                         </div>
-                        <p className="mt-2 text-sm text-[#334155]">{rv.text}</p>
+
+                        {/* Parameter Ratings */}
+                        {(rv.ratingSports || rv.ratingAcademics) && (
+                          <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
+                            {rv.ratingSports && (
+                              <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-[#0A5C91] font-semibold">
+                                🏆 Sports: {rv.ratingSports}★
+                              </span>
+                            )}
+                            {rv.ratingExtracurricular && (
+                              <span className="rounded-lg bg-purple-50 px-2 py-0.5 text-purple-700 font-semibold">
+                                🎵 Extra: {rv.ratingExtracurricular}★
+                              </span>
+                            )}
+                            {rv.ratingValue && (
+                              <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-emerald-700 font-semibold">
+                                ₹ Value: {rv.ratingValue}★
+                              </span>
+                            )}
+                            {rv.ratingAcademics && (
+                              <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-amber-800 font-semibold">
+                                🎓 Acad: {rv.ratingAcademics}★
+                              </span>
+                            )}
+                            {rv.ratingInfrastructure && (
+                              <span className="rounded-lg bg-rose-50 px-2 py-0.5 text-rose-800 font-semibold">
+                                🏫 Campus: {rv.ratingInfrastructure}★
+                              </span>
+                            )}
+                            {rv.ratingSafety && (
+                              <span className="rounded-lg bg-teal-50 px-2 py-0.5 text-teal-800 font-semibold">
+                                🛡️ Safety: {rv.ratingSafety}★
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="mt-3 text-xs leading-relaxed text-[#334155]">{rv.text}</p>
+
+                        {/* Photos */}
+                        {rv.photos && rv.photos.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {rv.photos.map((pUrl: string, pI: number) => (
+                              <img
+                                key={pI}
+                                src={pUrl}
+                                alt=""
+                                className="h-12 w-12 rounded-xl object-cover border border-slate-200"
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        {/* School Official Reply */}
                         {rv.schoolReply ? (
-                          <div className="mt-3 rounded-xl bg-[#F0F8FF] p-3 text-xs text-[#0A5C91]">
-                            <strong>Your Official Reply:</strong> {rv.schoolReply}
+                          <div className="mt-3 rounded-xl border border-sky-100 bg-[#F0F8FF] p-3.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-extrabold text-[#0A5C91]">
+                                🏫 Your Official School Reply:
+                              </span>
+                              {rv.replyApproved ? (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                                  ✔ Live on Profile
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                  ⏳ Submitted (Pending Admin Approval)
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-slate-700">{rv.schoolReply}</p>
                           </div>
                         ) : (
                           <form
@@ -2782,20 +3041,23 @@ export default function SchoolPortalPage() {
                                 method: "POST",
                                 body: JSON.stringify({ reply }),
                               });
-                              showToast("Official reply saved.");
+                              showToast("Official reply submitted successfully.");
                               loadDashboard();
                             }}
-                            className="mt-3 flex gap-2"
+                            className="mt-3 flex flex-col sm:flex-row gap-2"
                           >
                             <input
                               name="reply"
                               type="text"
                               required
-                              placeholder="Write official school response..."
-                              className="h-10 flex-1 rounded-lg border border-[#CBD5E1] px-3 text-xs"
+                              placeholder="Write school's official response to this review..."
+                              className="h-10 flex-1 rounded-xl border border-[#CBD5E1] px-3.5 text-xs text-[#0B2A47] outline-none focus:border-[#0A5C91]"
                             />
-                            <button type="submit" className="h-10 rounded-lg bg-[#0A5C91] px-4 text-xs font-bold text-white">
-                              Post Reply
+                            <button
+                              type="submit"
+                              className="h-10 rounded-xl bg-[#0A5C91] px-5 text-xs font-bold text-white hover:bg-[#084872] transition"
+                            >
+                              Submit Reply
                             </button>
                           </form>
                         )}

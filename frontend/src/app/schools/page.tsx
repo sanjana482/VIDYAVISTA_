@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import { Suspense } from "react";
 import Navbar from "../components/Navbar";
 import SchoolsHero from "../components/SchoolsHero";
@@ -6,10 +6,12 @@ import SchoolListing from "../components/SchoolListing";
 import SchoolSkeletonCard from "../components/SchoolSkeletonCard";
 
 import ParentGuide from "../components/ParentGuide";
+import ListingBelowSeo from "../components/ListingBelowSeo";
 import SchoolsFAQ from "../components/SchoolsFAQ";
 import RelatedLinks from "../components/RelatedLinks";
 import Footer from "../components/Footer";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { citiesOf, type School } from "../data/schools";
 import { fetchAllSchoolsSafe } from "../lib/schoolsApi";
 import { listingFaqs } from "../data/faqs";
@@ -69,15 +71,15 @@ const listingSchema = (schools: School[]) => [
 ];
 
 
-export default async function Schools() {
+export default async function Schools({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
   const schools = await fetchAllSchoolsSafe();
   const CITIES = citiesOf(schools);
   return (
-    <main className="min-h-screen bg-white">
+    <main data-page="listing" className="min-h-screen bg-white">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(listingSchema(schools)) }} />
       <Navbar />
       <Suspense fallback={
-        <div className="mx-auto max-w-7xl px-5 py-10 space-y-5">
+        <div className="mx-auto max-w-[1720px] px-4 sm:px-6 py-10 space-y-5 lg:px-8 xl:px-12">
           {Array.from({ length: 4 }).map((_, i) => <SchoolSkeletonCard key={i} />)}
         </div>
       }>
@@ -89,7 +91,7 @@ export default async function Schools() {
       <RelatedLinks schools={schools} />
 
       {/* Plain crawlable links (the filtered list above is client-rendered) */}
-      <nav aria-label="Browse schools by city" className="mx-auto max-w-7xl px-5 pb-10 lg:px-8">
+      <nav aria-label="Browse schools by city" className="mx-auto max-w-[1720px] px-4 sm:px-6 pb-10 lg:px-8 xl:px-12">
         <h2 className="text-xl font-extrabold text-[#0B2A47]">Browse schools by city</h2>
                 <ShowMore className="mt-4 flex flex-wrap gap-3" initial={24} step={24}>
           {CITIES.map((c) => (
@@ -102,6 +104,7 @@ export default async function Schools() {
         </ShowMore>
       </nav>
       <ParentGuide />
+      <ListingBelowSeo />
       <SchoolsFAQ />
       <Footer />
     </main>

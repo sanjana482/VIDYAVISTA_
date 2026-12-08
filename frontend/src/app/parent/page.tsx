@@ -26,6 +26,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Menu,
   MessageSquare,
   Phone,
   Search,
@@ -164,6 +165,7 @@ function getApplicationTracker(e: any, profile: any) {
 export default function ParentPortalPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
 
@@ -177,6 +179,21 @@ export default function ParentPortalPage() {
   // Tracker UI states
   const [expandedAppId, setExpandedAppId] = useState<number | null>(null);
   const [supportModal, setSupportModal] = useState<any | null>(null);
+  const [helplineNumber, setHelplineNumber] = useState(ADMISSION_HELPLINE_NUMBER);
+  const [helplineDisplay, setHelplineDisplay] = useState(ADMISSION_HELPLINE_DISPLAY);
+
+  useEffect(() => {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://vv-backend-xcpp.onrender.com/api";
+    fetch(`${apiBase}/cms-pages/homepage/`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const sec = j?.data?.sections;
+        if (!sec) return;
+        if (sec.support_whatsapp) setHelplineNumber(String(sec.support_whatsapp).replace(/\D/g, "") || ADMISSION_HELPLINE_NUMBER);
+        if (sec.support_phone) setHelplineDisplay(sec.support_phone);
+      })
+      .catch(() => {});
+  }, []);
 
   // Chat state
   const [activeEnquiry, setActiveEnquiry] = useState<any>(null);
@@ -297,9 +314,149 @@ export default function ParentPortalPage() {
         </div>
       )}
 
-      {/* Main Container */}
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:py-8 sm:px-6 lg:grid-cols-12 lg:px-8 pb-28 lg:pb-8">
+      {/* Mobile Sticky Navigation Menubar (Parent Portal - Flush Under Navbar) */}
+      <div className="lg:hidden sticky top-[64px] sm:top-[80px] z-30 w-full bg-white/95 backdrop-blur-md border-b border-[#D6DDE5] shadow-xs">
+        <div className="flex items-center gap-2 px-3 sm:px-6 py-2">
+          {/* Horizontal Scrollable Tabs */}
+          <div
+            className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth touch-pan-x min-w-0 py-0.5"
+            style={{ WebkitOverflowScrolling: "touch", scrollbarWidth: "none" }}
+          >
+            {[
+              { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+              { id: "enquiries", label: `Applications (${enquiries.length})`, icon: Mail },
+              { id: "shortlisted", label: `Shortlisted (${shortlisted.length})`, icon: Heart },
+              { id: "reviews", label: `Reviews (${reviews.length})`, icon: Star },
+              { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
+              { id: "password", label: "Password", icon: KeyRound },
+            ].map((t) => {
+              const IconC = t.icon;
+              const isActive = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleTabChange(t.id as Tab)}
+                  className={`shrink-0 flex-shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition shadow-xs active:scale-95 ${
+                    isActive
+                      ? "bg-[#0A5C91] text-white shadow-sm ring-1 ring-[#0A5C91]"
+                      : "border border-[#D6DDE5] bg-white text-[#4E5A68] hover:text-[#0B2A47] hover:border-[#0A5C91]"
+                  }`}
+                >
+                  <IconC className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
+          {/* All Menu Button */}
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            className="shrink-0 flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F0F4F8] hover:bg-[#E1F1FA] border border-[#D6DDE5] px-3 py-2 text-xs font-bold text-[#0A5C91] shadow-xs active:scale-95"
+            title="All Navigation Menu"
+          >
+            <Menu className="h-4 w-4 shrink-0" />
+            <span className="font-extrabold">Menu</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Container */}
+      <div className="mx-auto grid max-w-[1720px] gap-6 px-4 sm:px-6 py-4 sm:py-8 grid-cols-1 lg:grid-cols-12 lg:px-8 xl:px-12 pb-28 lg:pb-8 w-full">
+
+
+        {/* Mobile Slide-Over Drawer for Parent Portal */}
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-[120] lg:hidden">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <div className="fixed inset-y-0 right-0 w-[85%] max-w-sm bg-white p-5 shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-200">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#0A5C91] to-[#0795DC] text-white font-bold text-xs">
+                    {(profile?.parentName || "P").slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-[#0B2A47] text-sm truncate">{profile?.parentName || "Parent Portal"}</h3>
+                    <p className="text-xs text-[#707E8F] truncate">{profile?.studentName ? `Student: ${profile.studentName}` : "Parent Account"}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="rounded-xl border border-[#D6DDE5] p-2 text-[#4E5A68] hover:bg-[#F1F5F9]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Profile Completion */}
+              <div className="my-4 rounded-2xl bg-[#F0F8FF] p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold text-[#0A5C91]">
+                  <span>Profile Completion</span>
+                  <span>{profile?.profileCompletion ?? 70}%</span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#D6DDE5]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#0A5C91] to-[#0795DC]"
+                    style={{ width: `${profile?.profileCompletion ?? 70}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Navigation Items */}
+              <nav className="space-y-1">
+                {[
+                  { id: "dashboard", label: "Dashboard Overview", icon: LayoutDashboard },
+                  { id: "enquiries", label: `Admission Applications (${enquiries.length})`, icon: Mail },
+                  { id: "shortlisted", label: `Shortlisted Schools (${shortlisted.length})`, icon: Heart },
+                  { id: "reviews", label: `My School Reviews (${reviews.length})`, icon: Star },
+                  { id: "preferences", label: "Education Preferences", icon: SlidersHorizontal },
+                  { id: "password", label: "Account Security & Password", icon: KeyRound },
+                ].map((item) => {
+                  const IconComp = item.icon;
+                  const isAct = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        handleTabChange(item.id as Tab);
+                        setMobileNavOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm font-semibold transition ${
+                        isAct
+                          ? "bg-[#0A5C91] text-white shadow-sm"
+                          : "text-[#4E5A68] hover:bg-[#F1F5F9] hover:text-[#0B2A47]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <IconComp className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPortalSession();
+                    router.push("/login?role=parent");
+                  }}
+                  className="mt-4 flex w-full items-center gap-2.5 rounded-xl px-4 py-3 text-left text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span>Sign Out</span>
+                </button>
+              </nav>
+            </div>
+          </div>
+        )}
 
         {/* Left Sidebar (Desktop) */}
         <aside className="hidden lg:block space-y-4 lg:col-span-3">
@@ -388,7 +545,7 @@ export default function ParentPortalPage() {
         </aside>
 
         {/* Main Content Area */}
-        <main className="space-y-6 lg:col-span-9">
+        <main className="space-y-6 col-span-1 lg:col-span-9 w-full min-w-0">
           {tab === "dashboard" && (
             <>
               {/* Education Preference Summary Block */}
@@ -680,7 +837,7 @@ export default function ParentPortalPage() {
                         {/* 2. Visual Stepper Timeline */}
                         <div className="px-5 py-6 sm:px-8">
                           <div className="relative">
-                            <div className="grid grid-cols-2 gap-y-6 gap-x-2 sm:grid-cols-4 sm:gap-2">
+                            <div className="grid grid-cols-4 gap-1 sm:gap-2">
                               {trk.stages.map((st, idx) => {
                                 const isDone = st.status === "completed";
                                 const isCurrent = st.status === "current";
@@ -690,7 +847,7 @@ export default function ParentPortalPage() {
                                     {/* Desktop Connecting Line */}
                                     {idx < trk.stages.length - 1 && (
                                       <div
-                                        className={`hidden sm:block absolute top-4 left-1/2 w-full h-1 -z-0 ${
+                                        className={`absolute top-3.5 sm:top-4 left-1/2 w-full h-0.5 sm:h-1 -z-0 ${
                                           trk.stages[idx + 1].status === "rejected"
                                             ? "bg-rose-400"
                                             : trk.stages[idx + 1].status === "completed" || trk.stages[idx + 1].status === "current"
@@ -702,7 +859,7 @@ export default function ParentPortalPage() {
 
                                     {/* Circle Icon */}
                                     <div
-                                      className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition ${
+                                      className={`relative z-10 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full text-xs font-bold transition ${
                                         isStageRejected
                                           ? "bg-rose-600 text-white shadow-md ring-4 ring-rose-200"
                                           : isDone
@@ -725,7 +882,7 @@ export default function ParentPortalPage() {
 
                                     {/* Labels */}
                                     <p
-                                      className={`mt-2 text-xs font-extrabold ${
+                                      className={`mt-1.5 text-[10px] sm:text-xs font-extrabold leading-tight line-clamp-2 px-0.5 ${
                                         isStageRejected
                                           ? "text-rose-700"
                                           : isCurrent
@@ -738,7 +895,7 @@ export default function ParentPortalPage() {
                                       {st.label}
                                     </p>
                                     <span
-                                      className={`mt-0.5 text-[11px] font-semibold ${
+                                      className={`mt-0.5 text-[9px] sm:text-[11px] font-semibold truncate max-w-full ${
                                         isStageRejected
                                           ? "rounded-full bg-rose-100 px-2.5 py-0.5 text-rose-800 font-bold"
                                           : isCurrent
@@ -917,15 +1074,39 @@ export default function ParentPortalPage() {
                 </p>
               ) : (
                 <div className="mt-4 space-y-3">
-                  {reviews.map((r) => (
-                    <div key={r.id} className="rounded-2xl border border-[#E1E7EE] p-4">
-                      <div className="flex justify-between">
-                        <p className="font-extrabold text-[#0B2A47]">{r.schoolName}</p>
-                        <span className="font-bold text-amber-500">{"★".repeat(r.rating)}</span>
+                  {reviews.map((r: any) => (
+                    <div key={r.id} className="rounded-2xl border border-[#E1E7EE] p-4 bg-white shadow-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-extrabold text-[#0B2A47] text-sm">{r.schoolName}</p>
+                          <div className="mt-1 flex items-center gap-2">
+                            <span className="font-bold text-amber-500 text-xs">{"★".repeat(r.rating || 5)}</span>
+                            {r.isApproved ? (
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                                ✔ Verified &amp; Published
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                ⏳ Pending Moderation
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {r.createdAt && <span className="text-xs text-[#8896A6]">{r.createdAt}</span>}
                       </div>
-                      <p className="mt-1 text-xs text-[#4E5A68]">{r.text}</p>
+
+                      <p className="mt-2 text-xs leading-relaxed text-[#334155]">{r.text}</p>
+
+                      {r.photos && r.photos.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {r.photos.map((pUrl: string, pI: number) => (
+                            <img key={pI} src={pUrl} alt="" className="h-12 w-12 rounded-xl object-cover border border-slate-200" />
+                          ))}
+                        </div>
+                      )}
+
                       {r.schoolReply && (
-                        <div className="mt-2 rounded-xl bg-[#F0F8FF] p-2.5 text-xs text-[#0A5C91]">
+                        <div className="mt-3 rounded-xl border border-sky-100 bg-[#F0F8FF] p-3 text-xs text-[#0A5C91]">
                           <strong>Official School Reply:</strong> {r.schoolReply}
                         </div>
                       )}
@@ -1167,7 +1348,7 @@ export default function ParentPortalPage() {
 
             <div className="mt-5 space-y-2.5">
               <a
-                href={`https://wa.me/${ADMISSION_HELPLINE_NUMBER}?text=${encodeURIComponent(
+                href={`https://wa.me/${helplineNumber}?text=${encodeURIComponent(
                   `Hello VidyaVista Admission Desk, I need assistance regarding my application #${supportModal.applicationNumber || `VV-${String(supportModal.id || 1000).padStart(4, "0")}`} for ${supportModal.schoolName} (Student: ${supportModal.childName || profile?.studentName || "Child"}).`
                 )}`}
                 target="_blank"
@@ -1179,11 +1360,11 @@ export default function ParentPortalPage() {
               </a>
 
               <a
-                href={`tel:+${ADMISSION_HELPLINE_NUMBER}`}
+                href={`tel:+${helplineNumber}`}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0A5C91] bg-white py-2.5 text-xs font-bold text-[#0A5C91] hover:bg-sky-50 transition"
               >
                 <Phone className="h-4 w-4" />
-                <span>Call Admission Helpline ({ADMISSION_HELPLINE_DISPLAY})</span>
+                <span>Call Admission Helpline ({helplineDisplay})</span>
               </a>
 
               <button

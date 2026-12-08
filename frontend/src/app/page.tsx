@@ -2,37 +2,69 @@ import type { Metadata } from "next";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import Categories from "./components/Categories";
-import BoardCards from "./components/BoardCards";
-import PopularLocations from "./components/PopularLocations";
+import { FinderProvider } from "./components/home/FinderProvider";
+import BrowseSections from "./components/home/BrowseSections";
 import FeaturedSchools from "./components/FeaturedSchools";
+import ParentDesk from "./components/ParentDesk";
 import HighestRatedSchools from "./components/HighestRatedSchools";
-import RecommendedSchools from "./components/RecommendedSchools";
+import PopularLocations from "./components/PopularLocations";
+import ParentVoices from "./components/ParentVoices";
+import BoardCards from "./components/BoardCards";
 import SchoolGuidance from "./components/SchoolGuidance";
-import Footer from "./components/Footer";
+import RecommendedSchools from "./components/RecommendedSchools";
+import BlogSection from "./components/home/BlogSection";
+import ForSchoolsBand from "./components/ForSchoolsBand";
 import FAQ from "./components/FAQ";
+import Footer from "./components/Footer";
+import Reveal from "./components/Reveal";
 import { jsonLd } from "./lib/seo";
 import { homeFaqs } from "./data/faqs";
 import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
-import { stateFor } from "./data/schools";
-import Reveal from "./components/Reveal";
+import { fetchPosts } from "./lib/blogApi";
+import { fetchCMSPage } from "./lib/cmsApi";
+import { resolveHomepageConfig } from "./lib/homepageConfig";
 
-// Cached for 24 hours (86400s) to prevent Vercel ISR spikes; use /api/revalidate for instant updates.
-export const revalidate = 86400;
+// Always render fresh homepage SEO, content, card images, FAQs, and featured schools
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
-export const metadata: Metadata = {
-  title: { absolute: "VidyaVista | Find the Best Day & Boarding Schools in India" },
-  description:
-    "Search day, boarding and day-cum-boarding schools across India. Compare fees, CBSE / ICSE / IB boards, facilities and parent reviews, then enquire for 2027-28 admission.",
-  alternates: { canonical: "/" },
-};
+const DEFAULT_HOME_TITLE = "VidyaVista | Find the Best Day & Boarding Schools in India";
+const DEFAULT_HOME_DESC =
+  "Search day, boarding and day-cum-boarding schools across India. Compare fees, CBSE / ICSE / IB boards, facilities and parent reviews, then enquire for 2027-28 admission.";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const cms = await fetchCMSPage("homepage").catch(() => null);
+  const cfg = resolveHomepageConfig(cms);
+  const title = cfg.seo?.title?.trim() || cms?.meta_title?.trim() || DEFAULT_HOME_TITLE;
+  const description = cfg.seo?.description?.trim() || cms?.meta_description?.trim() || DEFAULT_HOME_DESC;
+  const ogImage = cfg.seo?.ogImage?.trim();
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: "/" },
+    openGraph: {
+      title,
+      description,
+      url: "/",
+      type: "website",
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+    },
+  };
+}
 
 export default async function Home() {
-  const schools = await fetchAllSchoolsSafe();
-  const rawFeatured = schools.filter((s) => s.isFeatured);
-  const featured = rawFeatured.length >= 3 ? rawFeatured : [...rawFeatured, ...schools.slice(0, 6 - rawFeatured.length)];
+  const [schools, { posts }, homepageCms] = await Promise.all([
+    fetchAllSchoolsSafe(),
+    fetchPosts(4),
+    fetchCMSPage("homepage").catch(() => null),
+  ]);
 
-  const rawRecommended = schools.filter((s) => s.isRecommended);
-  const recommended = rawRecommended.length >= 3 ? rawRecommended : [...rawRecommended, ...schools.slice(6, 12 - rawRecommended.length)];
+  const cfg = resolveHomepageConfig(homepageCms);
+
+  const faqItems =
+    cfg.faqs && cfg.faqs.length > 0
+      ? cfg.faqs.map((f) => ({ question: f.q, answer: f.a }))
+      : homeFaqs;
 
   return (
     <main className="min-h-screen bg-white">
@@ -42,7 +74,7 @@ export default async function Home() {
           __html: jsonLd({
             "@context": "https://schema.org",
             "@type": "FAQPage",
-            mainEntity: homeFaqs.map((f) => ({
+            mainEntity: faqItems.map((f) => ({
               "@type": "Question",
               name: f.question,
               acceptedAnswer: { "@type": "Answer", text: f.answer },
@@ -50,17 +82,87 @@ export default async function Home() {
           }),
         }}
       />
-      <Navbar />
-      <Hero schools={schools.map((s) => ({ id: s.id, name: s.name, city: s.city, state: stateFor(s) }))} />
-      <Reveal><Categories /></Reveal>
-      <Reveal><PopularLocations /></Reveal>
-      <Reveal><FeaturedSchools list={featured} /></Reveal>
-      <Reveal><HighestRatedSchools list={schools} /></Reveal>
-      <Reveal><RecommendedSchools list={recommended} /></Reveal>
-      <Reveal><BoardCards list={schools.map((s) => ({ type: s.type, board: s.board }))} /></Reveal>
-      <Reveal><SchoolGuidance /></Reveal>
-      <Reveal><FAQ /></Reveal>
-      <Footer />
+      {/* 1. Navbar */}
+      <Navbar config={cfg.navbar} />
+
+      {/* 2. Hero: Find the School That Feels Right + Integrated Image 2 Search Bar */}
+      <Hero
+        schools={schools}
+        heroConfig={cfg.hero}
+        statsConfig={cfg.heroStats}
+        searchConfig={cfg.searchCard}
+        tickerConfig={cfg.ticker}
+      />
+
+      {/* 3. Explore Schools Your Way (Image 3) */}
+      <Reveal>
+        <Categories config={cfg.findYourFit} />
+      </Reveal>
+
+      {/* 4. Which school fits your child? (Browse by location/type + Jump to Gender/Fees/Board/Area) */}
+      <FinderProvider schools={schools}>
+        <BrowseSections config={cfg.cityPicker} />
+      </FinderProvider>
+
+      {/* 5. Featured Schools (Filtered by cookie type & city, or manual admin selection) */}
+      <Reveal>
+        <FeaturedSchools allSchools={schools} config={cfg.featuredSchools} />
+      </Reveal>
+
+      {/* 6. Three checks before you fill a form */}
+      <Reveal>
+        <ParentDesk config={cfg.parentDesk} />
+      </Reveal>
+
+      {/* 7. Highest Rated Schools (Filtered by cookie type & city) */}
+      <Reveal>
+        <HighestRatedSchools allSchools={schools} config={cfg.highestRated} />
+      </Reveal>
+
+      {/* 8. Top States for Boarding Schools & Popular Cities for Day Schools */}
+      <Reveal>
+        <PopularLocations
+          topStatesConfig={cfg.topStates}
+          popularCitiesConfig={cfg.popularCities}
+        />
+      </Reveal>
+
+      {/* 9. The same four questions, every city */}
+      <Reveal>
+        <ParentVoices list={schools} config={cfg.howFamiliesDecide} />
+      </Reveal>
+
+      {/* 10. Find schools by board */}
+      <Reveal>
+        <BoardCards list={schools} config={cfg.boards} />
+      </Reveal>
+
+      {/* 11. A simpler path to the right school & Talk to a school counsellor, free */}
+      <Reveal>
+        <SchoolGuidance
+          journeyConfig={cfg.admissionJourney}
+          formConfig={cfg.counsellingForm}
+        />
+      </Reveal>
+
+      {/* 12. Recommended Schools */}
+      <Reveal>
+        <RecommendedSchools allSchools={schools} config={cfg.recommendedSchools} />
+      </Reveal>
+
+      {/* 13. Read before you shortlist (Blog) */}
+      <BlogSection posts={posts} config={cfg.parentGuides} />
+
+      {/* 14. Partner / For Schools Band */}
+      <ForSchoolsBand config={cfg.forSchoolsCta} />
+
+      {/* 15. FAQs */}
+      <Reveal>
+        <FAQ items={faqItems} config={cfg.faqSection} />
+      </Reveal>
+
+      {/* 16. Footer */}
+      <Footer featuresConfig={cfg.featuresStrip} footerConfig={cfg.footer} />
     </main>
   );
 }

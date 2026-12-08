@@ -1,76 +1,225 @@
 // "Parent reviews in <place>": rolled up from the reviews of every school in that city / state.
-// A state automatically includes the reviews of all its cities. No hooks, so it also renders on the server (good for SEO).
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import Icon, { Stars } from "./Icon";
+import { Stars } from "./Icon";
 import type { School } from "../data/schools";
 import { schoolPath } from "../lib/seo";
+import { API_URL } from "../lib/api";
+import { reviewSummary } from "../lib/reviews";
 
-export function reviewSummary(schools: School[]) {
-  const rated = schools.filter((s) => s.reviews > 0 && s.rating > 0);
-  const total = rated.reduce((n, s) => n + s.reviews, 0);
-  const avg = total ? rated.reduce((n, s) => n + s.rating * s.reviews, 0) / total : 0;
-  return { total, avg: Math.round(avg * 10) / 10, rated };
+export { reviewSummary };
+
+export type LocationReviewItem = {
+  id?: number;
+  name: string;
+  role?: string;
+  rating: number;
+  text: string;
+  date?: string;
+  schoolName?: string;
+  schoolUrl?: string;
+};
+
+function getInitials(name: string): string {
+  const words = name.replace(/[^a-zA-Z\s]/g, "").trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase() || "P";
 }
 
-export default function LocationReviews({ place, schools }: { place: string; schools: School[] }) {
-  const { total, avg, rated } = reviewSummary(schools);
-  if (!total) return null;
+export default function LocationReviews({
+  place,
+  type,
+  schools,
+}: {
+  place: string;
+  type?: string;
+  schools: School[];
+}) {
+  const [liveReviews, setLiveReviews] = useState<LocationReviewItem[]>([]);
+  const [helpful, setHelpful] = useState<Record<number, boolean>>({});
+  const [disliked, setDisliked] = useState<Record<number, boolean>>({});
+  const [reported, setReported] = useState<Record<number, boolean>>({});
 
-  const top = [...rated].sort((a, b) => b.reviews - a.reviews || b.rating - a.rating).slice(0, 6);
-  const latest = schools
-    .flatMap((s) => (s.reviewList ?? []).map((r) => ({ ...r, school: s })))
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 6);
+  // Fetch real reviews for this place (state or city) from the API
+  useEffect(() => {
+    if (!place) return;
+    let mounted = true;
+    fetch(`${API_URL}/reviews/?place=${encodeURIComponent(place)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (mounted && data?.ok && Array.isArray(data.data)) {
+          const mapped: LocationReviewItem[] = data.data.map((r: any) => ({
+            id: r.id,
+            name: r.name,
+            role: r.role || "Parent",
+            rating: r.rating,
+            text: r.text,
+            date: r.date || "Recent",
+            schoolName: r.schoolName || "",
+            schoolUrl: r.schoolSlug ? `/schools/${r.schoolSlug}` : r.schoolId ? `/schools/${r.schoolId}` : "#",
+          }));
+          setLiveReviews(mapped);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [place]);
+
+  // Merge real reviews from school props with live reviews from API
+  const allReviews = useMemo(() => {
+    const fromSchools: LocationReviewItem[] = schools.flatMap((s) =>
+      (s.reviewList ?? []).map((r) => ({
+        name: r.name,
+        role: r.role || "Parent",
+        rating: r.rating || 5,
+        text: r.text,
+        date: r.date || "Recent",
+        schoolName: s.name,
+        schoolUrl: schoolPath(s),
+      }))
+    );
+
+    const map = new Map<string, LocationReviewItem>();
+    [...liveReviews, ...fromSchools].forEach((item) => {
+      const key = `${item.name}-${(item.text || "").slice(0, 30)}`;
+      if (!map.has(key)) {
+        map.set(key, item);
+      }
+    });
+
+    // Only real reviews: if no real reviews exist, allReviews is empty
+    return Array.from(map.values()).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }, [schools, liveReviews]);
+
+  // If there are no real reviews, do not render this section at all!
+  if (!place || allReviews.length === 0) return null;
+
+  const typeLabel = type
+    ? type.toLowerCase().includes("school")
+      ? `${type.endsWith("s") ? type : `${type}s`}`
+      : `${type} Schools`
+    : "Schools";
+  const headingTitle = `Reviews of ${typeLabel} in ${place}`;
+
+  const toggleHelpful = (i: number) => {
+    setHelpful((prev) => ({ ...prev, [i]: !prev[i] }));
+    if (disliked[i]) setDisliked((prev) => ({ ...prev, [i]: false }));
+  };
+
+  const toggleDislike = (i: number) => {
+    setDisliked((prev) => ({ ...prev, [i]: !prev[i] }));
+    if (helpful[i]) setHelpful((prev) => ({ ...prev, [i]: false }));
+  };
+
+  const handleReport = (i: number) => {
+    setReported((prev) => ({ ...prev, [i]: true }));
+  };
 
   return (
-    <section aria-label={`Parent reviews for schools in ${place}`} className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
-      <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">Parent reviews for schools in {place}</h2>
-      <div className="mt-5 flex flex-wrap items-center gap-6 rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD] p-6">
-        <div>
-          <p className="text-5xl font-extrabold text-[#0B2A47]">{avg.toFixed(1)}<span className="text-xl text-[#707E8F]"> / 5</span></p>
-          <Stars value={avg} className="mt-1 h-5 w-5" />
-        </div>
-        <p className="max-w-xl leading-7 text-[#4E5A68]">
-          <strong>{total.toLocaleString("en-IN")}</strong> parent {total === 1 ? "review" : "reviews"} across{" "}
-          <strong>{rated.length}</strong> {rated.length === 1 ? "school" : "schools"} in {place}.
-        </p>
-      </div>
+    <section aria-label={headingTitle} className="bg-[#EEF2F6] py-10 sm:py-14">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6">
+        <div className="rounded-3xl border border-[#E2E8F0] bg-white p-6 sm:p-10 shadow-sm">
+          {/* Centered Heading */}
+          <h2 className="text-xl sm:text-2xl font-bold text-[#1E293B] text-center">
+            {headingTitle}
+          </h2>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div>
-          <h3 className="font-extrabold text-[#0B2A47]">Most reviewed schools in {place}</h3>
-          <ul className="mt-3 space-y-2">
-            {top.map((s) => (
-              <li key={s.id}>
-                <Link href={schoolPath(s)} className="flex items-center justify-between gap-3 rounded-xl border border-[#E1E7EE] bg-white px-4 py-3 text-sm font-semibold text-[#0A5C91] hover:border-[#0795DC]">
-                  <span className="truncate">{s.name}{s.area ? `, ${s.area}` : ""}</span>
-                  <span className="flex shrink-0 items-center gap-1 text-[#C8104F]">
-                    <Icon name="star" filled className="h-4 w-4" />{s.rating.toFixed(1)}
-                    <span className="font-medium text-[#707E8F]">({s.reviews})</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {latest.length > 0 && (
-          <div>
-            <h3 className="font-extrabold text-[#0B2A47]">Latest parent reviews</h3>
-            <ul className="mt-3 space-y-3">
-              {latest.map((r, i) => (
-                <li key={i} className="rounded-xl border border-[#E1E7EE] bg-white p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-extrabold text-[#0B2A47]">{r.name} <span className="font-medium text-[#707E8F]">· {r.role}</span></p>
-                    <Stars value={r.rating} className="h-3.5 w-3.5" />
+          {/* Reviews List */}
+          <div className="mt-8 divide-y divide-[#F1F5F9]">
+            {allReviews.map((r, i) => (
+              <article key={i} className="py-6 first:pt-2 last:pb-2">
+                {/* Top Header: Avatar + (Name & School) + Date */}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#334155] text-sm font-bold text-white shadow-sm">
+                      {getInitials(r.name)}
+                    </div>
+                    <div>
+                      <h4 className="text-sm sm:text-base font-bold text-[#0F172A] leading-snug">
+                        {r.name}
+                      </h4>
+                      {r.schoolName && (
+                        <Link
+                          href={r.schoolUrl || "#"}
+                          className="mt-0.5 inline-block text-xs font-semibold text-[#0284C7] hover:underline"
+                        >
+                          {r.schoolName}
+                        </Link>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-1 line-clamp-3 text-sm leading-6 text-[#4E5A68]">{r.text}</p>
-                  <Link href={schoolPath(r.school)} className="mt-1 inline-block text-xs font-bold text-[#0A7BBF] hover:underline">{r.school.name}</Link>
-                </li>
-              ))}
-            </ul>
+                  <span className="shrink-0 text-xs text-[#94A3B8] font-normal">
+                    {r.date || "Recent"}
+                  </span>
+                </div>
+
+                {/* Star rating + text */}
+                <div className="mt-2.5 flex items-center gap-2 pl-[58px]">
+                  <Stars value={r.rating} className="h-4 w-4 text-[#F59E0B]" />
+                  <span className="text-xs font-medium text-[#475569]">
+                    {r.rating} out of 5
+                  </span>
+                </div>
+
+                {/* Review body */}
+                <p className="mt-2.5 pl-[58px] text-xs sm:text-sm leading-relaxed text-[#334155]">
+                  {r.text}
+                </p>
+
+                {/* Footer Actions: Helpful button, Thumbs down, Report */}
+                <div className="mt-4 flex items-center justify-between pl-[58px]">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleHelpful(i)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                        helpful[i]
+                          ? "border-[#0284C7] bg-[#E0F2FE] text-[#0284C7]"
+                          : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      <svg className="h-3.5 w-3.5 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
+                      </svg>
+                      Helpful {helpful[i] ? "(1)" : ""}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleDislike(i)}
+                      className={`inline-flex items-center justify-center rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                        disliked[i]
+                          ? "border-[#EF4444] bg-[#FEE2E2] text-[#EF4444]"
+                          : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                      }`}
+                      aria-label="Not helpful"
+                    >
+                      <svg className="h-3.5 w-3.5 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleReport(i)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#94A3B8] hover:text-[#475569] transition"
+                  >
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7" />
+                    </svg>
+                    {reported[i] ? "Reported" : "Report"}
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
-        )}
+        </div>
       </div>
     </section>
   );

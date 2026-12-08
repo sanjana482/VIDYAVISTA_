@@ -63,62 +63,86 @@ export const mapSchool = (d: ApiSchool): School => ({
   admissionLastDate: d.admissionLastDate || undefined,
 });
 
-const REVALIDATE = process.env.NODE_ENV === "development" ? 60 : 86400; // 60s in dev for smooth reloads; 24h in prod to prevent Vercel ISR quota burn
+const REVALIDATE = process.env.NODE_ENV === "development" ? 60 : 300;
 const PAGE = 300; // schools per request
+
+let cachedSchools: School[] | null = null;
+let lastFetchTime = 0;
+let fetchPromise: Promise<School[]> | null = null;
 
 async function get(path: string, customRevalidate?: number) {
   let lastErr: unknown;
   const reval = customRevalidate !== undefined ? customRevalidate : REVALIDATE;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
       const res = await fetch(`${API_URL}${path}`, {
         next: { revalidate: reval },
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
       if (res.status < 500) return res;
       lastErr = new Error(`status ${res.status}`);
     } catch (e) {
       lastErr = e;
     }
-    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+    await new Promise((r) => setTimeout(r, 800));
   }
-  throw new Error(`Cannot reach the API at ${API_URL} (${lastErr instanceof Error ? lastErr.message : lastErr}). Is the backend running? (set NEXT_PUBLIC_API_URL)`);
+  throw new Error(`Cannot reach the API at ${API_URL} (${lastErr instanceof Error ? lastErr.message : lastErr}).`);
 }
 
-/** every active school (light data, 300 per request, remaining pages are fetched in controlled batches) */
+/** every active school (cached in-memory for instant page loads) */
 export async function fetchAllSchools(): Promise<School[]> {
-  try {
-    const first = await get(`/schools/?limit=${PAGE}&page=1`);
-    if (!first.ok) throw new Error(`Schools API failed (${first.status})`);
-    const j1 = await first.json();
-    const maxPages = process.env.NODE_ENV === "development" ? 2 : 15;
-    const totalPages = Math.min(j1.meta?.pages ?? 1, maxPages);
-
-    // Fetch in small batches of 3 requests at a time to prevent server socket saturation
-    const rest: ApiSchool[][] = [];
-    for (let i = 2; i <= totalPages; i += 3) {
-      const batchIndices: number[] = [];
-      for (let b = 0; b < 3 && i + b <= totalPages; b++) {
-        batchIndices.push(i + b);
-      }
-      const batchRes = await Promise.all(
-        batchIndices.map(async (pageNum) => {
-          try {
-            const res = await get(`/schools/?limit=${PAGE}&page=${pageNum}`);
-            if (!res.ok) return [];
-            return ((await res.json()).data as ApiSchool[]) || [];
-          } catch (e) {
-            console.warn(`[schools] Failed to fetch page ${pageNum}:`, e);
-            return [];
-          }
-        })
-      );
-      rest.push(...batchRes);
-    }
-    return ([] as ApiSchool[]).concat(j1.data as ApiSchool[], ...rest.flat()).map(mapSchool);
-  } catch (err) {
-    console.warn("[schools] fetchAllSchools graceful fallback:", err);
-    return [];
+  const now = Date.now();
+  if (cachedSchools && cachedSchools.length > 0 && now - lastFetchTime < 1800000) {
+    return cachedSchools;
   }
+  if (fetchPromise) {
+    return fetchPromise;
+  }
+
+  fetchPromise = (async () => {
+    try {
+      const first = await get(`/schools/?limit=${PAGE}&page=1`);
+      if (!first.ok) throw new Error(`Schools API failed (${first.status})`);
+      const j1 = await first.json();
+      const totalPages = Math.min(j1.meta?.pages ?? 1, 40);
+
+      const rest: ApiSchool[][] = [];
+      for (let i = 2; i <= totalPages; i += 4) {
+        const batchIndices: number[] = [];
+        for (let b = 0; b < 4 && i + b <= totalPages; b++) {
+          batchIndices.push(i + b);
+        }
+        const batchRes = await Promise.all(
+          batchIndices.map(async (pageNum) => {
+            try {
+              const res = await get(`/schools/?limit=${PAGE}&page=${pageNum}`);
+              if (!res.ok) return [];
+              return ((await res.json()).data as ApiSchool[]) || [];
+            } catch (e) {
+              return [];
+            }
+          })
+        );
+        rest.push(...batchRes);
+      }
+      const loaded = ([] as ApiSchool[]).concat(j1.data as ApiSchool[], ...rest.flat()).map(mapSchool);
+      if (loaded.length > 0) {
+        cachedSchools = loaded;
+        lastFetchTime = Date.now();
+      }
+      return loaded.length > 0 ? loaded : (cachedSchools ?? []);
+    } catch (err) {
+      console.warn("[schools] fetchAllSchools fallback to cached:", err);
+      return cachedSchools ?? [];
+    } finally {
+      fetchPromise = null;
+    }
+  })();
+
+  return fetchPromise;
 }
 
 /** same as above but never throws - for generateStaticParams / sitemap during a build without backend */
@@ -147,13 +171,60 @@ export async function fetchSchoolBySlug(slug: string): Promise<School | undefine
   return mapSchool((await res.json()).data);
 }
 
-/** schools in the same city (instead of downloading every school) */
+/** schools in the same city (with fallback to state/type so at least 6 are returned) */
 export async function fetchSimilarSchools(s: School, limit = 6): Promise<School[]> {
   try {
-    const res = await get(`/schools/?city=${encodeURIComponent(s.city)}&limit=${limit + 1}`);
-    if (!res.ok) return [];
-    const json = await res.json();
-    return (json.data as ApiSchool[]).map(mapSchool).filter((x) => x.id !== s.id).slice(0, limit);
+    const out: School[] = [];
+    const seen = new Set<number>([s.id]);
+
+    const addFrom = (items: ApiSchool[]) => {
+      for (const raw of items) {
+        const mapped = mapSchool(raw);
+        if (!seen.has(mapped.id)) {
+          seen.add(mapped.id);
+          out.push(mapped);
+          if (out.length >= limit) break;
+        }
+      }
+    };
+
+    // 1. Same city
+    if (s.city) {
+      const resCity = await get(`/schools/?city=${encodeURIComponent(s.city)}&limit=${limit + 2}`);
+      if (resCity.ok) {
+        const j = await resCity.json();
+        addFrom((j.data as ApiSchool[]) || []);
+      }
+    }
+
+    // 2. Fallback to same state if fewer than limit
+    if (out.length < limit && s.state) {
+      const resState = await get(`/schools/?state=${encodeURIComponent(s.state)}&limit=${limit + 4}`);
+      if (resState.ok) {
+        const j = await resState.json();
+        addFrom((j.data as ApiSchool[]) || []);
+      }
+    }
+
+    // 3. Fallback to same type or general schools if still fewer than limit
+    if (out.length < limit) {
+      const typeParam = s.type === "Day School" ? "Day" : s.type;
+      const resType = await get(`/schools/?type=${encodeURIComponent(typeParam)}&limit=${limit + 6}`);
+      if (resType.ok) {
+        const j = await resType.json();
+        addFrom((j.data as ApiSchool[]) || []);
+      }
+    }
+
+    if (out.length < limit) {
+      const resAny = await get(`/schools/?limit=${limit + 6}`);
+      if (resAny.ok) {
+        const j = await resAny.json();
+        addFrom((j.data as ApiSchool[]) || []);
+      }
+    }
+
+    return out.slice(0, limit);
   } catch {
     return [];
   }

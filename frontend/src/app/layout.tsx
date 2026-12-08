@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { SITE_NAME, SITE_URL, abs, jsonLd } from "./lib/seo";
+import CounsellorModal from "./components/CounsellorModal";
+import RouteLoader from "./components/RouteLoader";
+import { fetchCMSPage } from "./lib/cmsApi";
+import { resolveSiteSettings } from "./lib/siteSettings";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -14,55 +18,76 @@ const geistMono = localFont({
   weight: "100 900",
 });
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  themeColor: "#0A5C91",
-};
+export async function generateViewport(): Promise<Viewport> {
+  const cms = await fetchCMSPage("site-settings").catch(() => null);
+  const { siteIdentity } = resolveSiteSettings(cms);
+  return {
+    width: "device-width",
+    initialScale: 1,
+    themeColor: siteIdentity.themeColor || "#0A5C91",
+  };
+}
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: "VidyaVista | Find the Best Day & Boarding Schools in India",
-    template: "%s | VidyaVista",
-  },
-  description:
-    "Discover, compare and choose the right school for your child. Explore day, boarding and day-cum-boarding schools across India by fees, board, facilities and parent reviews.",
-  applicationName: SITE_NAME,
-  keywords: [
-    "best schools in India",
-    "boarding schools in India",
-    "day schools",
-    "CBSE schools",
-    "ICSE schools",
-    "IB schools",
-    "school fees",
-    "school admission 2027-28",
-  ],
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: SITE_NAME,
-    locale: "en_IN",
-    url: "/",
-    title: "VidyaVista | Find the Best Day & Boarding Schools in India",
+export async function generateMetadata(): Promise<Metadata> {
+  const cms = await fetchCMSPage("site-settings").catch(() => null);
+  const { siteIdentity } = resolveSiteSettings(cms);
+  const siteName = siteIdentity.siteName || SITE_NAME;
+  const ver = siteIdentity.faviconVersion || "1";
+  const favUrl = siteIdentity.favicon ? `${siteIdentity.favicon}${siteIdentity.favicon.includes("?") ? "&" : "?"}v=${ver}` : undefined;
+  const appleUrl = siteIdentity.appleIcon || favUrl;
+  const ogImg = siteIdentity.ogImage || "/logo.png";
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: `${siteName} | Find the Best Day & Boarding Schools in India`,
+      template: `%s | ${siteName}`,
+    },
     description:
-      "Compare school fees, boards, facilities and reviews. Find the right day or boarding school for your child.",
-    images: [{ url: "/logo.png", alt: "VidyaVista" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "VidyaVista | Find the Best Day & Boarding Schools in India",
-    description: "Compare school fees, boards, facilities and reviews on VidyaVista.",
-    images: ["/logo.png"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
-  },
-  // verification: { google: "PASTE_GOOGLE_SEARCH_CONSOLE_TOKEN" },
-};
+      "Discover, compare and choose the right school for your child. Explore day, boarding and day-cum-boarding schools across India by fees, board, facilities and parent reviews.",
+    applicationName: siteName,
+    ...(favUrl || appleUrl
+      ? {
+          icons: {
+            ...(favUrl ? { icon: favUrl, shortcut: favUrl } : {}),
+            ...(appleUrl ? { apple: appleUrl } : {}),
+          },
+        }
+      : {}),
+    keywords: [
+      "best schools in India",
+      "boarding schools in India",
+      "day schools",
+      "CBSE schools",
+      "ICSE schools",
+      "IB schools",
+      "school fees",
+      "school admission 2027-28",
+    ],
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName,
+      locale: "en_IN",
+      url: "/",
+      title: `${siteName} | Find the Best Day & Boarding Schools in India`,
+      description:
+        "Compare school fees, boards, facilities and reviews. Find the right day or boarding school for your child.",
+      images: [{ url: ogImg, alt: siteName }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${siteName} | Find the Best Day & Boarding Schools in India`,
+      description: `Compare school fees, boards, facilities and reviews on ${siteName}.`,
+      images: [ogImg],
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+    },
+  };
+}
 
 const siteSchema = [
   {
@@ -101,7 +126,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Merriweather:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,750;1,9..144,560&family=Outfit:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap"
           rel="stylesheet"
         />
       </head>
@@ -112,7 +137,9 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd(siteSchema) }}
         />
+        <RouteLoader />
         {children}
+        <CounsellorModal />
       </body>
     </html>
   );

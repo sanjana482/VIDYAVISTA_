@@ -56,6 +56,7 @@ export type SchoolProfileOverrides = {
   established?: number; students?: number; teachers?: number; ratio?: number; campus?: string;
   address?: string; email?: string; website?: string;
   admissionStatus?: string; admissionSummary?: string; documents?: string;
+  metaTitle?: string; metaDescription?: string;
 };
 
 const img = (id: string) =>

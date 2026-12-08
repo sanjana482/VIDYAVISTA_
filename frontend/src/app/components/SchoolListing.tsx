@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useListingParams, type ListingInitial } from "../lib/useListingParams";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BOARDS, BOARD_LABEL, GENDERS, TYPES, citiesOf, formatFee, stateFor, statesOf, type School } from "../data/schools";
 import {
   clearPreference,
@@ -59,7 +60,7 @@ type Filters = {
 };
 
 const EMPTY: Filters = { q: "", state: [], city: [], area: [], type: [], board: [], gender: [], cls: [], min: "", max: "" };
-const URL_FILTER_KEYS = ["q", "city", "state", "area", "type", "board"];
+const URL_FILTER_KEYS = ["q", "city", "state", "area", "type", "board", "gender", "cls", "min", "max"];
 
 // Saved cookie preference -> listing filters
 function filtersFromPref(pref: Preference): Filters {
@@ -81,7 +82,7 @@ const FEE_PRESETS = [
 function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="border-t border-[#E1E7EE] py-5 first:border-t-0 first:pt-0">
+    <div className="border-t border-[#E1E7EE] py-3 first:border-t-0 first:pt-0">
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -91,7 +92,7 @@ function FilterGroup({ title, children }: { title: string; children: React.React
         {title}
         <span className={`text-[#0A7BBF] transition ${open ? "" : "-rotate-90"}`}>⌄</span>
       </button>
-      {open && <div className="mt-3 space-y-1">{children}</div>}
+      {open && <div className="mt-2 space-y-0.5">{children}</div>}
     </div>
   );
 }
@@ -110,17 +111,44 @@ function Radio({ label, checked, onPick, count }: { label: string; checked: bool
 type Opt = { value: string; label?: string; count?: number };
 
 /** list with an optional search box and a "Show more" button (for long lists: states, cities, classes) */
-function FilterList({ options, value, onPick, searchable = false, limit = 6, noun }: {
-  options: Opt[]; value?: string; onPick: (v: string) => void; searchable?: boolean; limit?: number; noun: string;
+function FilterList({
+  options,
+  value,
+  values = [],
+  onPick,
+  onToggle,
+  multi = false,
+  searchable = false,
+  limit = 6,
+  noun,
+}: {
+  options: Opt[];
+  value?: string;
+  values?: string[];
+  onPick?: (v: string) => void;
+  onToggle?: (v: string) => void;
+  multi?: boolean;
+  searchable?: boolean;
+  limit?: number;
+  noun: string;
 }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   const term = q.trim().toLowerCase();
   const matches = options.filter((o) => (o.label ?? o.value).toLowerCase().includes(term));
   let shown = term || all ? matches : matches.slice(0, limit);
-  // the selected one is always visible, even when it is beyond the first few
-  const sel = options.find((o) => o.value === value);
-  if (sel && !shown.includes(sel)) shown = [sel, ...shown];
+
+  // Ensure selected ones are visible even if beyond the limit
+  if (multi && values.length > 0) {
+    const selectedOpts = options.filter((o) => values.includes(o.value) && !shown.some((s) => s.value === o.value));
+    if (selectedOpts.length > 0) {
+      shown = [...selectedOpts, ...shown];
+    }
+  } else if (!multi && value) {
+    const sel = options.find((o) => o.value === value);
+    if (sel && !shown.some((s) => s.value === sel.value)) shown = [sel, ...shown];
+  }
+
   return (
     <>
       {searchable && options.length > limit && (
@@ -129,15 +157,45 @@ function FilterList({ options, value, onPick, searchable = false, limit = 6, nou
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={`Search ${noun}…`}
-          className="mb-2 h-10 w-full rounded-lg border border-[#D6DDE5] bg-white px-3 text-sm outline-none focus:border-[#0795DC]"
+          className="mb-2 h-9 w-full rounded-lg border border-[#D6DDE5] bg-white px-3 text-xs sm:text-sm outline-none focus:border-[#0795DC]"
         />
       )}
-      {shown.map((o) => (
-        <Radio key={o.value} label={o.label ?? o.value} count={o.count} checked={value === o.value} onPick={() => onPick(o.value)} />
-      ))}
-      {matches.length === 0 && <p className="px-1 py-2 text-sm text-[#8896A6]">No {noun} found</p>}
+      {shown.map((o) =>
+        multi ? (
+          <label
+            key={o.value}
+            className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-2 text-sm text-[#4E5A68] transition hover:bg-[#F1F8FC]"
+          >
+            <input
+              type="checkbox"
+              checked={values.includes(o.value)}
+              onChange={() => onToggle && onToggle(o.value)}
+              className="h-4 w-4 rounded accent-[#0795DC]"
+            />
+            <span className="flex-1 text-xs sm:text-sm">{o.label ?? o.value}</span>
+            {typeof o.count === "number" && (
+              <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-xs text-[#64748B] font-semibold">
+                {o.count}
+              </span>
+            )}
+          </label>
+        ) : (
+          <Radio
+            key={o.value}
+            label={o.label ?? o.value}
+            count={o.count}
+            checked={value === o.value}
+            onPick={() => onPick && onPick(o.value)}
+          />
+        )
+      )}
+      {matches.length === 0 && <p className="px-1 py-2 text-xs sm:text-sm text-[#8896A6]">No {noun} found</p>}
       {!term && matches.length > limit && (
-        <button type="button" onClick={() => setAll(!all)} className="px-1 pt-1 text-sm font-bold text-[#0A7BBF] hover:underline">
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="px-1 pt-1 text-xs sm:text-sm font-bold text-[#0A7BBF] hover:underline"
+        >
           {all ? "Show less" : `Show more (${matches.length - limit})`}
         </button>
       )}
@@ -169,6 +227,10 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
       area: params.get("area") ? [params.get("area")!] : [],
       type: normalizeType(params.get("type") ?? "") ? [normalizeType(params.get("type")!)] : [],
       board: params.get("board") ? [params.get("board")!] : [],
+      gender: params.get("gender") ? [params.get("gender")!] : [],
+      cls: params.get("cls") ? [params.get("cls")!] : [],
+      min: (params.get("min") ?? "").replace(/\D/g, ""),
+      max: (params.get("max") ?? "").replace(/\D/g, ""),
     }),
     [params]
   );
@@ -194,6 +256,8 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   const [sort, setSort] = useState(params.get("sort") === "rating" ? "rating" : "recommended");
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const [compare, setCompare] = useState<number[]>([]);
   const [enquireSchool, setEnquireSchool] = useState<School | null>(null);
   const [loading, setLoading] = useState(true);
@@ -278,20 +342,41 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     savePreference({ type: heroType, location });
   }
 
-  // every filter group allows ONE choice. State and City depend on each other.
-  const pick = (key: "state" | "city" | "area" | "type" | "board" | "gender" | "cls", value: string) =>
+  // Multi-choice toggle for state, city, area, board, cls
+  const toggleMulti = (key: "state" | "city" | "area" | "board" | "cls", value: string) =>
+    setDraft((d) => {
+      const cur = d[key] || [];
+      const on = cur.includes(value);
+      const nextArr = on ? cur.filter((x) => x !== value) : [...cur, value];
+      let next: Filters = { ...d, [key]: nextArr };
+
+      if (key === "state") {
+        if (nextArr.length > 0) {
+          const allowedCities = new Set(
+            schools.filter((s) => nextArr.includes(stateFor(s))).map((s) => s.city)
+          );
+          next = { ...next, city: next.city.filter((c) => allowedCities.has(c)) };
+        }
+      }
+
+      if (key === "city" && !on) {
+        const st = stateFor(schools.find((x) => x.city === value) ?? { city: value });
+        if (st && !next.state.includes(st)) {
+          next = { ...next, state: [...next.state, st] };
+        }
+      }
+
+      return next;
+    });
+
+  // Single-choice option for type and gender
+  const pick = (key: "type" | "gender", value: string) =>
     setDraft((d) => {
       const on = d[key][0] === value;
+      if (key === "type" && on) return d;
       let next: Filters = { ...d, [key]: on ? [] : [value] };
-      if (key === "state") next = { ...next, city: [], area: [] }; // another state -> its cities and areas reset
-      if (key === "city" && !on) {
-        next = { ...next, area: [] };
-        next = normalize(next); // city -> its state gets ticked automatically
-      }
       if (key === "type") {
-        if (value === "Day School" || value === "Play School") {
-          next = { ...next, state: [] };
-        } else if (value === "Boarding School") {
+        if (value === "Boarding School") {
           next = { ...next, area: [] };
         }
       }
@@ -339,7 +424,15 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   // schools whose class range includes the chosen class
   const offersClass = (sc: School, cls: string) => classList(sc).some((c) => c.cls === cls);
 
-  const activeCount = [applied.state, applied.city, applied.area, applied.type, applied.board, applied.gender, applied.cls].filter((a) => a && a.length).length + (applied.min || applied.max ? 1 : 0);
+  const activeCount =
+    draft.state.length +
+    draft.city.length +
+    draft.area.length +
+    draft.type.length +
+    draft.board.length +
+    draft.gender.length +
+    draft.cls.length +
+    (draft.min || draft.max ? 1 : 0);
 
   // no page scroll behind the open filter panel (phones)
   useEffect(() => {
@@ -349,7 +442,14 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     return () => { document.body.style.overflow = prev; };
   }, [showFilters]);
 
+  // A visitor must choose day or boarding first, and day / play schools also need a city (or state).
+  // Without that we show a prompt instead of every school in India.
+  const needsChoice =
+    !applied.q &&
+    (!applied.type.length || (applied.type[0] !== "Boarding School" && !applied.city.length && !applied.state.length));
+
   const results = useMemo(() => {
+    if (needsChoice) return [];
     const q = applied.q.toLowerCase();
     const min = applied.min ? Number(applied.min) : 0;
     const max = applied.max ? Number(applied.max) : Infinity;
@@ -358,11 +458,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
         (!q || `${s.name} ${s.area} ${s.city} ${s.board}`.toLowerCase().includes(q)) &&
         (!applied.state.length || applied.state.includes(stateFor(s))) &&
         (!applied.city.length || applied.city.includes(s.city)) &&
-        (!applied.area?.length || (s.area && s.area.toLowerCase() === applied.area[0].toLowerCase())) &&
+        (!applied.area?.length || (s.area && applied.area.map((a) => a.toLowerCase()).includes(s.area.toLowerCase()))) &&
         (!applied.type.length || applied.type.includes(s.type)) &&
         (!applied.board.length || applied.board.includes(s.board)) &&
         (!applied.gender.length || applied.gender.includes(s.gender)) &&
-        (!applied.cls.length || offersClass(s, applied.cls[0])) &&
+        (!applied.cls.length || applied.cls.some((c) => offersClass(s, c))) &&
+        (!(applied.min || applied.max) || s.fee > 0) &&
         s.fee >= min &&
         s.fee <= max
     );
@@ -372,7 +473,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     if (sort === "fee-low") list.sort((a, b) => a.fee - b.fee);
     if (sort === "fee-high") list.sort((a, b) => b.fee - a.fee);
     return list;
-  }, [applied, sort]);
+  }, [applied, sort, needsChoice]);
 
   const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -381,18 +482,32 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   function apply() {
     setApplied(draft);
     syncCookie(draft);
-    syncUrl(draft);
     setPage(1);
     setShowFilters(false);
+
+    // If state or city changed and this is a place route, navigate smoothly
+    const newPlace = draft.city[0] || draft.state[0];
+    const oldPlace = applied.city[0] || applied.state[0];
+    if (newPlace && oldPlace && newPlace.toLowerCase() !== oldPlace.toLowerCase()) {
+      const type = draft.type[0] || "Boarding School";
+      router.push(typePath(type, newPlace));
+      return;
+    }
+
+    syncUrl(draft);
     document.getElementById("results")?.scrollIntoView({ behavior: "smooth" });
   }
+  // "Clear all" removes board / gender / fees / class ... but keeps the school type (and the city for day / play schools),
+  // so it never turns into "every school in India".
   function clearAll() {
-    clearPreference();
-    setDraft(EMPTY);
-    setApplied(EMPTY);
+    const type = applied.type.slice(0, 1);
+    const keepPlace = type.length > 0 && type[0] !== "Boarding School";
+    const base: Filters = { ...EMPTY, type, ...(keepPlace ? { city: applied.city.slice(0, 1), state: applied.state.slice(0, 1) } : {}) };
+    setDraft(base);
+    setApplied(base);
     setPage(1);
-    syncUrl(EMPTY);
-    if (params.toString() && !fixedRoute) router.push("/schools", { scroll: false });
+    syncCookie(base);
+    syncUrl(base);
   }
   function goTo(p: number) {
     setPage(p);
@@ -429,8 +544,8 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
 
   const cityOpts: Opt[] = useMemo(() => {
     const m = new Map<string, number>();
-    const pool = (isBoarding && draft.state[0])
-      ? typeScopedSchools.filter((x) => stateFor(x) === draft.state[0])
+    const pool = draft.state.length > 0
+      ? typeScopedSchools.filter((x) => draft.state.includes(stateFor(x)))
       : typeScopedSchools;
     pool.forEach((x) => {
       if (x.city) m.set(x.city, (m.get(x.city) ?? 0) + 1);
@@ -438,12 +553,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     return [...m.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([value, count]) => ({ value, count }));
-  }, [typeScopedSchools, draft.state, isBoarding]);
+  }, [typeScopedSchools, draft.state]);
 
   const areaOpts: Opt[] = useMemo(() => {
     const m = new Map<string, number>();
-    const pool = draft.city[0]
-      ? typeScopedSchools.filter((x) => x.city.toLowerCase() === draft.city[0].toLowerCase())
+    const pool = draft.city.length > 0
+      ? typeScopedSchools.filter((x) => draft.city.map((c) => c.toLowerCase()).includes(x.city.toLowerCase()))
       : typeScopedSchools;
     pool.forEach((x) => {
       if (x.area) m.set(x.area, (m.get(x.area) ?? 0) + 1);
@@ -464,67 +579,130 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     "h-11 w-full rounded-xl border border-[#D6DDE5] bg-white px-3 text-sm text-[#0B2A47] outline-none placeholder:text-[#8896A6] focus:border-[#0795DC] focus:ring-4 focus:ring-[#0795DC]/15";
 
   return (
-    <section id="results" className="relative z-10 scroll-mt-24 bg-white py-10 sm:py-12">
-<div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-8 px-5 lg:grid-cols-[290px_minmax(0,1fr)] lg:px-8">       
-   {/* ---------- Filters ---------- */}
+    <section id="results" data-page="listing" className="relative z-10 scroll-mt-24 bg-white py-6 sm:py-8">
+        <div className="mx-auto grid max-w-[1720px] grid-cols-[minmax(0,1fr)] gap-6 px-4 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)] lg:px-8 xl:px-12">
+          {/* ---------- Filters ---------- */}
         <aside>
+          {/* Mobile trigger button */}
           <button
             type="button"
-            onClick={() => setShowFilters(!showFilters)}
+            onClick={() => setShowFilters(true)}
             className="sticky top-[84px] z-30 mb-4 flex w-full items-center justify-between rounded-xl border border-[#D6DDE5] bg-white px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] shadow-sm lg:hidden"
           >
-            <span className="flex items-center gap-2"><Icon name="filters" className="h-4 w-4" /> Filters{activeCount > 0 && <span className="rounded-full bg-[#EC0E58] px-2 py-0.5 text-[11px] text-white">{activeCount}</span>}</span> <span className="text-xs font-semibold text-[#707E8F]">{results.length} schools</span>
+            <span className="flex items-center gap-2">
+              <Icon name="filters" className="h-4 w-4" /> Filters
+              {activeCount > 0 && (
+                <span className="rounded-full bg-[#EC0E58] px-2 py-0.5 text-[11px] text-white font-bold">
+                  {activeCount}
+                </span>
+              )}
+            </span>
+            <span className="text-xs font-semibold text-[#707E8F]">{results.length} schools</span>
           </button>
 
-          {/* phone: the filters slide in as a full-height panel; desktop: sticky sidebar */}
-          <div
-            className={`${showFilters ? "fixed inset-0 z-[60] flex bg-[#0B2A47]/55" : "hidden"} lg:sticky lg:top-24 lg:block`}
-            onClick={(e) => { if (e.target === e.currentTarget) setShowFilters(false); }}
-          >
-            <div className="flex h-full w-[90%] max-w-sm flex-col bg-white shadow-2xl lg:h-auto lg:max-h-[calc(100vh-7.5rem)] lg:w-auto lg:max-w-none lg:rounded-2xl lg:border lg:border-[#E1E7EE] lg:shadow-lg lg:shadow-[#0B2A47]/5">
-              <div className="flex items-center justify-between gap-3 border-b border-[#E1E7EE] px-5 py-4">
-                <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#0B2A47]"><Icon name="filters" className="h-5 w-5" /> Filters</h2>
-                <div className="flex items-center gap-3">
-                  <button type="button" onClick={clearAll} className="vv-wiggle-host inline-flex items-center gap-1.5 text-sm font-semibold text-[#EC0E58] hover:text-[#C8104F]">
-                    <Icon name="trash" className="vv-wiggle h-4 w-4" /> Clear all
-                  </button>
-                  <button type="button" aria-label="Close filters" onClick={() => setShowFilters(false)} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EEF3F8] text-[#0B2A47] lg:hidden">
-                    <Icon name="x" className="h-5 w-5" />
-                  </button>
-                </div>
+          {/* Desktop Sticky Sidebar */}
+          <div className="hidden lg:sticky lg:top-24 lg:block">
+            <div className="flex flex-col bg-white rounded-2xl border border-[#E1E7EE] shadow-lg shadow-[#0B2A47]/5">
+              <div className="flex items-center justify-between gap-3 border-b border-[#E1E7EE] px-4 py-3">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0B2A47]">
+                  <Icon name="filters" className="h-5 w-5 text-[#0A7BBF]" /> Filters
+                </h2>
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="vv-wiggle-host inline-flex items-center gap-1.5 text-xs font-semibold text-[#EC0E58] hover:text-[#C8104F]"
+                >
+                  <Icon name="trash" className="vv-wiggle h-4 w-4" /> Clear all
+                </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-5 py-5">
+              <div className="max-h-[calc(100vh-14rem)] overflow-y-auto px-4 py-3.5 space-y-1">
                 {isBoarding || (!isDay && !isPlay) ? (
                   <>
                     <FilterGroup title="State">
-                      <FilterList noun="states" searchable options={stateOpts} value={draft.state[0]} onPick={(v) => pick("state", v)} />
+                      <FilterList
+                        noun="states"
+                        searchable
+                        options={stateOpts}
+                        values={draft.state}
+                        onToggle={(v) => toggleMulti("state", v)}
+                        multi
+                      />
                     </FilterGroup>
-                    <FilterGroup title={draft.state[0] ? `City in ${draft.state[0]}` : "City"}>
-                      <FilterList noun="cities" searchable options={cityOpts} value={draft.city[0]} onPick={(v) => pick("city", v)} />
+                    <FilterGroup title={draft.state.length === 1 ? `City in ${draft.state[0]}` : "City"}>
+                      <FilterList
+                        noun="cities"
+                        searchable
+                        options={cityOpts}
+                        values={draft.city}
+                        onToggle={(v) => toggleMulti("city", v)}
+                        multi
+                      />
                     </FilterGroup>
                   </>
                 ) : (
                   <>
                     <FilterGroup title="City">
-                      <FilterList noun="cities" searchable options={cityOpts} value={draft.city[0]} onPick={(v) => pick("city", v)} />
+                      <FilterList
+                        noun="cities"
+                        searchable
+                        options={cityOpts}
+                        values={draft.city}
+                        onToggle={(v) => toggleMulti("city", v)}
+                        multi
+                      />
                     </FilterGroup>
-                    <FilterGroup title={draft.city[0] ? `Area in ${draft.city[0]}` : "Area / Locality"}>
-                      <FilterList noun="areas" searchable options={areaOpts} value={draft.area[0]} onPick={(v) => pick("area", v)} />
+                    <FilterGroup title={draft.city.length === 1 ? `Area in ${draft.city[0]}` : "Area / Locality"}>
+                      <FilterList
+                        noun="areas"
+                        searchable
+                        options={areaOpts}
+                        values={draft.area}
+                        onToggle={(v) => toggleMulti("area", v)}
+                        multi
+                      />
                     </FilterGroup>
                   </>
                 )}
 
                 <FilterGroup title="School type">
-                  {TYPES.map((c) => <Radio key={c} label={c} checked={draft.type[0] === c} onPick={() => pick("type", c)} />)}
+                  {TYPES.map((c) => (
+                    <Radio
+                      key={c}
+                      label={c}
+                      checked={draft.type[0] === c}
+                      onPick={() => pick("type", c)}
+                    />
+                  ))}
                 </FilterGroup>
+
                 <FilterGroup title="Class">
-                  <FilterList noun="classes" options={classOpts} value={draft.cls[0]} onPick={(v) => pick("cls", v)} limit={6} />
+                  <FilterList
+                    noun="classes"
+                    options={classOpts}
+                    values={draft.cls}
+                    onToggle={(v) => toggleMulti("cls", v)}
+                    limit={6}
+                    multi
+                  />
                 </FilterGroup>
+
                 <FilterGroup title="Annual fees">
                   <div className="grid grid-cols-2 gap-2 pb-2">
-                    <input inputMode="numeric" placeholder="Min ₹" value={draft.min} onChange={(e) => setDraft({ ...draft, min: e.target.value.replace(/\D/g, "") })} className={numInput} />
-                    <input inputMode="numeric" placeholder="Max ₹" value={draft.max} onChange={(e) => setDraft({ ...draft, max: e.target.value.replace(/\D/g, "") })} className={numInput} />
+                    <input
+                      inputMode="numeric"
+                      placeholder="Min ₹"
+                      value={draft.min}
+                      onChange={(e) => setDraft({ ...draft, min: e.target.value.replace(/\D/g, "") })}
+                      className={numInput}
+                    />
+                    <input
+                      inputMode="numeric"
+                      placeholder="Max ₹"
+                      value={draft.max}
+                      onChange={(e) => setDraft({ ...draft, max: e.target.value.replace(/\D/g, "") })}
+                      className={numInput}
+                    />
                   </div>
                   {FEE_PRESETS.map((p) => (
                     <Check
@@ -535,32 +713,237 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                     />
                   ))}
                 </FilterGroup>
+
                 <FilterGroup title="School board">
-                  {BOARDS.map((c) => <Radio key={c} label={BOARD_LABEL[c]} checked={draft.board[0] === c} onPick={() => pick("board", c)} />)}
+                  {BOARDS.map((c) => (
+                    <label
+                      key={c}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-2 text-sm text-[#4E5A68] transition hover:bg-[#F1F8FC]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={draft.board.includes(c)}
+                        onChange={() => toggleMulti("board", c)}
+                        className="h-4 w-4 rounded accent-[#0795DC]"
+                      />
+                      <span className="flex-1 text-xs sm:text-sm">{BOARD_LABEL[c] || c}</span>
+                    </label>
+                  ))}
                 </FilterGroup>
+
                 <FilterGroup title="Gender">
-                  {GENDERS.map((c) => <Radio key={c} label={c} checked={draft.gender[0] === c} onPick={() => pick("gender", c)} />)}
+                  {GENDERS.map((c) => (
+                    <Radio
+                      key={c}
+                      label={c}
+                      checked={draft.gender[0] === c}
+                      onPick={() => pick("gender", c)}
+                    />
+                  ))}
                 </FilterGroup>
               </div>
 
-              <div className="border-t border-[#E1E7EE] p-4">
+              <div className="border-t border-[#E1E7EE] p-3">
                 <button
                   type="button"
                   onClick={apply}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#0A5C91]/25 transition hover:-translate-y-0.5 vv-btn"
+                  className="w-full rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] py-2.5 text-sm font-extrabold text-white shadow-md shadow-[#0A5C91]/20 transition hover:-translate-y-0.5 vv-btn"
                 >
                   Apply filters
                 </button>
               </div>
             </div>
           </div>
+
+          {/* Mobile Full-Screen Sticky Drawer Portal (mounted to document.body, z-[250]) */}
+          {mounted && showFilters && createPortal(
+            <div className="fixed inset-0 z-[250] flex flex-col justify-end bg-black/60 backdrop-blur-sm lg:hidden">
+              <div
+                className="absolute inset-0"
+                onClick={() => setShowFilters(false)}
+              />
+              <div className="relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl overflow-hidden animate-fadeIn">
+                {/* Header: sticky top */}
+                <div className="shrink-0 border-b border-[#E1E7EE] bg-white px-5 pt-3 pb-3.5">
+                  <div className="mx-auto mb-2.5 h-1.5 w-12 rounded-full bg-[#CBD5E1]" />
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-[#0B2A47]">
+                      <Icon name="filters" className="h-5 w-5 text-[#0A7BBF]" /> Filters
+                      {activeCount > 0 && (
+                        <span className="rounded-full bg-[#EC0E58] px-2 py-0.5 text-xs text-white font-bold">
+                          {activeCount}
+                        </span>
+                      )}
+                    </h2>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={clearAll}
+                        className="text-xs font-semibold text-[#EC0E58] hover:text-[#C8104F]"
+                      >
+                        Clear all
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Close filters"
+                        onClick={() => setShowFilters(false)}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EEF3F8] text-[#0B2A47] hover:bg-[#DDE7F0]"
+                      >
+                        <Icon name="x" className="h-5 w-5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Body: scrollable */}
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-1">
+                  {isBoarding || (!isDay && !isPlay) ? (
+                    <>
+                      <FilterGroup title="State">
+                        <FilterList
+                          noun="states"
+                          searchable
+                          options={stateOpts}
+                          values={draft.state}
+                          onToggle={(v) => toggleMulti("state", v)}
+                          multi
+                        />
+                      </FilterGroup>
+                      <FilterGroup title={draft.state.length === 1 ? `City in ${draft.state[0]}` : "City"}>
+                        <FilterList
+                          noun="cities"
+                          searchable
+                          options={cityOpts}
+                          values={draft.city}
+                          onToggle={(v) => toggleMulti("city", v)}
+                          multi
+                        />
+                      </FilterGroup>
+                    </>
+                  ) : (
+                    <>
+                      <FilterGroup title="City">
+                        <FilterList
+                          noun="cities"
+                          searchable
+                          options={cityOpts}
+                          values={draft.city}
+                          onToggle={(v) => toggleMulti("city", v)}
+                          multi
+                        />
+                      </FilterGroup>
+                      <FilterGroup title={draft.city.length === 1 ? `Area in ${draft.city[0]}` : "Area / Locality"}>
+                        <FilterList
+                          noun="areas"
+                          searchable
+                          options={areaOpts}
+                          values={draft.area}
+                          onToggle={(v) => toggleMulti("area", v)}
+                          multi
+                        />
+                      </FilterGroup>
+                    </>
+                  )}
+
+                  <FilterGroup title="School type">
+                    {TYPES.map((c) => (
+                      <Radio
+                        key={c}
+                        label={c}
+                        checked={draft.type[0] === c}
+                        onPick={() => pick("type", c)}
+                      />
+                    ))}
+                  </FilterGroup>
+
+                  <FilterGroup title="Class">
+                    <FilterList
+                      noun="classes"
+                      options={classOpts}
+                      values={draft.cls}
+                      onToggle={(v) => toggleMulti("cls", v)}
+                      limit={6}
+                      multi
+                    />
+                  </FilterGroup>
+
+                  <FilterGroup title="Annual fees">
+                    <div className="grid grid-cols-2 gap-2 pb-2">
+                      <input
+                        inputMode="numeric"
+                        placeholder="Min ₹"
+                        value={draft.min}
+                        onChange={(e) => setDraft({ ...draft, min: e.target.value.replace(/\D/g, "") })}
+                        className={numInput}
+                      />
+                      <input
+                        inputMode="numeric"
+                        placeholder="Max ₹"
+                        value={draft.max}
+                        onChange={(e) => setDraft({ ...draft, max: e.target.value.replace(/\D/g, "") })}
+                        className={numInput}
+                      />
+                    </div>
+                    {FEE_PRESETS.map((p) => (
+                      <Check
+                        key={p.label}
+                        label={p.label}
+                        checked={draft.max === p.max && !draft.min}
+                        onChange={() => setDraft({ ...draft, min: "", max: draft.max === p.max ? "" : p.max })}
+                      />
+                    ))}
+                  </FilterGroup>
+
+                  <FilterGroup title="School board">
+                    {BOARDS.map((c) => (
+                      <label
+                        key={c}
+                        className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-2 text-sm text-[#4E5A68] transition hover:bg-[#F1F8FC]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={draft.board.includes(c)}
+                          onChange={() => toggleMulti("board", c)}
+                          className="h-4 w-4 rounded accent-[#0795DC]"
+                        />
+                        <span className="flex-1 text-xs sm:text-sm">{BOARD_LABEL[c] || c}</span>
+                      </label>
+                    ))}
+                  </FilterGroup>
+
+                  <FilterGroup title="Gender">
+                    {GENDERS.map((c) => (
+                      <Radio
+                        key={c}
+                        label={c}
+                        checked={draft.gender[0] === c}
+                        onPick={() => pick("gender", c)}
+                      />
+                    ))}
+                  </FilterGroup>
+                </div>
+
+                {/* Footer: ALWAYS PINNED AND VISIBLE WITH APPLY BUTTON */}
+                <div className="shrink-0 border-t border-[#E1E7EE] bg-white p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(11,42,71,0.12)]">
+                  <button
+                    type="button"
+                    onClick={apply}
+                    className="w-full rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] py-3.5 text-sm sm:text-base font-extrabold text-white shadow-md active:scale-[0.99] transition hover:brightness-105"
+                  >
+                    Apply Filters {results.length > 0 ? `(${results.length} schools)` : ""}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
         </aside>
 
         {/* ---------- Results ---------- */}
         <div className="min-w-0">
   <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
+              <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
               <p className="mt-1 text-sm text-[#707E8F]">
                 Showing {results.length} of {schools.length} schools
               </p>
@@ -570,7 +953,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
               <select
                 value={sort}
                 onChange={(e) => { setSort(e.target.value); setPage(1); }}
-                className="h-11 rounded-xl border border-[#D6DDE5] bg-white px-4 font-semibold text-[#0B2A47] outline-none focus:border-[#0795DC] focus:ring-4 focus:ring-[#0795DC]/15"
+                className="h-9 sm:h-10 rounded-lg border border-[#D6DDE5] bg-white px-3 text-xs sm:text-sm font-semibold text-[#0B2A47] outline-none focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/15"
               >
                 <option value="recommended">Recommended</option>
                 <option value="rating">Highest rated</option>
@@ -580,11 +963,25 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
             </label>
           </div>
 
-          <div className="mt-6 space-y-5">
+          <div className="mt-4 space-y-3.5">
             {loading ? (
               Array.from({ length: 4 }).map((_, i) => (
                 <SchoolSkeletonCard key={i} />
               ))
+            ) : needsChoice ? (
+              <div className="rounded-2xl border border-dashed border-[#C9D3DE] bg-[#F6FAFD] p-10 text-center">
+                <p className="text-lg font-extrabold text-[#0B2A47]">
+                  {applied.type.length ? "Choose a city to see these schools" : "Choose day or boarding school first"}
+                </p>
+                <p className="mt-2 text-sm text-[#707E8F]">
+                  {applied.type.length
+                    ? "Day and play schools are listed city by city."
+                    : "Pick a school type in the filters. Boarding schools can be browsed state by state."}
+                </p>
+                <button onClick={() => setShowFilters(true)} className="mt-5 rounded-xl bg-[#0A5C91] px-6 py-3 text-sm font-bold text-white hover:bg-[#0795DC] vv-btn lg:hidden">
+                  Open filters
+                </button>
+              </div>
             ) : visible.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#C9D3DE] bg-[#F6FAFD] p-10 text-center">
                 <p className="text-lg font-extrabold text-[#0B2A47]">No schools match these filters</p>
@@ -597,15 +994,15 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
               visible.map((s) => (
               <article
                 key={s.id}
-                className="vv-ribbon-host vv-card group relative min-w-0 overflow-hidden rounded-3xl border border-[#E1E7EE] bg-white p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-transparent hover:shadow-2xl hover:shadow-[#0795DC]/15 sm:p-5"
+                className="vv-ribbon-host vv-card group relative min-w-0 overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white p-3.5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-transparent hover:shadow-xl hover:shadow-[#0795DC]/15 sm:p-4"
               >
                 {/* 1. flowing gradient border */}
                 <span aria-hidden className="vv-card-ring" />
                 {/* 2. glowing pill on the left edge, grows from the centre */}
                 <span aria-hidden className="pointer-events-none absolute left-0 top-1/2 h-0 w-1.5 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#EC0E58] to-[#0795DC] opacity-0 shadow-[0_0_14px_rgba(236,14,88,0.55)] transition-all duration-500 ease-out group-hover:h-3/5 group-hover:opacity-100" />
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-[260px_minmax(0,1fr)] xl:min-h-[220px] xl:grid-cols-[280px_minmax(0,1fr)_230px]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[240px_minmax(0,1fr)] xl:min-h-[190px] xl:grid-cols-[260px_minmax(0,1fr)_230px] 2xl:grid-cols-[270px_minmax(0,1fr)_240px]">
                   {/* Photo: Single Cover Image */}
-                  <div className="relative h-52 w-full overflow-hidden rounded-2xl bg-[#E6F4FC] md:h-full md:min-h-[220px]">
+                  <div className="relative h-44 w-full overflow-hidden rounded-xl bg-[#E6F4FC] md:h-full md:min-h-[190px]">
                     <img src={s.image} alt={`${s.name} campus`} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110" />
                     <Watermark />
                     {s.isFeatured && <CornerRibbon label="Featured" radius="1rem" />}
@@ -628,7 +1025,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                   {/* Details */}
                   <div className="flex min-w-0 flex-col justify-between py-0.5">
                     <div>
-                      <h3 className="text-lg font-extrabold leading-snug text-[#0B2A47] sm:text-xl" title={s.name}>
+                      <h3 className="text-base font-extrabold leading-snug text-[#0B2A47] sm:text-lg" title={s.name}>
                         <Link href={schoolPath(s)} className="transition-colors duration-300 group-hover:text-[#0A7BBF]">{s.name}</Link>
                       </h3>
                       <p className="mt-1.5 line-clamp-1 text-sm text-[#707E8F]">
@@ -661,7 +1058,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                       {s.fee > 0 ? (
                         <>
                           <p className="text-xs text-[#707E8F]">Annual tuition from</p>
-                          <p className="text-3xl font-extrabold text-[#0B2A47]">{formatFee(s.fee)}</p>
+                          <p className="text-2xl font-extrabold text-[#0B2A47]">{formatFee(s.fee)}</p>
                           <p className="text-xs text-[#8896A6]">per year · indicative</p>
                         </>
                       ) : (
@@ -674,7 +1071,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                     </div>
                     <a
                       href={`tel:${s.phone}`}
-                      className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border-2 border-[#0795DC] px-4 text-sm font-extrabold text-[#0A7BBF] transition hover:bg-[#0795DC] hover:text-white xl:mt-0"
+                      className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-[#0795DC] px-3 text-xs sm:text-[13px] font-extrabold text-[#0A7BBF] transition hover:bg-[#0795DC] hover:text-white xl:mt-0"
                     >
                       <Icon name="phone" className="h-4 w-4" /> Call Now
                     </a>
@@ -682,7 +1079,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                 </div>
 
                 {/* Footer row */}
-                <div className="mt-5 flex flex-col gap-4 border-t border-[#E1E7EE] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-3.5 flex flex-col gap-3 border-t border-[#E1E7EE] pt-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <label className="flex cursor-pointer items-center gap-3 whitespace-nowrap text-sm font-semibold text-[#4E5A68]">
                       <input type="checkbox" checked={compare.includes(s.id)} onChange={() => toggleCompare(s.id)} className="h-4 w-4 accent-[#EC0E58]" />
@@ -690,14 +1087,14 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                     </label>
                     <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-[#707E8F] sm:flex"><Icon name="school" className="h-4 w-4" /> Campus visits available</span>
                   </div>
-                  <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:grid-cols-[140px_140px]">
-                    <Link href={schoolPath(s)} className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl border border-[#D6DDE5] px-4 text-sm font-bold text-[#0B2A47] transition hover:border-[#0795DC] hover:text-[#0A7BBF]">
+                  <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:grid-cols-[125px_125px]">
+                    <Link href={schoolPath(s)} className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-[#D6DDE5] px-3 text-xs sm:text-[13px] font-bold text-[#0B2A47] transition hover:border-[#0795DC] hover:text-[#0A7BBF]">
                       View School
                     </Link>
                     <button
                       type="button"
                       onClick={() => setEnquireSchool(s)}
-                      className="vv-btn inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl bg-[#EC0E58] px-4 text-sm font-extrabold text-white shadow-md shadow-[#EC0E58]/25 transition hover:-translate-y-0.5 hover:bg-[#C8104F]"
+                      className="vv-btn inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-[#EC0E58] px-3.5 text-xs sm:text-[13px] font-extrabold text-white shadow-sm shadow-[#EC0E58]/25 transition hover:-translate-y-0.5 hover:bg-[#C8104F]"
                     >
                       Enquire &rarr;
                     </button>
@@ -737,7 +1134,14 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
       {showReviews && place && (
         <LocationReviews
           place={place}
-          schools={schools.filter((x) => (applied.city[0] ? x.city === applied.city[0] : stateFor(x) === applied.state[0]))}
+          type={typeName}
+          schools={schools.filter((x) =>
+            applied.city.length
+              ? applied.city.includes(x.city)
+              : applied.state.length
+              ? applied.state.includes(stateFor(x))
+              : true
+          )}
         />
       )}
 
