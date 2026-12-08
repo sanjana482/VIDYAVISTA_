@@ -11,14 +11,37 @@ export interface CounsellingFieldCfg {
 export interface SiteSettings {
   siteIdentity: {
     siteName: string;
+    domainName?: string;
     favicon: string;
     faviconVersion: string;
     appleIcon: string;
     pwaIcon: string;
     logoLight: string;
     logoDark: string;
+    footerLogo?: string;
     ogImage: string;
     themeColor: string;
+  };
+  basicSettings?: {
+    domainName: string;
+    gstPercent: number;
+    boardingPhone: string;
+    dayPhone: string;
+    playPhone: string;
+    listingCallNumber: string;
+    listingWhatsappNumber: string;
+  };
+  emailSettings?: {
+    toEmail: string;
+    fromEmail: string;
+    leadEmail: string;
+  };
+  socialMedia?: {
+    facebook: string;
+    instagram: string;
+    youtube: string;
+    linkedin: string;
+    x: string;
   };
   uiLabels: { key: string; text: string }[];
   counsellingModal: {
@@ -91,14 +114,37 @@ export interface SiteSettings {
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   siteIdentity: {
     siteName: "VidyaVista",
+    domainName: "VidyaVista",
     favicon: "",
     faviconVersion: "1",
     appleIcon: "",
     pwaIcon: "",
     logoLight: "/logo.png",
     logoDark: "/logo.png",
+    footerLogo: "/logo.png",
     ogImage: "/logo.png",
     themeColor: "#0A5C91",
+  },
+  basicSettings: {
+    domainName: "VidyaVista",
+    gstPercent: 18,
+    boardingPhone: "+91 91723 93083",
+    dayPhone: "+91 91723 93083",
+    playPhone: "+91 91723 93083",
+    listingCallNumber: "+91 91723 93083",
+    listingWhatsappNumber: "9172393083",
+  },
+  emailSettings: {
+    toEmail: "hello@vidyavista.in",
+    fromEmail: "noreply@vidyavista.in",
+    leadEmail: "leads@vidyavista.in",
+  },
+  socialMedia: {
+    facebook: "",
+    instagram: "",
+    youtube: "",
+    linkedin: "",
+    x: "",
   },
   uiLabels: [
     { key: "back_to_top", text: "Back to top ↑" },
@@ -186,6 +232,9 @@ export function resolveSiteSettings(raw: any): SiteSettings {
   const sec = raw && typeof raw === "object" ? (raw.sections && !Array.isArray(raw.sections) ? raw.sections : raw) : {};
   return {
     siteIdentity: { ...DEFAULT_SITE_SETTINGS.siteIdentity, ...(sec.siteIdentity || {}) },
+    basicSettings: { ...DEFAULT_SITE_SETTINGS.basicSettings!, ...(sec.basicSettings || {}) },
+    emailSettings: { ...DEFAULT_SITE_SETTINGS.emailSettings!, ...(sec.emailSettings || {}) },
+    socialMedia: { ...DEFAULT_SITE_SETTINGS.socialMedia!, ...(sec.socialMedia || {}) },
     uiLabels: Array.isArray(sec.uiLabels) && sec.uiLabels.length > 0 ? sec.uiLabels : DEFAULT_SITE_SETTINGS.uiLabels,
     counsellingModal: { ...DEFAULT_SITE_SETTINGS.counsellingModal, ...(sec.counsellingModal || {}) },
     badges: { ...DEFAULT_SITE_SETTINGS.badges, ...(sec.badges || {}) },

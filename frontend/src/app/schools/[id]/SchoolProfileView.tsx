@@ -270,6 +270,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
           <EnquirySidebar
             schoolName={s.name}
             schoolId={s.id}
+            schoolType={s.type}
             feeRange={rangeText}
             phone={p.contact.phone}
             phoneHref={p.contact.phoneHref}

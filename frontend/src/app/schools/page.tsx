@@ -7,6 +7,7 @@ import SchoolSkeletonCard from "../components/SchoolSkeletonCard";
 
 import ParentGuide from "../components/ParentGuide";
 import ListingBelowSeo from "../components/ListingBelowSeo";
+import ListingHelplineBar from "../components/ListingHelplineBar";
 import SchoolsFAQ from "../components/SchoolsFAQ";
 import RelatedLinks from "../components/RelatedLinks";
 import Footer from "../components/Footer";
@@ -105,6 +106,9 @@ export default async function Schools({ searchParams }: { searchParams?: Record<
       </nav>
       <ParentGuide />
       <ListingBelowSeo />
+      <Suspense fallback={null}>
+        <ListingHelplineBar />
+      </Suspense>
       <SchoolsFAQ />
       <Footer />
     </main>

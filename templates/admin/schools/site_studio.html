@@ -115,6 +115,9 @@
       };
 
       const si = cfg.siteIdentity || {};
+      const bs = cfg.basicSettings || {};
+      const es = cfg.emailSettings || {};
+      const sm = cfg.socialMedia || {};
       const labels = cfg.uiLabels || [];
       const cm = cfg.counsellingModal || {};
       const b = cfg.badges || {};
@@ -156,18 +159,81 @@
             </div>
           </div>
 
-          <${Card} k="siteIdentity" title="1. Favicon & Site Identity (Global Settings)" desc="Favicon (?v= cache-buster), Apple Touch Icon, PWA Icon, Logos, Site Name, OG Image & Theme Colour">
+          <${Card} k="siteIdentity" title="1. Branding (Logo, Favicon & Footer Logo)" desc="Header Logo, Footer Logo, Favicon (?v= cache-buster), Apple/PWA Icons, Site Name & Theme Colour">
             <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-              <div><label className="vv-lbl">Site Name</label><input className="vv-inp" value=${si.siteName || ""} onChange=${(e) => upd("siteIdentity", { siteName: e.target.value })} /></div>
+              <div><label className="vv-lbl">Site Name</label><input className="vv-inp" maxLength="40" value=${si.siteName || ""} onChange=${(e) => upd("siteIdentity", { siteName: e.target.value })} /></div>
               <${ColorBox} label="Theme Colour (Mobile Browser Bar)" value=${si.themeColor || "#0A5C91"} onChange=${(v) => upd("siteIdentity", { themeColor: v })} />
+              <${ImageUpload} label="Header Logo" value=${si.logoLight || ""} onChange=${(v) => upd("siteIdentity", { logoLight: v })} />
+              <${ImageUpload} label="Footer Logo (Separate)" value=${si.footerLogo || ""} onChange=${(v) => upd("siteIdentity", { footerLogo: v })} />
               <${ImageUpload} label="Favicon (32x32 or 48x48 PNG/ICO)" value=${si.favicon || ""} hint="Cache version ?v= automatically appended" onChange=${(v) => upd("siteIdentity", { favicon: v, faviconVersion: String(Number(si.faviconVersion || 1) + 1) })} />
               <div><label className="vv-lbl">Favicon Cache Version (?v=...)</label><input className="vv-inp" value=${si.faviconVersion || "1"} onChange=${(e) => upd("siteIdentity", { faviconVersion: e.target.value })} /></div>
               <${ImageUpload} label="Apple Touch Icon (180x180)" value=${si.appleIcon || ""} onChange=${(v) => upd("siteIdentity", { appleIcon: v })} />
               <${ImageUpload} label="Android / PWA Icon (512x512)" value=${si.pwaIcon || ""} onChange=${(v) => upd("siteIdentity", { pwaIcon: v })} />
-              <${ImageUpload} label="Logo (Light)" value=${si.logoLight || ""} onChange=${(v) => upd("siteIdentity", { logoLight: v })} />
-              <${ImageUpload} label="Logo (Dark)" value=${si.logoDark || ""} onChange=${(v) => upd("siteIdentity", { logoDark: v })} />
               <${ImageUpload} label="Default OG Image" value=${si.ogImage || ""} onChange=${(v) => upd("siteIdentity", { ogImage: v })} />
             </div>
+          <//>
+
+          <div className="vv-card">
+            <div className="vv-head" onClick=${() => setOpen(open === "bannerText" ? null : "bannerText")}>
+              <div>
+                <div style=${{ fontSize: 15, fontWeight: 800, color: "#0b2a47" }}>2. Banner &amp; Text (Homepage Content &amp; Character Limits)</div>
+                <div style=${{ fontSize: 12, color: "#64748b" }}>Hero banner, Top States for Boarding Schools, Popular Cities for Day Schools &amp; all homepage text/images</div>
+              </div>
+              <a href="/admin/homepage-content/" className="vv-btn vv-btn-pri" onClick=${(e) => e.stopPropagation()}>Open Banner &amp; Text Studio →</a>
+            </div>
+          </div>
+
+          <${Card} k="basicSettings" title="3. Basic Site Settings (Footer Copyright, GST & Category Phones)" desc="Auto-year domain copyright, GST %, category-wise phone numbers & separate Listing Call / WhatsApp numbers">
+            <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+              <div>
+                <label className="vv-lbl">Domain / Brand Name in Footer Copyright</label>
+                <input className="vv-inp" value=${bs.domainName || ""} placeholder="VidyaVista" onChange=${(e) => upd("basicSettings", { domainName: e.target.value })} />
+                <div style=${{ fontSize: 11, color: "#64748b", marginTop: 4 }}>Preview: © ${new Date().getFullYear()} ${bs.domainName || "VidyaVista"}. All rights reserved.</div>
+              </div>
+              <div>
+                <label className="vv-lbl">Tax / GST (%)</label>
+                <input type="number" min="0" max="50" step="0.5" className="vv-inp" value=${bs.gstPercent ?? 18} onChange=${(e) => upd("basicSettings", { gstPercent: Number(e.target.value) })} />
+              </div>
+              <div><label className="vv-lbl">Boarding School Contact Number</label><input className="vv-inp" value=${bs.boardingPhone || ""} onChange=${(e) => upd("basicSettings", { boardingPhone: e.target.value })} /></div>
+              <div><label className="vv-lbl">Day School Contact Number</label><input className="vv-inp" value=${bs.dayPhone || ""} onChange=${(e) => upd("basicSettings", { dayPhone: e.target.value })} /></div>
+              <div><label className="vv-lbl">Play School Contact Number</label><input className="vv-inp" value=${bs.playPhone || ""} onChange=${(e) => upd("basicSettings", { playPhone: e.target.value })} /></div>
+              <div><label className="vv-lbl">Listing Page Call Number</label><input className="vv-inp" value=${bs.listingCallNumber || ""} onChange=${(e) => upd("basicSettings", { listingCallNumber: e.target.value })} /></div>
+              <div><label className="vv-lbl">Listing Page WhatsApp Number</label><input className="vv-inp" value=${bs.listingWhatsappNumber || ""} onChange=${(e) => upd("basicSettings", { listingWhatsappNumber: e.target.value })} /></div>
+            </div>
+          <//>
+
+          <${Card} k="emailSettings" title="4. Email Settings (To, From & Lead Email)" desc="Configure sender, admin recipient and lead notification email addresses">
+            <div className="vv-grid-3">
+              <div><label className="vv-lbl">From Email</label><input type="email" className="vv-inp" value=${es.fromEmail || ""} onChange=${(e) => upd("emailSettings", { fromEmail: e.target.value })} /></div>
+              <div><label className="vv-lbl">To Email</label><input type="email" className="vv-inp" value=${es.toEmail || ""} onChange=${(e) => upd("emailSettings", { toEmail: e.target.value })} /></div>
+              <div><label className="vv-lbl">Lead Email</label><input type="email" className="vv-inp" value=${es.leadEmail || ""} onChange=${(e) => upd("emailSettings", { leadEmail: e.target.value })} /></div>
+            </div>
+          <//>
+
+          <${Card} k="socialMedia" title="5. Social Media Links (+ Add More)" desc="Facebook, Instagram, YouTube, LinkedIn, X & custom social links">
+            <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+              <div><label className="vv-lbl">Facebook URL</label><input className="vv-inp" value=${sm.facebook || ""} placeholder="https://facebook.com/..." onChange=${(e) => upd("socialMedia", { facebook: e.target.value })} /></div>
+              <div><label className="vv-lbl">Instagram URL</label><input className="vv-inp" value=${sm.instagram || ""} placeholder="https://instagram.com/..." onChange=${(e) => upd("socialMedia", { instagram: e.target.value })} /></div>
+              <div><label className="vv-lbl">YouTube URL</label><input className="vv-inp" value=${sm.youtube || ""} placeholder="https://youtube.com/..." onChange=${(e) => upd("socialMedia", { youtube: e.target.value })} /></div>
+              <div><label className="vv-lbl">LinkedIn URL</label><input className="vv-inp" value=${sm.linkedin || ""} placeholder="https://linkedin.com/..." onChange=${(e) => upd("socialMedia", { linkedin: e.target.value })} /></div>
+              <div><label className="vv-lbl">X (Twitter) URL</label><input className="vv-inp" value=${sm.x || ""} placeholder="https://x.com/..." onChange=${(e) => upd("socialMedia", { x: e.target.value })} /></div>
+            </div>
+            <label className="vv-lbl">Additional Custom Social Links</label>
+            ${(sm.extra || []).map((ex, idx) => html`
+              <div key=${idx} style=${{ display: "flex", gap: 8, marginBottom: 6 }}>
+                <input className="vv-inp" style=${{ width: 140 }} placeholder="Label (e.g. Threads)" value=${ex.label || ""} onChange=${(e) => {
+                  const arr = [...(sm.extra || [])]; arr[idx] = { ...ex, label: e.target.value }; upd("socialMedia", { extra: arr });
+                }} />
+                <input className="vv-inp" style=${{ width: 90 }} placeholder="Icon/Text" value=${ex.text || ""} onChange=${(e) => {
+                  const arr = [...(sm.extra || [])]; arr[idx] = { ...ex, text: e.target.value }; upd("socialMedia", { extra: arr });
+                }} />
+                <input className="vv-inp" style=${{ flex: 1 }} placeholder="https://..." value=${ex.url || ""} onChange=${(e) => {
+                  const arr = [...(sm.extra || [])]; arr[idx] = { ...ex, url: e.target.value }; upd("socialMedia", { extra: arr });
+                }} />
+                <button type="button" className="vv-btn vv-btn-del" onClick=${() => upd("socialMedia", { extra: (sm.extra || []).filter((_, i) => i !== idx) })}>Remove</button>
+              </div>
+            `)}
+            <button type="button" className="vv-btn vv-btn-pri" onClick=${() => upd("socialMedia", { extra: [...(sm.extra || []), { label: "", text: "↗", url: "" }] })}>+ Add More Social Link</button>
           <//>
 
           <${Card} k="uiLabels" title="2. UI Labels (Back to top, Open full list, Jump to, etc.)" desc="Edit small site-wide UI strings & add new keys anytime">

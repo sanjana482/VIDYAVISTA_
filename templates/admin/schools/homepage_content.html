@@ -496,11 +496,11 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Pill Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("hero", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Title Line 1</label><input className="vv-inp" value=${s.titleLine1 || ""} onChange=${(e) => updateSec("hero", { titleLine1: e.target.value })} /></div>
-                <div><label className="vv-lbl">Title Line 2 (Highlight)</label><input className="vv-inp" value=${s.titleLine2 || ""} onChange=${(e) => updateSec("hero", { titleLine2: e.target.value })} /></div>
+                <div><label className="vv-lbl">Pill Badge (${(s.badge || "").length}/35 chars)</label><input className="vv-inp" maxLength="35" value=${s.badge || ""} onChange=${(e) => updateSec("hero", { badge: e.target.value.slice(0, 35) })} /></div>
+                <div><label className="vv-lbl">Title Line 1 (${(s.titleLine1 || "").length}/45 chars)</label><input className="vv-inp" maxLength="45" value=${s.titleLine1 || ""} onChange=${(e) => updateSec("hero", { titleLine1: e.target.value.slice(0, 45) })} /></div>
+                <div><label className="vv-lbl">Title Line 2 (${(s.titleLine2 || "").length}/45 chars)</label><input className="vv-inp" maxLength="45" value=${s.titleLine2 || ""} onChange=${(e) => updateSec("hero", { titleLine2: e.target.value.slice(0, 45) })} /></div>
               </div>
-              <div><label className="vv-lbl">Subtitle</label><textarea rows="2" className="vv-ta" value=${s.subtitle || ""} onChange=${(e) => updateSec("hero", { subtitle: e.target.value })} /></div>
+              <div><label className="vv-lbl">Subtitle (${(s.subtitle || "").length}/180 chars)</label><textarea rows="2" className="vv-ta" maxLength="180" value=${s.subtitle || ""} onChange=${(e) => updateSec("hero", { subtitle: e.target.value.slice(0, 180) })} /></div>
             `;
 
           case "heroStats":
@@ -679,10 +679,10 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec(key, { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec(key, { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec(key, { subtext: e.target.value })} /></div>
-                <div><label className="vv-lbl">Card Hover Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec(key, { buttonText: e.target.value })} /></div>
+                <div><label className="vv-lbl">Badge (${(s.badge || "").length}/35)</label><input className="vv-inp" maxLength="35" value=${s.badge || ""} onChange=${(e) => updateSec(key, { badge: e.target.value.slice(0, 35) })} /></div>
+                <div><label className="vv-lbl">Heading (${(s.heading || "").length}/60)</label><input className="vv-inp" maxLength="60" value=${s.heading || ""} onChange=${(e) => updateSec(key, { heading: e.target.value.slice(0, 60) })} /></div>
+                <div><label className="vv-lbl">Subtext (${(s.subtext || "").length}/160)</label><input className="vv-inp" maxLength="160" value=${s.subtext || ""} onChange=${(e) => updateSec(key, { subtext: e.target.value.slice(0, 160) })} /></div>
+                <div><label className="vv-lbl">Card Hover Button Text (${(s.buttonText || "").length}/28)</label><input className="vv-inp" maxLength="28" value=${s.buttonText || ""} onChange=${(e) => updateSec(key, { buttonText: e.target.value.slice(0, 28) })} /></div>
               </div>
               <label className="vv-lbl">${label} Cards (Drag to Reorder)</label>
               <${DragList} items=${s.items || []} onReorder=${(items) => updateSec(key, { items })}

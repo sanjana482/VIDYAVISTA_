@@ -3,13 +3,15 @@ import json
 from urllib.parse import parse_qsl, urlencode, urlparse
 
 from django.contrib import admin
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import CMSPage, LocationPage, School
+from .models import CMSPage, LocationPage, School, SchoolFAQ, SchoolHighlight
 
 DEFAULT_LISTING_TEMPLATES = {
     "global": {
@@ -29,6 +31,8 @@ DEFAULT_LISTING_TEMPLATES = {
         "placeSubtext": "Browse campuses by city or neighbourhood.",
         "metaTitleTemplate": "Best {type} Schools in {location} {year} | VidyaVista",
         "metaDescriptionTemplate": "Compare {count}+ {type} schools in {location} by fees, board, gender and facilities.",
+        "schoolSeoTitleTemplate": "{school_name}, {city} – Fees, Admission {year} & Reviews",
+        "schoolSeoDescTemplate": "{school_name} is a {board} {type} in {area}, {city}. Compare fees, facilities, admission process and parent reviews.",
         "extraSections": [],
     },
     "boarding": {
@@ -99,60 +103,62 @@ def _get_templates(registry):
     return out
 
 
-def _build_quick_urls(existing_keys):
-    urls = [
-        "/schools",
-        "/boarding-schools",
-        "/day-schools",
-        "/play-schools",
-        "/schools?board=CBSE",
-        "/schools?board=ICSE",
-        "/schools?board=IB",
-        "/schools?board=Cambridge",
-    ]
-    states = (
-        School.objects.filter(isActive=True)
-        .exclude(state="")
-        .values_list("state", flat=True)
-        .distinct()
-        .order_by("state")[:25]
-    )
-    for st in states:
-        urls.append(normalize_listing_url(f"/schools?type=Boarding School&state={st}"))
+def _school_row_json(s):
+    prof = s.profile if isinstance(s.profile, dict) else {}
+    faqs = s.faqs if isinstance(s.faqs, list) else []
+    hls = s.highlights if isinstance(s.highlights, list) else []
+    return {
+        "id": s.pk,
+        "schoolId": s.school_id or s.pk,
+        "slug": s.slug,
+        "name": s.name,
+        "city": s.city,
+        "state": s.state,
+        "area": s.area,
+        "type": s.type,
+        "board": s.board,
+        "seoTitle": prof.get("metaTitle") or "",
+        "seoDescription": prof.get("metaDescription") or "",
+        "heroTitle": prof.get("heroTitle") or "",
+        "heroDescription": prof.get("heroDescription") or "",
+        "about": s.about or "",
+        "highlights": [str(x) for x in hls if str(x).strip()],
+        "faqs": [
+            {"q": f.get("q") or f.get("question") or "", "a": f.get("a") or f.get("answer") or ""}
+            for f in faqs if isinstance(f, dict)
+        ],
+    }
 
-    cities = (
-        School.objects.filter(isActive=True)
-        .exclude(city="")
-        .values_list("city", flat=True)
-        .distinct()
-        .order_by("city")[:30]
-    )
-    for ct in cities:
-        slug_ct = ct.lower().strip().replace(" ", "-")
-        urls.append(f"/schools-in/{slug_ct}")
-        urls.append(normalize_listing_url(f"/schools?city={ct}"))
 
-    for lp in LocationPage.objects.all().order_by("name")[:30]:
-        if lp.kind == "state":
-            urls.append(f"/boarding-schools/{lp.slug}")
-        else:
-            urls.append(f"/schools-in/{lp.slug}")
-
-    merged = []
-    seen = set()
-    for u in list(existing_keys) + urls:
-        if u == "__templates__":
-            continue
-        nu = normalize_listing_url(u)
-        if nu not in seen:
-            seen.add(nu)
-            merged.append(nu)
-    return merged
+def _schools_page_json(q="", stype="", page_num=1, per_page=25):
+    qs = School.objects.filter(isActive=True).order_by("-isFeatured", "-rating", "name")
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(city__icontains=q) | Q(state__icontains=q) | Q(area__icontains=q))
+    if stype:
+        qs = qs.filter(type=stype)
+    paginator = Paginator(qs, per_page)
+    pg = paginator.get_page(page_num)
+    return {
+        "items": [_school_row_json(s) for s in pg.object_list],
+        "page": pg.number,
+        "numPages": paginator.num_pages,
+        "total": paginator.count,
+    }
 
 
 def listing_seo_studio_view(request):
     page = _get_registry_page()
     registry = dict(page.sections or {})
+
+    # AJAX schools list search/pagination
+    if request.method == "GET" and request.GET.get("mode") == "schools":
+        q = (request.GET.get("q") or "").strip()
+        stype = (request.GET.get("type") or "").strip()
+        try:
+            pnum = int(request.GET.get("page") or 1)
+        except ValueError:
+            pnum = 1
+        return JsonResponse({"ok": True, **_schools_page_json(q, stype, pnum)})
 
     if request.method == "POST":
         try:
@@ -172,7 +178,43 @@ def listing_seo_studio_view(request):
             page.sections = registry
             page.is_published = True
             page.save()
-            return JsonResponse({"ok": True, "message": f'Saved "{t_key}" listing template!', "templates": templates})
+            return JsonResponse({"ok": True, "message": f'Saved "{t_key}" default SEO template (applied site-wide)!', "templates": templates})
+
+        if action == "save_school_seo":
+            sid = payload.get("id")
+            school = School.objects.filter(pk=sid).first()
+            if not school:
+                return JsonResponse({"ok": False, "error": "School not found"}, status=404)
+            data = payload.get("data") or {}
+            prof = dict(school.profile or {}) if isinstance(school.profile, dict) else {}
+            prof["metaTitle"] = (data.get("seoTitle") or "").strip()
+            prof["metaDescription"] = (data.get("seoDescription") or "").strip()
+            prof["heroTitle"] = (data.get("heroTitle") or "").strip()
+            prof["heroDescription"] = (data.get("heroDescription") or "").strip()
+            school.profile = prof
+            school.about = data.get("about") or ""
+
+            hls = [str(x).strip() for x in (data.get("highlights") or []) if str(x).strip()]
+            school.highlights = hls
+
+            raw_faqs = data.get("faqs") or []
+            clean_faqs = [
+                {"q": (f.get("q") or "").strip(), "a": (f.get("a") or "").strip()}
+                for f in raw_faqs if isinstance(f, dict) and ((f.get("q") or "").strip() or (f.get("a") or "").strip())
+            ]
+            school.faqs = clean_faqs
+            school.save()
+
+            # Sync inline tables for Django SchoolAdmin consistency
+            SchoolHighlight.objects.filter(school=school).delete()
+            for idx, txt in enumerate(hls):
+                SchoolHighlight.objects.create(school=school, text=txt[:300], order=idx)
+
+            SchoolFAQ.objects.filter(school=school).delete()
+            for idx, f in enumerate(clean_faqs):
+                SchoolFAQ.objects.create(school=school, question=f["q"][:300], answer=f["a"], order=idx)
+
+            return JsonResponse({"ok": True, "message": f'Saved SEO & content for "{school.name}"!', "school": _school_row_json(school)})
 
         url_key = normalize_listing_url(payload.get("url"))
 
@@ -193,15 +235,13 @@ def listing_seo_studio_view(request):
 
         return JsonResponse({"ok": False, "error": "Unsupported action"}, status=400)
 
-    clean_registry = {k: v for k, v in registry.items() if k != "__templates__"}
     templates = _get_templates(registry)
-    quick_urls = _build_quick_urls(clean_registry.keys())
+    schools_init = _schools_page_json("", "", 1, 25)
     context = {
         **admin.site.each_context(request),
-        "title": "Listing & Below-Listing SEO Landing Pages Studio",
-        "registry_json": json.dumps(clean_registry),
+        "title": "Listing SEO Studio (Default Templates + Per-School SEO & Content)",
         "templates_json": json.dumps(templates),
-        "quick_urls_json": json.dumps(quick_urls),
+        "schools_init_json": json.dumps(schools_init),
     }
     return render(request, "admin/schools/listing_seo_studio.html", context)
 

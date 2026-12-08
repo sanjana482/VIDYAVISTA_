@@ -145,6 +145,22 @@ class EnquiryViewSet(viewsets.ModelViewSet):
             if pp:
                 parent_user = pp.user
         obj = s.save(parent_user=parent_user)
+        try:
+            from .email_studio import send_templated_email
+            school_email = (obj.school.email if obj.school and obj.school.email else "")
+            if school_email:
+                send_templated_email(
+                    "enquiry_received",
+                    school_email,
+                    {
+                        "school_name": obj.schoolName or (obj.school.name if obj.school else "Your School"),
+                        "class_name": obj.className or "Admissions",
+                        "city": obj.city or "",
+                    },
+                    cc_lead=True,
+                )
+        except Exception:
+            pass
         return Response({'ok':True,'data':self.get_serializer(obj).data},status=201)
 
 class LocationViewSet(viewsets.ModelViewSet):
