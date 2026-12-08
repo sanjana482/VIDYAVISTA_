@@ -44,7 +44,10 @@ DEBUG_PROPAGATE_EXCEPTIONS = False
 ROOT_URLCONF = 'config.urls'
 TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS': [BASE_DIR / 'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.debug','django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
 WSGI_APPLICATION = 'config.wsgi.application'
-DATABASES = {'default': dj_database_url.config(default=os.getenv('DATABASE_URL','sqlite:///' + str(BASE_DIR / 'db.sqlite3')), conn_max_age=600, ssl_require=not DEBUG and os.getenv('DATABASE_URL','').startswith('postgres'))}
+_db_url = os.getenv('DATABASE_URL', '')
+_db_host = _db_url.split('@')[-1].split('/')[0].split(':')[0] if '@' in _db_url else ''
+_ssl_req = (not DEBUG) and _db_url.startswith('postgres') and ('.' in _db_host)
+DATABASES = {'default': dj_database_url.config(default=_db_url or ('sqlite:///' + str(BASE_DIR / 'db.sqlite3')), conn_max_age=600, ssl_require=_ssl_req)}
 AUTH_PASSWORD_VALIDATORS = [
  {'NAME':'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
  {'NAME':'django.contrib.auth.password_validation.MinimumLengthValidator'},
@@ -75,7 +78,7 @@ SIMPLE_JWT={'ACCESS_TOKEN_LIFETIME':timedelta(days=7),'REFRESH_TOKEN_LIFETIME':t
 JAZZMIN_SETTINGS = {
     "site_title": "VidyaVista Admin Portal",
     "site_header": "VidyaVista",
-    "site_brand": "VidyaVista Admin",
+    "site_brand": "",
     "welcome_sign": "Welcome to VidyaVista Administration Portal",
     "copyright": "VidyaVista",
     "site_logo": "schools/img/logo.png",
@@ -83,12 +86,14 @@ JAZZMIN_SETTINGS = {
     "site_logo_classes": "img-fluid",
     "site_icon": "schools/img/logo.png",
     "show_ui_builder": False,
+    "changeform_format": "single",
     "custom_css": "schools/css/custom_admin.css",
+    "custom_js": "schools/js/custom_admin.js",
     "navigation_expanded": True,
     "order_with_respect_to": [
         "schools",
+        "schools.counsellorlead",
         "schools.schoolaccount",
-        "schools.owner",
         "schools.parentprofile",
         "schools.enquiry",
         "schools.plan",
@@ -97,23 +102,58 @@ JAZZMIN_SETTINGS = {
         "schools.school",
         "schools.review",
         "schools.locationpage",
+        "schools.curatedrankingpage",
         "schools.coupon",
-        "auth",
+        "schools.blogpost",
     ],
-    "hide_apps": ["token_blacklist"],
+    "hide_apps": ["token_blacklist", "auth"],
+    "hide_models": ["auth.Group", "auth.User"],
     "usermenu_links": [
+        {"name": "Admin Accounts & Access", "url": "admin:auth_user_changelist", "icon": "fas fa-user-shield"},
         {"name": "Change My Password", "url": "admin:password_change", "icon": "fas fa-key"},
     ],
     "topmenu_links": [
         {"name": "Dashboard", "url": "admin:index"},
+        {"name": "Homepage Content", "url": "/admin/homepage-content/"},
+        {"name": "Counsellor Leads", "model": "schools.CounsellorLead"},
         {"name": "School Owners & Approvals", "model": "schools.SchoolAccount"},
         {"name": "Parent Accounts", "model": "schools.ParentProfile"},
         {"name": "Plans & Subscriptions", "model": "schools.SchoolMembership"},
         {"name": "Enquiries & Leads", "model": "schools.Enquiry"},
         {"name": "View Website", "url": "https://vidyavista.vercel.app", "new_window": True},
     ],
+    "custom_links": {
+        "schools": [
+            {
+                "name": "Edit Homepage Content",
+                "url": "/admin/homepage-content/",
+                "icon": "fas fa-home",
+            },
+            {
+                "name": "Info Pages (About, Privacy, Terms)",
+                "url": "/admin/cms-pages-studio/",
+                "icon": "fas fa-file-alt",
+            },
+            {
+                "name": "Listing SEO Studio",
+                "url": "/admin/listing-seo-studio/",
+                "icon": "fas fa-search-location",
+            },
+            {
+                "name": "Site & Global Settings",
+                "url": "/admin/site-studio/",
+                "icon": "fas fa-sliders-h",
+            },
+            {
+                "name": "Counselling Form Studio",
+                "url": "/admin/site-studio/?tab=counselling",
+                "icon": "fas fa-headset",
+            },
+        ]
+    },
     "icons": {
         "schools": "fas fa-university",
+        "schools.counsellorlead": "fas fa-headset",
         "schools.school": "fas fa-school",
         "schools.schoolaccount": "fas fa-user-check",
         "schools.owner": "fas fa-user-tie",
@@ -126,8 +166,11 @@ JAZZMIN_SETTINGS = {
         "schools.shortlist": "fas fa-bookmark",
         "schools.leadmessage": "fas fa-comments",
         "schools.review": "fas fa-star",
-        "schools.locationpage": "fas fa-map-marker-alt",
+        "schools.locationpage": "fas fa-map-marked-alt",
+        "schools.curatedrankingpage": "fas fa-bullhorn",
+        "schools.cmspage": "fas fa-file-alt",
         "schools.emailotp": "fas fa-shield-alt",
+        "schools.blogpost": "fas fa-newspaper",
         "auth": "fas fa-users-cog",
         "auth.user": "fas fa-user-shield",
         "auth.group": "fas fa-users",

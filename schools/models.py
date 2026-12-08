@@ -236,6 +236,56 @@ class School(models.Model):
         if ct and slugify(ct):
             LocationPage.objects.get_or_create(kind='city', slug=slugify(ct), defaults={'name': ct, 'state': st})
 
+    @property
+    def is_claimed(self):
+        """Returns True if the school has an owner or approved school account / claim."""
+        if self.owner_id is not None:
+            return True
+        try:
+            if hasattr(self, '_prefetched_objects_cache') and 'school_accounts' in self._prefetched_objects_cache:
+                if any(getattr(a, 'school_link_status', '') == 'approved' for a in self.school_accounts.all()):
+                    return True
+            elif self.school_accounts.filter(school_link_status='approved').exists():
+                return True
+        except Exception:
+            pass
+        try:
+            if hasattr(self, '_prefetched_objects_cache') and 'branch_claims' in self._prefetched_objects_cache:
+                if any(getattr(c, 'status', '') == 'approved' for c in self.branch_claims.all()):
+                    return True
+            elif hasattr(self, 'branch_claims') and self.branch_claims.filter(status='approved').exists():
+                return True
+        except Exception:
+            pass
+        return False
+
+    @property
+    def owner_display_name(self):
+        """Returns the human-readable name of the school owner / administrator."""
+        if self.owner and self.owner.name:
+            return self.owner.name
+        try:
+            sa = self.school_accounts.filter(school_link_status='approved').first()
+            if sa:
+                return (sa.contact_person or 
+                        (sa.owner_record.name if sa.owner_record else '') or 
+                        sa.institution_name or 
+                        (sa.user.get_full_name() if hasattr(sa, 'user') and sa.user else '') or 
+                        (sa.user.username if hasattr(sa, 'user') and sa.user else ''))
+        except Exception:
+            pass
+        try:
+            if hasattr(self, 'branch_claims'):
+                bc = self.branch_claims.filter(status='approved').select_related('account', 'account__user').first()
+                if bc and bc.account:
+                    return (bc.account.contact_person or 
+                            bc.account.institution_name or 
+                            (bc.account.user.get_full_name() if hasattr(bc.account, 'user') and bc.account.user else '') or 
+                            (bc.account.user.username if hasattr(bc.account, 'user') and bc.account.user else ''))
+        except Exception:
+            pass
+        return ""
+
     def __str__(self):
         return f"{self.name} ({self.city})" if self.city else self.name
 
@@ -452,6 +502,36 @@ class Enquiry(models.Model):
             return f"{name[:1]}****@{dom}"
         return "hidden@email.com"
 
+    @property
+    def is_school_claimed(self):
+        """Returns True if the associated school is claimed by an owner."""
+        if not self.school:
+            if self.schoolId:
+                s = School.objects.filter(Q(school_id=self.schoolId) | Q(pk=self.schoolId)).first()
+                if s:
+                    return s.is_claimed
+            if self.schoolName:
+                s = School.objects.filter(name__iexact=self.schoolName.strip()).first()
+                if s:
+                    return s.is_claimed
+            return False
+        return self.school.is_claimed
+
+    @property
+    def school_owner_name(self):
+        """Returns the owner or verified representative's name if claimed."""
+        if not self.school:
+            if self.schoolId:
+                s = School.objects.filter(Q(school_id=self.schoolId) | Q(pk=self.schoolId)).first()
+                if s:
+                    return s.owner_display_name
+            if self.schoolName:
+                s = School.objects.filter(name__iexact=self.schoolName.strip()).first()
+                if s:
+                    return s.owner_display_name
+            return ""
+        return self.school.owner_display_name
+
     def __str__(self):
         return f'{self.parentName} -> {self.schoolName} ({self.className or "Enquiry"})'
 
@@ -464,7 +544,10 @@ class LocationPage(models.Model):
     state = models.CharField(max_length=120, blank=True, default='')
     title = models.CharField(max_length=240, blank=True, default='')
     metaTitle = models.CharField(max_length=240, blank=True, default='')
-    description = models.TextField(blank=True, default='')
+    description = models.TextField('Hero Description (Top Lead Text)', blank=True, default='',
+                                  help_text='Top banner description shown right below the page title')
+    about_text = models.TextField('About Section (Detailed Content)', blank=True, default='',
+                                  help_text='Detailed content shown under "About Boarding Schools in ..." at the bottom of the page')
     image = models.ImageField('Card photo (file)', upload_to='locations/', blank=True,
                               help_text='Photo of the city / state card on the homepage')
     image_url = models.URLField('Card photo link (URL)', max_length=1000, blank=True, default='')
@@ -478,11 +561,25 @@ class LocationPage(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['kind', 'slug'], name='unique_location_kind_slug')]
+        verbose_name = 'Location (City / State)'
+        verbose_name_plural = 'Locations (City & State)'
 
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.name)
         super().save(*args, **kwargs)
+        try:
+            update_data = {}
+            if self.description:
+                update_data['intro_summary'] = self.description
+            if self.about_text:
+                update_data['detailed_description'] = self.about_text
+            if update_data:
+                CuratedRankingPage.objects.filter(
+                    slug__in=[f'boarding-schools/{self.slug}', f'day-schools/{self.slug}']
+                ).update(**update_data)
+        except Exception:
+            pass
 
     def __str__(self):
         return f'{self.kind}: {self.name}'
@@ -492,10 +589,16 @@ class LocationHighlight(models.Model):
     """Key highlights shown on the city/state page (editable from the admin)."""
     location = models.ForeignKey(LocationPage, on_delete=models.CASCADE, related_name='highlight_items')
     text = models.CharField('Highlight', max_length=300)
-    order = models.PositiveSmallIntegerField(default=0)
+    order = models.PositiveSmallIntegerField(default=0, blank=True)
 
     class Meta:
         ordering = ['order', 'id']
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.location_id:
+            max_o = LocationHighlight.objects.filter(location_id=self.location_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.text
@@ -505,12 +608,18 @@ class LocationFAQ(models.Model):
     location = models.ForeignKey(LocationPage, on_delete=models.CASCADE, related_name='faq_items')
     question = models.CharField(max_length=300)
     answer = models.TextField()
-    order = models.PositiveSmallIntegerField(default=0)
+    order = models.PositiveSmallIntegerField(default=0, blank=True)
 
     class Meta:
         ordering = ['order', 'id']
         verbose_name = 'Location FAQ'
         verbose_name_plural = 'Location FAQs'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.location_id:
+            max_o = LocationFAQ.objects.filter(location_id=self.location_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.question
@@ -653,8 +762,8 @@ class SchoolAccount(models.Model):
 
     class Meta:
         ordering = ['-created_at']
-        verbose_name = 'School Owner & Institution'
-        verbose_name_plural = 'School Owners & Institutions'
+        verbose_name = 'School Owner & Approval'
+        verbose_name_plural = 'School Owners & Approvals'
 
     def sync_owner_record(self):
         """Keeps the `Owner` table synchronized with this `SchoolAccount` so Admin sees everything in both places."""
@@ -774,8 +883,8 @@ class Plan(models.Model):
 
     class Meta:
         ordering = ['order', 'price', 'id']
-        verbose_name = 'Membership Plan / Lead Top-up'
-        verbose_name_plural = 'Membership Plans & Lead Top-ups'
+        verbose_name = 'Membership Plan'
+        verbose_name_plural = 'Membership Plans'
 
     @property
     def gst_amount(self):
@@ -853,8 +962,8 @@ class SchoolMembership(models.Model):
 
     class Meta:
         ordering = ['-created_at']
-        verbose_name = 'School Membership / Lead Recharge'
-        verbose_name_plural = 'School Memberships & Lead Recharges'
+        verbose_name = 'School Membership'
+        verbose_name_plural = 'School Memberships'
 
     @property
     def leads_remaining(self):
@@ -1045,3 +1154,397 @@ class BranchClaim(models.Model):
 
     def __str__(self):
         return f"{self.school.name} - {self.account.contact_person} ({self.status})"
+
+
+# ============================================================================
+# BLOG  (only the admin can add / edit posts: Django admin -> Blog posts)
+# ============================================================================
+class BlogPost(models.Model):
+    title = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True, blank=True,
+                            help_text='Part of the URL (/blog/<slug>). Leave empty to create it from the title.')
+    category = models.CharField(max_length=60, default='Choosing a school',
+                                help_text='Any text, e.g. Boards, Fees, Boarding, Admissions. Posts with the same category are grouped.')
+    excerpt = models.TextField(max_length=400, help_text='1-2 lines shown on cards and in Google.')
+    body = models.TextField('Article', help_text='Write the full article here.')
+    cover_image = models.ImageField('Cover photo', upload_to='blog/', blank=True,
+                                    help_text='Upload the photo yourself. Nothing is added automatically.')
+    cover_alt = models.CharField('Photo description', max_length=200, blank=True, default='',
+                                 help_text='Short description of the photo (helps SEO and screen readers).')
+    author = models.CharField(max_length=120, default='VidyaVista Editorial Team')
+    published_at = models.DateField('Post date', default=timezone.localdate,
+                                    help_text='Shown on the website. You can change it (past date, or a future date to schedule the post).')
+    is_published = models.BooleanField('Published', default=True,
+                                       help_text='Untick to keep it as a draft (not visible on the website).')
+    meta_title = models.CharField('SEO title', max_length=70, blank=True, default='',
+                                  help_text='Optional. Google title (about 60 characters). Empty = post title.')
+    meta_description = models.CharField('SEO description', max_length=170, blank=True, default='',
+                                        help_text='Optional. Google description (about 155 characters). Empty = excerpt.')
+    cta_label = models.CharField('Button text', max_length=60, blank=True, default='',
+                                 help_text='Optional button at the end of the post, e.g. See CBSE schools')
+    cta_url = models.CharField('Button link', max_length=300, blank=True, default='',
+                               help_text='Optional, e.g. /boarding-schools/india/board/cbse')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-published_at', '-id']
+        verbose_name = 'Blog post'
+        verbose_name_plural = 'Blog posts'
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base = slugify(self.title)[:200] or 'post'
+            slug, n = base, 2
+            while BlogPost.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug, n = f'{base}-{n}', n + 1
+            self.slug = slug
+        super().save(*args, **kwargs)
+
+    @property
+    def is_live(self):
+        return self.is_published and self.published_at <= timezone.localdate()
+
+    def __str__(self):
+        return self.title
+
+
+# ============================================================================
+# COUNSELLOR LEADS (Talk to a Counsellor / Free Counselling Requests)
+# ============================================================================
+class CounsellorLead(models.Model):
+    STATUS_CHOICES = [
+        ('new', 'New Request'),
+        ('contacted', 'Contacted / In Touch'),
+        ('shortlisted', 'Schools Shortlisted / Visit Scheduled'),
+        ('admitted', 'Admission Completed'),
+        ('closed', 'Closed / Not Interested'),
+    ]
+
+    name = models.CharField('Parent / Student Name', max_length=120)
+    mobile = models.CharField('Mobile Number', max_length=10, db_index=True, validators=[mobile_validator])
+    child_class = models.CharField('Seeking Admission for Class', max_length=50, blank=True, default='')
+    city = models.CharField('City / Preferred Location', max_length=120, blank=True, default='')
+    board = models.CharField('Preferred Board', max_length=40, blank=True, default='', choices=BOARDS)
+    budget = models.CharField('Annual Fee Budget', max_length=80, blank=True, default='')
+    notes = models.TextField('Additional Requirements / Notes', blank=True, default='')
+
+    status = models.CharField('Status', max_length=20, choices=STATUS_CHOICES, default='new', db_index=True)
+    counsellor_remarks = models.TextField('Counsellor Call Notes / Follow-up', blank=True, default='')
+    source = models.CharField('Source / Trigger Location', max_length=200, blank=True, default='Home Guidance Banner')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Counsellor Request'
+        verbose_name_plural = 'School Counsellor Leads'
+
+    def __str__(self):
+        return f"{self.name} ({self.mobile}) - {self.child_class or 'Counselling'}"
+
+
+
+class CMSPage(models.Model):
+    """Informational, resource, and marketing pages editable via admin."""
+    PAGE_CATEGORIES = [
+        ('resources', 'Admission Resources'),
+        ('explore', 'Explore & Guides'),
+        ('company', 'About VidyaVista'),
+        ('support', 'Help & Support'),
+    ]
+    slug = models.SlugField('Page URL Slug', max_length=150, unique=True, db_index=True,
+                            help_text='e.g. admission-guide, documents-required, about, parents-guide')
+    title = models.CharField('Page Heading (H1)', max_length=240)
+    category = models.CharField('Category', max_length=30, choices=PAGE_CATEGORIES, default='resources')
+    subtitle = models.CharField('Subtitle / Tagline', max_length=300, blank=True, default='')
+    meta_title = models.CharField('SEO Meta Title', max_length=120, blank=True, default='',
+                                  help_text='Recommended under 60 characters for best Google click-through.')
+    meta_description = models.CharField('SEO Meta Description', max_length=320, blank=True, default='',
+                                        help_text='Recommended under 160 characters.')
+    canonical_url = models.CharField('Canonical URL', max_length=300, blank=True, default='',
+                                     help_text='Default is the page path, e.g. /admission-guide')
+    content_html = models.TextField('Main Page Content / Overview', blank=True, default='')
+    sections = models.JSONField('Structured Content Sections', default=list, blank=True,
+                                help_text='List of section blocks: [{"title": "Step 1", "body": "...", "points": ["..."]}]')
+    faqs = models.JSONField('FAQs', default=list, blank=True,
+                            help_text='List of FAQs: [{"q": "...", "a": "..."}]')
+    is_published = models.BooleanField('Published', default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['category', 'slug']
+        verbose_name = 'Website CMS Page'
+        verbose_name_plural = 'Website CMS & Info Pages'
+
+    def __str__(self):
+        return f"{self.title} (/{self.slug})"
+
+
+# ==============================================================================
+# Curated SEO Ranking Pages (Top 10 / Best Schools Collections)
+# ==============================================================================
+
+class CuratedRankingPage(models.Model):
+    CATEGORY_CHOICES = [
+        ('boarding', 'Boarding Schools'),
+        ('day', 'Day Schools'),
+        ('cbse', 'CBSE Schools'),
+        ('icse', 'ICSE Schools'),
+        ('ib', 'IB Schools'),
+        ('state_board', 'State Board Schools'),
+        ('budget', 'Low / Affordable Fees'),
+        ('city', 'City Specific Rankings'),
+        ('girls', 'Girls Schools'),
+        ('boys', 'Boys Schools'),
+        ('other', 'General & Curated Rankings'),
+    ]
+
+    title = models.CharField(
+        'Page Title / Heading',
+        max_length=250,
+        help_text="e.g. 'Top 10 Boarding Schools in India (2027-28)'"
+    )
+    slug = models.CharField(
+        'URL Path / Slug',
+        max_length=250,
+        unique=True,
+        db_index=True,
+        help_text="URL path, e.g. 'top-10-boarding-schools-in-india'. Accessible at /rankings/top-10-boarding-schools-in-india"
+    )
+    category = models.CharField(
+        'Category',
+        max_length=30,
+        choices=CATEGORY_CHOICES,
+        default='boarding'
+    )
+    badge = models.CharField(
+        'Badge / Label',
+        max_length=60,
+        blank=True,
+        default="Top 10 Rankings",
+        help_text="e.g. 'Top 10 Rankings', 'Editor Choice', 'Verified Admissions 2027-28'"
+    )
+
+    # SEO & Google Meta Tags
+    meta_title = models.CharField(
+        'SEO Meta Title',
+        max_length=250,
+        blank=True,
+        default='',
+        help_text="Title shown in Google Search results and browser tab (50-65 chars recommended)."
+    )
+    meta_description = models.TextField(
+        'SEO Meta Description',
+        blank=True,
+        default='',
+        help_text="Snippet shown under your link in Google Search (140-160 chars recommended)."
+    )
+    keywords = models.CharField(
+        'SEO Keywords',
+        max_length=500,
+        blank=True,
+        default='',
+        help_text="Comma-separated keywords, e.g. 'top 10 boarding schools in india, best boarding schools 2027'"
+    )
+    canonical_url = models.CharField(
+        'Custom Canonical URL / Path',
+        max_length=500,
+        blank=True,
+        default='',
+        help_text="Path like /boarding-schools/india/board/cbse or full canonical URL"
+    )
+    hero_image = models.ImageField(
+        'Hero / Cover Photo (Upload)',
+        upload_to='rankings/',
+        blank=True,
+        null=True,
+        help_text="Cover photo shown at the top of the ranking page & Google social preview"
+    )
+    hero_image_url = models.URLField(
+        'Hero / Cover Photo Link (URL)',
+        max_length=1000,
+        blank=True,
+        default='',
+        help_text="Or paste direct image URL if not uploading a file"
+    )
+
+    # Rich Editorial Content
+    intro_summary = models.TextField(
+        'Intro / Short Summary',
+        blank=True,
+        default='',
+        help_text="2-3 lines explaining this ranking list (shown prominently at top of the page)"
+    )
+    detailed_description = models.TextField(
+        'Detailed Article & Guide',
+        blank=True,
+        default='',
+        help_text="Detailed ranking methodology, selection criteria, admission insights, fee comparison and advice for parents"
+    )
+    conclusion_text = models.TextField(
+        'Conclusion & Admission Advice',
+        blank=True,
+        default='',
+        help_text="Closing guidance / next steps for applying"
+    )
+
+    # Visibility & Display Controls
+    is_published = models.BooleanField(
+        'Published (Live)',
+        default=True,
+        db_index=True,
+        help_text="Untick to keep as draft without showing publicly"
+    )
+    show_on_homepage = models.BooleanField(
+        'Show in Featured Rankings',
+        default=True,
+        help_text="Show in Popular / Featured Rankings on homepage and footer"
+    )
+    order = models.PositiveIntegerField(
+        'Display Order Priority',
+        default=0,
+        blank=True,
+        help_text="Display order (Khali chhod dein, automatically 1, 2, 3 set ho jayega)"
+    )
+    views_count = models.PositiveIntegerField(default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['order', '-created_at']
+        verbose_name = 'Landing Page'
+        verbose_name_plural = 'Landing Pages'
+
+    def save(self, *args, **kwargs):
+        if self.slug:
+            self.slug = self.slug.strip().strip('/')
+        if not self.order:
+            max_o = CuratedRankingPage.objects.aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
+        if '/' in self.slug:
+            parts = self.slug.split('/')
+            if len(parts) == 2 and parts[0] in ['boarding-schools', 'day-schools']:
+                loc_slug = parts[1]
+                try:
+                    update_data = {}
+                    if self.intro_summary:
+                        update_data['description'] = self.intro_summary
+                    if self.detailed_description:
+                        update_data['about_text'] = self.detailed_description
+                    if update_data:
+                        LocationPage.objects.filter(slug=loc_slug).update(**update_data)
+                except Exception:
+                    pass
+
+    def __str__(self):
+        return f"{self.title} (/{self.slug})"
+
+
+class CuratedRankingItem(models.Model):
+    page = models.ForeignKey(
+        CuratedRankingPage,
+        on_delete=models.CASCADE,
+        related_name='items'
+    )
+    school = models.ForeignKey(
+        School,
+        on_delete=models.CASCADE,
+        related_name='curated_rank_entries',
+        help_text="Select school from database (type name or city to search)"
+    )
+    rank = models.PositiveSmallIntegerField(
+        'Rank / Position',
+        default=1,
+        help_text="Rank position in this list: 1 for Rank #1, 2 for Rank #2, etc."
+    )
+    custom_badge = models.CharField(
+        'Highlight Badge',
+        max_length=120,
+        blank=True,
+        default='',
+        help_text="e.g. '#1 Academic Results', 'Best Sports Complex', 'Low Fee Structure', 'Heritage Campus'"
+    )
+    editorial_review = models.TextField(
+        'Why this School is Ranked Here (Review / Notes)',
+        blank=True,
+        default='',
+        help_text="Explain key strengths, student-teacher ratio, infrastructure or why parents prefer this school."
+    )
+    custom_fee_info = models.CharField(
+        'Custom Fee Highlight (Optional)',
+        max_length=120,
+        blank=True,
+        default='',
+        help_text="e.g. '₹1.80 Lakh - ₹2.50 Lakh / yr'. Leave blank to use database fee."
+    )
+    order = models.PositiveSmallIntegerField(default=0, blank=True, help_text="Automatic (agar khali chhodenge toh rank ke hisaab se auto-set ho jayega)")
+
+    class Meta:
+        ordering = ['rank', 'order', 'id']
+        verbose_name = 'Ranked School'
+        verbose_name_plural = 'Ranked Schools in this List'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.page_id:
+            max_o = CuratedRankingItem.objects.filter(page_id=self.page_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        if not self.rank:
+            self.rank = self.order or 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Rank #{self.rank}: {self.school.name}"
+
+
+class CuratedRankingFAQ(models.Model):
+    page = models.ForeignKey(
+        CuratedRankingPage,
+        on_delete=models.CASCADE,
+        related_name='faqs'
+    )
+    question = models.CharField('Question', max_length=300)
+    answer = models.TextField('Answer')
+    order = models.PositiveSmallIntegerField(default=0, blank=True, help_text="Automatic (khali chhod dein)")
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = 'Ranking FAQ'
+        verbose_name_plural = 'Frequently Asked Questions (FAQs)'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.page_id:
+            max_o = CuratedRankingFAQ.objects.filter(page_id=self.page_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.question
+
+
+class CuratedRankingHighlight(models.Model):
+    page = models.ForeignKey(
+        CuratedRankingPage,
+        on_delete=models.CASCADE,
+        related_name='highlights'
+    )
+    text = models.CharField('Key Highlight', max_length=255)
+    order = models.PositiveSmallIntegerField(default=0, blank=True, help_text="Automatic (khali chhod dein)")
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = 'Key Highlight'
+        verbose_name_plural = 'Key Highlights'
+
+    def save(self, *args, **kwargs):
+        if not self.order and self.page_id:
+            max_o = CuratedRankingHighlight.objects.filter(page_id=self.page_id).aggregate(models.Max('order'))['order__max'] or 0
+            self.order = max_o + 1
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.text

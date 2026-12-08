@@ -1,3 +1,4 @@
+import re
 import csv
 import json
 from datetime import timedelta
@@ -7,6 +8,8 @@ from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
+from django.utils.text import slugify
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -17,9 +20,10 @@ from django.utils.html import format_html
 from . import importer
 from .models import (
     FACILITY_CHOICES, Coupon, EmailOTP, Enquiry, FeeComponent, Invoice, LeadMessage,
-    LocationFAQ, LocationHighlight, LocationPage, Owner, ParentProfile,
+    LocationFAQ, LocationHighlight, LocationPage, CMSPage, Owner, ParentProfile,
     Plan, Review, School, SchoolAccount, SchoolAward, SchoolFAQ,
     BranchClaim, SchoolHighlight, SchoolMembership, SchoolPhoto, SchoolVideo, Shortlist,
+    BlogPost, CounsellorLead,
 )
 from .portal_api import (
     approve_owner_profile, approve_school_edits, approve_school_link, ensure_default_plans,
@@ -43,6 +47,14 @@ class SchoolForm(forms.ModelForm):
         required=False, label='Additional facilities',
         help_text='Enter any additional facilities not listed above, separated by commas (e.g. Robotics Lab, Horse Riding).',
     )
+    seo_meta_title = forms.CharField(
+        required=False, label='SEO Meta Title', max_length=200,
+        help_text='Optional custom Google Search title for this school profile page (leave blank to auto-generate).',
+    )
+    seo_meta_description = forms.CharField(
+        required=False, label='SEO Meta Description', widget=forms.Textarea(attrs={'rows': 2}),
+        help_text='Optional custom Google Search meta description for this school profile page (leave blank to auto-generate).',
+    )
 
     class Meta:
         model = School
@@ -58,6 +70,9 @@ class SchoolForm(forms.ModelForm):
         choices = list(FACILITY_CHOICES) + [c for c in current if c not in FACILITY_CHOICES]
         self.fields['facilities'].choices = [(c, c) for c in choices]
         self.initial['facilities'] = current
+        prof = (self.instance.profile if self.instance and self.instance.pk and isinstance(self.instance.profile, dict) else {}) or {}
+        self.initial['seo_meta_title'] = prof.get('metaTitle', '')
+        self.initial['seo_meta_description'] = prof.get('metaDescription', '')
 
     def clean(self):
         data = super().clean()
@@ -68,6 +83,24 @@ class SchoolForm(forms.ModelForm):
                 picked.append(item)
         data['facilities'] = picked
         return data
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        prof = dict(obj.profile or {}) if isinstance(obj.profile, dict) else {}
+        mt = (self.cleaned_data.get('seo_meta_title') or '').strip()
+        md = (self.cleaned_data.get('seo_meta_description') or '').strip()
+        if mt:
+            prof['metaTitle'] = mt
+        else:
+            prof.pop('metaTitle', None)
+        if md:
+            prof['metaDescription'] = md
+        else:
+            prof.pop('metaDescription', None)
+        obj.profile = prof
+        if commit:
+            obj.save()
+        return obj
 
 
 class FeeComponentInline(admin.TabularInline):
@@ -216,6 +249,7 @@ class SchoolAdmin(admin.ModelAdmin):
         ('6. School details', {'fields': (('established', 'students', 'teachers'), 'campus', 'facilities', 'extra_facilities')}),
         ('7. Social media links', {'fields': ('youtube_url', 'facebook_url', 'instagram_url', 'x_url', 'linkedin_url', 'other_url')}),
         ('8. Fees (yearly)', {'fields': (('feeMin', 'feeMax'), 'feeUpdated', 'feeNote')}),
+        ('9. SEO Settings (Meta Title & Description)', {'fields': ('seo_meta_title', 'seo_meta_description')}),
         ('Ratings (auto, parents ke reviews se)', {'fields': (('rating', 'reviews'),), 'classes': ('collapse',)}),
         ('Old data (purana JSON, ab use mat karo)', {'fields': ('highlights', 'faqs', 'gallery'), 'classes': ('collapse',)}),
     )
@@ -1566,18 +1600,47 @@ class CouponAdmin(admin.ModelAdmin):
 
 
 
+class SchoolClaimFilter(admin.SimpleListFilter):
+    title = 'School Claim Status'
+    parameter_name = 'school_claim'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('claimed', '✓ Claimed Schools (Has Owner)'),
+            ('unclaimed', '⚠ Unclaimed Schools (No Owner)'),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == 'claimed':
+            return queryset.filter(
+                Q(school__owner__isnull=False) |
+                Q(school__school_accounts__school_link_status='approved') |
+                Q(school__branch_claims__status='approved')
+            ).distinct()
+        if self.value() == 'unclaimed':
+            return queryset.exclude(
+                Q(school__owner__isnull=False) |
+                Q(school__school_accounts__school_link_status='approved') |
+                Q(school__branch_claims__status='approved')
+            )
+        return queryset
+
+
 @admin.register(Enquiry)
 class EnquiryAdmin(admin.ModelAdmin):
     list_display = (
         'id', 'parentName', 'childName', 'className', 'schoolName',
+        'school_claim_badge',
         'mobile', 'school_lead_badge', 'is_unlocked', 'credit_used', 'status', 'created_at',
     )
-    list_filter = ('school_status', 'is_unlocked', 'status', 'created_at', 'city')
+    list_filter = (SchoolClaimFilter, 'school_status', 'is_unlocked', 'status', 'created_at', 'city')
     search_fields = ('parentName', 'childName', 'schoolName', 'mobile', 'email', 'city')
     autocomplete_fields = ('school', 'parent_user')
+    readonly_fields = ('school_claim_info', 'created_at', 'updated_at')
     actions = ['unlock_lead_free', 'refund_credit_to_school']
     fields = (
         ('school', 'schoolId', 'schoolName'),
+        'school_claim_info',
         ('parent_user', 'parentName', 'relation'),
         ('childName', 'className', 'session'),
         ('mobile', 'email', 'city'),
@@ -1586,7 +1649,63 @@ class EnquiryAdmin(admin.ModelAdmin):
         ('school_note', 'followup_date'),
         ('rejection_reason', 'review_reason'),
         ('status', 'adminNote'),
+        ('created_at', 'updated_at'),
     )
+
+    @admin.display(description='School Claim Status')
+    def school_claim_badge(self, obj):
+        if obj.is_school_claimed:
+            owner = obj.school_owner_name
+            tooltip = f"Claimed by {owner}" if owner else "Claimed School"
+            owner_label = f" ({owner[:12]}..)" if len(owner) > 14 else (f" ({owner})" if owner else "")
+            return format_html(
+                '<span title="{}" style="background:#dcfce7;color:#15803d;border:1px solid #86efac;'
+                'padding:3px 8px;border-radius:6px;font-weight:700;font-size:11px;white-space:nowrap;display:inline-block;">'
+                '<i class="fas fa-check-circle" style="margin-right:4px;"></i>Claimed{}</span>',
+                tooltip,
+                owner_label,
+            )
+        return format_html(
+            '<span title="Unclaimed School - No registered owner yet" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;'
+            'padding:3px 8px;border-radius:6px;font-weight:700;font-size:11px;white-space:nowrap;display:inline-block;">'
+            '<i class="fas fa-exclamation-triangle" style="margin-right:4px;"></i>Unclaimed</span>'
+        )
+
+    @admin.display(description='School Claim Details')
+    def school_claim_info(self, obj):
+        if not obj.school:
+            return format_html(
+                '<div style="padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;max-width:650px;">'
+                '<strong>⚠ School Not Directly Linked in Database</strong><br/>'
+                'This enquiry was submitted for <em>{}</em>, but has no direct foreign key to a School record. It is treated as <strong>Unclaimed</strong>.'
+                '</div>',
+                obj.schoolName
+            )
+        school_url = reverse('admin:schools_school_change', args=[obj.school.pk])
+        if obj.is_school_claimed:
+            owner_name = obj.school_owner_name
+            return format_html(
+                '<div style="padding:10px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;color:#065f46;max-width:650px;">'
+                '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">'
+                '<i class="fas fa-check-circle" style="color:#059669;margin-right:6px;"></i>Claimed School (Registered Owner / Portal Account)</div>'
+                '<div style="font-size:12px;line-height:1.6;">'
+                '&bull; School: <a href="{}" target="_blank" style="font-weight:700;color:#065f46;text-decoration:underline;">{} (ID: {})</a><br/>'
+                '&bull; Owner / Contact: <strong>{}</strong><br/>'
+                '&bull; Lead Delivery: Eligible for School Owner Portal lead management.'
+                '</div></div>',
+                school_url, obj.school.name, obj.school.pk,
+                owner_name or 'Verified School Admin'
+            )
+        return format_html(
+            '<div style="padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;max-width:650px;">'
+            '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">'
+            '<i class="fas fa-exclamation-triangle" style="color:#d97706;margin-right:6px;"></i>Unclaimed School (No Registered Owner)</div>'
+            '<div style="font-size:12px;line-height:1.6;">'
+            '&bull; School: <a href="{}" target="_blank" style="font-weight:700;color:#92400e;text-decoration:underline;">{} (ID: {})</a><br/>'
+            '&bull; Opportunity: This lead belongs to an unclaimed school. VidyaVista admin can outreach to this school management to claim their profile!'
+            '</div></div>',
+            school_url, obj.school.name, obj.school.pk
+        )
 
     @admin.display(description='School Lead Status')
     def school_lead_badge(self, obj):
@@ -1641,26 +1760,193 @@ class LocationFAQInline(admin.StackedInline):
     verbose_name_plural = 'Frequently Asked Questions (FAQs)'
 
 
+class SchoolTypeFilter(admin.SimpleListFilter):
+    title = 'School Category'
+    parameter_name = 'school_type'
+
+    def __init__(self, request, params, model, model_admin):
+        self.request = request
+        super().__init__(request, params, model, model_admin)
+
+    def lookups(self, request, model_admin):
+        return [
+            ('boarding', 'Boarding Schools'),
+            ('day', 'Day Schools'),
+            ('play', 'Play Schools'),
+        ]
+
+    def choices(self, changelist):
+        current_val = self.value()
+        yield {
+            'selected': current_val is None,
+            'query_string': changelist.get_query_string(remove=[self.parameter_name]),
+            'display': 'All Categories',
+            'name': self.parameter_name,
+            'value': '',
+        }
+        for lookup, title in self.lookup_choices:
+            yield {
+                'selected': current_val == str(lookup),
+                'query_string': changelist.get_query_string({self.parameter_name: lookup}),
+                'display': title,
+                'name': self.parameter_name,
+                'value': str(lookup),
+            }
+
+    def queryset(self, request, queryset):
+        val = self.value()
+        if not val:
+            return queryset
+        type_sub = 'boarding' if val == 'boarding' else ('day' if val == 'day' else 'play')
+        active_cities = {c.strip() for c in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('city', flat=True) if c and c.strip()}
+        active_states = {s.strip() for s in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('state', flat=True) if s and s.strip()}
+        return queryset.filter(Q(kind='city', name__in=active_cities) | Q(kind='state', name__in=active_states))
+
+
 @admin.register(LocationPage)
 class LocationAdmin(admin.ModelAdmin):
-    list_display = ('kind', 'name', 'state', 'has_content', 'show_on_home', 'isActive')
-    list_filter = ('kind', 'state', 'show_on_home', 'isActive')
+    list_display = (
+        'page_title_heading', 'slug_display', 'kind_badge',
+        'state_display', 'schools_count', 'has_content',
+        'show_on_home', 'isActive', 'updated_at', 'preview_link',
+    )
+    list_filter = (SchoolTypeFilter, 'kind', 'state', 'show_on_home', 'isActive')
     list_editable = ('show_on_home', 'isActive')
-    search_fields = ('name', 'state', 'slug')
+    search_fields = ('name', 'state', 'slug', 'title')
     inlines = [LocationHighlightInline, LocationFAQInline]
+    ordering = ('-updated_at',)
+    list_per_page = 25
 
-    @admin.display(boolean=True, description='Has Content')
+    def changelist_view(self, request, extra_context=None):
+        self._current_request = request
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def get_selected_type(self):
+        req = getattr(self, '_current_request', None)
+        if req:
+            val = req.GET.get('school_type')
+            if val in ('boarding', 'day', 'play'):
+                return val
+            q = req.GET.get('q', '').lower()
+            if 'day' in q:
+                return 'day'
+            if 'play' in q:
+                return 'play'
+            if 'boarding' in q:
+                return 'boarding'
+        return 'boarding'
+
+    def get_queryset(self, request):
+        self._current_request = request
+        qs = super().get_queryset(request).prefetch_related('highlight_items', 'faq_items')
+        cat = self.get_selected_type()
+        type_sub = 'boarding' if cat == 'boarding' else ('day' if cat == 'day' else 'play')
+        active_cities = {c.strip() for c in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('city', flat=True) if c and c.strip()}
+        active_states = {s.strip() for s in School.objects.filter(type__icontains=type_sub, isActive=True).values_list('state', flat=True) if s and s.strip()}
+        return qs.filter(Q(kind='city', name__in=active_cities) | Q(kind='state', name__in=active_states))
+
+    def get_search_results(self, request, queryset, search_term):
+        self._current_request = request
+        if not search_term:
+            return queryset, False
+        term = search_term.strip()
+        cleaned = re.sub(
+            r'(?i)\b(best|boarding|day|play|schools?|in|top|with|fees?|annual|lakh|admission|reviews?)\b|[\d\-]+',
+            ' ', term
+        )
+        cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+
+        filters = Q(name__icontains=term) | Q(state__icontains=term) | Q(slug__icontains=slugify(term)) | Q(title__icontains=term)
+        if cleaned and len(cleaned) >= 2:
+            filters |= Q(name__icontains=cleaned) | Q(state__icontains=cleaned) | Q(slug__icontains=slugify(cleaned))
+
+        queryset = queryset.filter(filters).distinct()
+        return queryset, True
+
+    # ── Column: Page Title / Heading ──────────────────────────────────────────
+    @admin.display(description='Landing Page Title / Heading', ordering='title')
+    def page_title_heading(self, obj):
+        cat = self.get_selected_type()
+        type_label = 'Boarding Schools' if cat == 'boarding' else ('Day Schools' if cat == 'day' else 'Play Schools')
+        heading = obj.title or f"Best {type_label} in {obj.name} 2027-28"
+        kind_label = 'State Landing Page' if obj.kind == 'state' else f'{obj.state or "City"} Landing Page'
+        return format_html(
+            '<strong style="color:#0f766e;font-size:13px;line-height:1.4;">{}</strong>'
+            '<br><small style="color:#6b7280;font-size:11px;">{} • {}</small>',
+            heading, obj.name, kind_label,
+        )
+
+    # ── Column: URL Slug ──────────────────────────────────────────────────────
+    @admin.display(description='URL Slug', ordering='slug')
+    def slug_display(self, obj):
+        cat = self.get_selected_type()
+        prefix = 'boarding-schools' if cat == 'boarding' else ('day-schools' if cat == 'day' else 'play-schools')
+        url_path = f"/{prefix}/{obj.slug}"
+        return format_html(
+            '<code style="background:#f3f4f6;padding:3px 7px;border-radius:4px;'
+            'font-size:11px;color:#1e293b;font-weight:600;">{}</code>',
+            url_path,
+        )
+
+    # ── Column: Category Badge (City / State • School Type) ───────────────────
+    @admin.display(description='Category', ordering='kind')
+    def kind_badge(self, obj):
+        cat = self.get_selected_type()
+        cat_label = 'Boarding' if cat == 'boarding' else ('Day' if cat == 'day' else 'Play')
+        place_label = 'State' if obj.kind == 'state' else 'City'
+        color = '#7c3aed' if obj.kind == 'state' else '#0891b2'
+        return format_html(
+            '<span style="background:{};color:#fff;padding:3px 9px;'
+            'border-radius:12px;font-weight:700;font-size:11px;white-space:nowrap;">{} • {}</span>',
+            color, place_label, cat_label,
+        )
+
+    # ── Column: State ─────────────────────────────────────────────────────────
+    @admin.display(description='State', ordering='state')
+    def state_display(self, obj):
+        return obj.state or format_html('<span style="color:#9ca3af;">—</span>')
+
+    # ── Column: Schools Count ─────────────────────────────────────────────────
+    @admin.display(description='Schools')
+    def schools_count(self, obj):
+        cat = self.get_selected_type()
+        type_sub = 'boarding' if cat == 'boarding' else ('day' if cat == 'day' else 'play')
+        if obj.kind == 'city':
+            count = School.objects.filter(city__iexact=obj.name, type__icontains=type_sub, isActive=True).count()
+        else:
+            count = School.objects.filter(state__iexact=obj.name, type__icontains=type_sub, isActive=True).count()
+        return format_html(
+            '<strong style="color:#059669;font-size:13px;">{}</strong>'
+            '<br><small style="color:#6b7280;font-size:10.5px;">{} schools</small>',
+            count, type_sub,
+        )
+
+    # ── Column: Has Content / Published (Live) ─────────────────────────────────
+    @admin.display(boolean=True, description='Published (Live)')
     def has_content(self, obj):
-        return bool(obj.description or obj.highlight_items.exists() or obj.faq_items.exists())
+        return bool(obj.description or obj.highlight_items.all() or obj.faq_items.all())
+
+    # ── Column: Live View ─────────────────────────────────────────────────────
+    @admin.display(description='Live View')
+    def preview_link(self, obj):
+        cat = self.get_selected_type()
+        prefix = 'boarding-schools' if cat == 'boarding' else ('day-schools' if cat == 'day' else 'play-schools')
+        url = f'/{prefix}/{obj.slug}'
+        return format_html(
+            '<a href="http://localhost:3000{}" target="_blank" '
+            'style="color:#2563eb;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;">'
+            'View Live Page ↗</a>',
+            url,
+        )
 
     fieldsets = (
-        ('Location Details', {'fields': ('kind', 'name', 'slug', 'state', 'show_on_home', 'isActive')}),
-        ('Page SEO & Description', {'fields': ('title', 'metaTitle', 'description')}),
+        ('Landing Page Details', {'fields': ('kind', 'name', 'slug', 'state', 'show_on_home', 'isActive')}),
+        ('SEO & Content', {
+            'fields': ('title', 'metaTitle', 'description', 'about_text'),
+            'description': 'Description = Top Hero Banner Description. about_text = Detailed content shown in "About Boarding Schools in ..." section at the bottom of the page.'
+        }),
         ('Hero Card Image', {'fields': ('image', 'image_url')}),
-        ('Legacy Data', {'fields': ('photos', 'faqs'), 'classes': ('collapse',)}),
     )
-
-
 # Shortlist is embedded directly inside ParentProfileAdmin below.
 # LeadMessage and EmailOTP standalone views removed as requested.
 
@@ -1881,3 +2167,209 @@ class ReviewAdmin(admin.ModelAdmin):
         n = queryset.filter(school_reply__gt='').update(reply_approved=True)
         messages.success(request, f"Approved {n} school official reply/replies.")
 
+
+@admin.register(CounsellorLead)
+class CounsellorLeadAdmin(admin.ModelAdmin):
+    list_display = (
+        'name',
+        'call_link',
+        'child_class',
+        'city',
+        'board',
+        'budget',
+        'status_badge',
+        'source',
+        'created_at',
+    )
+    list_filter = ('status', 'board', 'created_at')
+    search_fields = ('name', 'mobile', 'city', 'child_class', 'notes', 'counsellor_remarks')
+    list_per_page = 30
+    readonly_fields = ('created_at', 'updated_at', 'call_link')
+    actions = ['mark_contacted', 'mark_shortlisted', 'mark_admitted', 'mark_closed']
+
+    fieldsets = (
+        ('Parent & Student Details', {
+            'fields': ('name', 'mobile', 'call_link', 'child_class', 'city', 'board', 'budget', 'source')
+        }),
+        ('Parent Query / Requirements', {
+            'fields': ('notes',)
+        }),
+        ('Counselling Status & Follow-up', {
+            'fields': ('status', 'counsellor_remarks', 'created_at', 'updated_at')
+        }),
+    )
+
+    @admin.display(description="Mobile / Call")
+    def call_link(self, obj):
+        if not obj.mobile:
+            return "-"
+        return format_html(
+            '<a href="tel:{}" class="btn btn-xs btn-success" style="font-weight:700;padding:4px 10px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;">'
+            '<i class="fas fa-phone-alt"></i>{}</a>',
+            obj.mobile, obj.mobile
+        )
+
+    @admin.display(description="Status")
+    def status_badge(self, obj):
+        colors = {
+            'new': ('#fef3c7', '#b45309', 'fas fa-sparkles', 'New Request'),
+            'contacted': ('#e0f2fe', '#0369a1', 'fas fa-phone-volume', 'Contacted / In Touch'),
+            'shortlisted': ('#ede9fe', '#6d28d9', 'fas fa-school', 'Shortlisted / Visit Scheduled'),
+            'admitted': ('#dcfce7', '#15803d', 'fas fa-check-circle', 'Admission Completed'),
+            'closed': ('#f1f5f9', '#475569', 'fas fa-times-circle', 'Closed'),
+        }
+        bg, fg, icon, label = colors.get(obj.status, ('#f1f5f9', '#475569', 'fas fa-info-circle', obj.status))
+        return format_html(
+            '<span style="background:{};color:{};padding:4px 10px;border-radius:99px;font-weight:700;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;">'
+            '<i class="{}"></i>{}</span>',
+            bg, fg, icon, label
+        )
+
+    @admin.action(description='📞 Mark as Contacted / In Touch')
+    def mark_contacted(self, request, queryset):
+        n = queryset.update(status='contacted')
+        messages.success(request, f"Updated {n} counsellor request(s) to Contacted.")
+
+    @admin.action(description='🏫 Mark as Shortlisted / Visit Scheduled')
+    def mark_shortlisted(self, request, queryset):
+        n = queryset.update(status='shortlisted')
+        messages.success(request, f"Updated {n} counsellor request(s) to Shortlisted.")
+
+    @admin.action(description='🎉 Mark as Admission Completed')
+    def mark_admitted(self, request, queryset):
+        n = queryset.update(status='admitted')
+        messages.success(request, f"Updated {n} counsellor request(s) to Admission Completed.")
+
+    @admin.action(description='✖ Mark as Closed / Not Interested')
+    def mark_closed(self, request, queryset):
+        n = queryset.update(status='closed')
+        messages.info(request, f"Closed {n} counsellor request(s).")
+
+
+from . import blog_admin  # noqa: E402,F401  (registers Blog posts in the admin)
+
+
+class CMSPageForm(forms.ModelForm):
+    class Meta:
+        model = CMSPage
+        fields = '__all__'
+        widgets = {
+            'content_html': forms.Textarea(attrs={'rows': 16, 'class': 'vv-rich-editor'}),
+        }
+
+
+@admin.register(CMSPage)
+class CMSPageAdmin(admin.ModelAdmin):
+    form = CMSPageForm
+    list_display = ('title', 'slug', 'category', 'meta_title', 'is_published', 'updated_at')
+    list_filter = ('category', 'is_published', 'updated_at')
+    list_editable = ('is_published',)
+    search_fields = ('title', 'slug', 'meta_title', 'meta_description', 'content_html')
+    fieldsets = (
+        ('1. Page Identity & URL', {
+            'fields': (('title', 'slug'), ('category', 'is_published'), 'subtitle'),
+            'description': 'Page title will be shown as main H1 heading on the website.'
+        }),
+        ('2. SEO & Meta Tags (Google Search Ranking)', {
+            'fields': (('meta_title', 'canonical_url'), 'meta_description'),
+            'description': 'Keep meta title under 60 chars and description under 160 chars for best Google click-through rate.'
+        }),
+        ('3. Main Editorial Body (Visual Editor + HTML + Tables + Photos + Colors)', {
+            'fields': ('content_html',),
+            'description': 'Write visually with headings, colors, tables, photos, or click </> Source to paste HTML.'
+        }),
+        ('4. Content Boxes & FAQs (No-Code Visual Builder)', {
+            'fields': ('sections', 'faqs'),
+            'description': 'Add content boxes (with optional photos, bullets, tables, or HTML) and FAQs without writing JSON.'
+        }),
+    )
+
+    class Media:
+        css = {
+            'all': ('https://cdnjs.cloudflare.com/ajax/libs/jodit/3.24.9/jodit.min.css',)
+        }
+        js = (
+            'https://cdnjs.cloudflare.com/ajax/libs/jodit/3.24.9/jodit.min.js',
+            'schools/blog_editor.js',
+            'schools/cms_builder.js',
+        )
+
+
+# ==============================================================================
+# Curated SEO Ranking Pages (Top 10 / Best Lists) Admin
+# ==============================================================================
+
+from .models import CuratedRankingPage, CuratedRankingItem, CuratedRankingFAQ, CuratedRankingHighlight
+
+class CuratedRankingItemInline(admin.TabularInline):
+    model = CuratedRankingItem
+    extra = 10
+    max_num = 10
+    autocomplete_fields = ['school']
+    fields = ('school', 'custom_badge')
+    verbose_name = 'Top School'
+    verbose_name_plural = 'Top 10 Schools (Select up to 10 schools below)'
+
+
+class CuratedRankingHighlightInline(admin.TabularInline):
+    model = CuratedRankingHighlight
+    extra = 1
+    fields = ('text', 'order')
+    verbose_name_plural = 'Key Highlights (Bullet Points in Hero)'
+
+
+class CuratedRankingFAQInline(admin.StackedInline):
+    model = CuratedRankingFAQ
+    extra = 1
+    fields = ('question', 'answer', 'order')
+    verbose_name_plural = 'Frequently Asked Questions (FAQs for Google Search Rich Snippet)'
+
+
+@admin.register(CuratedRankingPage)
+class CuratedRankingPageAdmin(admin.ModelAdmin):
+    list_display = (
+        'title', 'slug', 'category', 'badge',
+        'is_published', 'show_on_homepage', 'views_count', 'updated_at', 'preview_page_link'
+    )
+    list_filter = ('category', 'is_published', 'show_on_homepage', 'created_at')
+    list_editable = ('is_published', 'show_on_homepage')
+    search_fields = ('title', 'slug', 'meta_title', 'keywords', 'intro_summary')
+    inlines = [CuratedRankingItemInline, CuratedRankingHighlightInline, CuratedRankingFAQInline]
+
+    fieldsets = (
+        ('Page Basics & Category', {
+            'fields': (
+                'title', 'slug', 'category', 'badge',
+                ('is_published', 'show_on_homepage', 'order')
+            ),
+            'description': 'Main page identifiers, slug, and category placement.'
+        }),
+        ('Google SEO & Meta Data (For Ranking on Google)', {
+            'fields': (
+                'meta_title', 'meta_description', 'keywords', 'canonical_url',
+                ('hero_image', 'hero_image_url')
+            ),
+            'description': 'Critical SEO fields: Google displays meta_title as the clickable link and meta_description as the search snippet.'
+        }),
+        ('Page Intro & Editorial Content', {
+            'fields': (
+                'intro_summary',
+                'detailed_description',
+                'conclusion_text'
+            ),
+            'description': 'intro_summary = Top Hero Banner Description. detailed_description = Detailed content shown in "About" section at the bottom.'
+        }),
+    )
+
+    def schools_count(self, obj):
+        count = obj.items.count()
+        return format_html('<b>{} schools</b>', count)
+    schools_count.short_description = 'Schools'
+
+    def preview_page_link(self, obj):
+        if obj.slug:
+            path = obj.slug.lstrip('/')
+            url = f"http://localhost:3000/{path}"
+            return format_html('<a href="{}" target="_blank" style="font-weight:bold; color:#0A5C91; white-space:nowrap;">View Live Page ↗</a>', url)
+        return "-"
+    preview_page_link.short_description = 'Live View'

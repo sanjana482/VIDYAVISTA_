@@ -1,3 +1,4 @@
+import re
 from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, filters, status
@@ -6,12 +7,61 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
-from .models import School, Enquiry, LocationPage, Review, ParentProfile
-from .serializers import SchoolSerializer, SchoolListSerializer, EnquirySerializer, LocationSerializer, ReviewSerializer
+from .models import School, Enquiry, LocationPage, CMSPage, Review, ParentProfile, CounsellorLead
+from .serializers import SchoolSerializer, SchoolListSerializer, EnquirySerializer, LocationSerializer, CMSPageSerializer, ReviewSerializer
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
-def health(request): return Response({'ok':True,'service':'VidyaVista API','database':'configured'})
+def health(request):
+    from django.conf import settings
+    db_conf = settings.DATABASES.get('default', {})
+    db_host = db_conf.get('HOST', '')
+    db_name = db_conf.get('NAME', '')
+    try:
+        cnt = School.objects.count()
+        return Response({'ok': True, 'service': 'VidyaVista API', 'database': 'connected', 'host': db_host, 'name': db_name, 'schools': cnt})
+    except Exception as e:
+        return Response({'ok': False, 'service': 'VidyaVista API', 'database': 'error', 'host': db_host, 'name': db_name, 'error': f'{type(e).__name__}: {str(e)}'}, status=500)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def submit_counsellor_request(request):
+    data = request.data
+    name = (data.get('name') or '').strip()
+    mobile = (data.get('mobile') or '').strip()
+    child_class = (data.get('child_class') or data.get('className') or '').strip()
+    city = (data.get('city') or '').strip()
+    board = (data.get('board') or '').strip()
+    budget = (data.get('budget') or '').strip()
+    notes = (data.get('notes') or '').strip()
+    source = (data.get('source') or 'Website Counsellor Panel').strip()
+
+    if not name:
+        return Response({'ok': False, 'error': 'Please enter your name.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    cleaned_mobile = re.sub(r'\D', '', mobile)
+    if len(cleaned_mobile) > 10 and cleaned_mobile.startswith('91'):
+        cleaned_mobile = cleaned_mobile[2:]
+    if len(cleaned_mobile) != 10 or not cleaned_mobile[0] in '6789':
+        return Response({'ok': False, 'error': 'Please enter a valid 10-digit Indian mobile number.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    lead = CounsellorLead.objects.create(
+        name=name,
+        mobile=cleaned_mobile,
+        child_class=child_class,
+        city=city,
+        board=board,
+        budget=budget,
+        notes=notes,
+        source=source,
+    )
+
+    return Response({
+        'ok': True,
+        'message': 'Your counselling request has been received! Our expert counsellor will connect with you shortly.',
+        'lead_id': lead.id,
+    }, status=status.HTTP_201_CREATED)
 
 class SchoolPagination(PageNumberPagination):
     page_size = 50
@@ -34,7 +84,8 @@ class SchoolViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if self.action == 'list':
             qs = School.objects.select_related('owner').prefetch_related(
-                'school_accounts'
+                'school_accounts', 'branch_claims',
+                Prefetch('review_items', queryset=Review.objects.filter(is_approved=True).order_by('-created_at'))
             )
         else:
             qs = School.objects.select_related('owner').prefetch_related(
@@ -101,10 +152,12 @@ class LocationViewSet(viewsets.ModelViewSet):
     lookup_field='slug'
     def get_permissions(self): return [AllowAny()] if self.action in ('list','retrieve') else [IsAdminUser()]
     def get_queryset(self):
-        qs=LocationPage.objects.all()
+        qs=LocationPage.objects.prefetch_related('highlight_items', 'faq_items')
         if self.action in ('list','retrieve'): qs=qs.filter(isActive=True)
         kind=self.request.query_params.get('kind')
         if kind: qs=qs.filter(kind=kind)
+        if self.request.query_params.get('show_on_home') == 'true':
+            qs=qs.filter(show_on_home=True)
         return qs
 
 
@@ -118,8 +171,42 @@ class ReviewViewSet(viewsets.GenericViewSet):
     def list(self, request, *args, **kwargs):
         school_id = request.query_params.get('schoolId') or request.query_params.get('school')
         slug_val = request.query_params.get('slug')
+        state = request.query_params.get('state')
+        city = request.query_params.get('city')
+        place = request.query_params.get('place')
+
         if not school_id and not slug_val:
-            return Response({'ok': True, 'data': [], 'breakdown': {}, 'parameters': {}})
+            reviews_qs = Review.objects.filter(is_approved=True).select_related('school')
+            if state:
+                clean_state = state.replace('-', ' ').strip()
+                reviews_qs = reviews_qs.filter(Q(school__state__iexact=state) | Q(school__state__iexact=clean_state))
+            elif city:
+                clean_city = city.replace('-', ' ').strip()
+                reviews_qs = reviews_qs.filter(Q(school__city__iexact=city) | Q(school__city__iexact=clean_city))
+            elif place:
+                clean_place = place.replace('-', ' ').strip()
+                reviews_qs = reviews_qs.filter(
+                    Q(school__state__iexact=place) | Q(school__state__iexact=clean_place) |
+                    Q(school__city__iexact=place) | Q(school__city__iexact=clean_place)
+                )
+
+            data = [
+                {
+                    'id': r.id,
+                    'name': r.name,
+                    'role': r.role,
+                    'rating': r.rating,
+                    'text': r.text,
+                    'date': r.created_at.date().isoformat(),
+                    'schoolId': r.school.school_id,
+                    'schoolName': r.school.name,
+                    'schoolSlug': r.school.slug,
+                    'schoolCity': r.school.city,
+                    'schoolState': r.school.state,
+                }
+                for r in reviews_qs.order_by('-created_at')[:20]
+            ]
+            return Response({'ok': True, 'data': data, 'breakdown': {}, 'parameters': {}})
 
         school = None
         # 1. Exact lookup by slug if provided
@@ -317,3 +404,91 @@ def location_index(request):
         n['cities'] = sorted(n['cities'].values(), key=lambda c: -c['count'])
         out.append(n)
     return Response({'data': out})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def cms_page_list(request):
+    """GET /api/cms-pages/ -> List all published informational pages."""
+    category = request.GET.get('category')
+    qs = CMSPage.objects.filter(is_published=True)
+    if category:
+        qs = qs.filter(category=category)
+    serializer = CMSPageSerializer(qs, many=True)
+    return Response({'data': serializer.data})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def cms_page_detail(request, slug):
+    """GET /api/cms-pages/<slug>/ -> Single page with SEO meta, sections & FAQs."""
+    page = CMSPage.objects.filter(slug=slug, is_published=True).first()
+    if not page:
+        return Response({'detail': f'Page /{slug} not found'}, status=404)
+    serializer = CMSPageSerializer(page)
+    data = dict(serializer.data)
+    sec = data.get('sections')
+    if isinstance(sec, dict) and isinstance(sec.get('faq'), dict) and sec['faq'].get('source') == 'homepage':
+        hp = CMSPage.objects.filter(slug='homepage').first()
+        hp_faqs = hp.faqs if hp and isinstance(hp.faqs, list) else []
+        data['faqs'] = [
+            {'q': f.get('question') or f.get('q') or '', 'a': f.get('answer') or f.get('a') or ''}
+            for f in hp_faqs if isinstance(f, dict)
+        ]
+    return Response({'data': data})
+
+
+# --- Curated SEO Ranking Views ---
+from .models import CuratedRankingPage
+from .serializers import CuratedRankingListSerializer, CuratedRankingDetailSerializer
+from django.db.models import F
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def curated_ranking_list(request):
+    """Public list of published curated ranking pages."""
+    category = request.GET.get('category')
+    featured = request.GET.get('featured')
+    qs = CuratedRankingPage.objects.filter(is_published=True).prefetch_related('items')
+    if category:
+        qs = qs.filter(category=category)
+    if featured == 'true':
+        qs = qs.filter(show_on_homepage=True)
+    serializer = CuratedRankingListSerializer(qs, many=True, context={'request': request})
+    return Response(serializer.data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def curated_ranking_detail(request, slug):
+    """Public detail of a single curated ranking page with ranked schools, faqs & highlights."""
+    clean_slug = slug.strip().strip('/')
+    alt_slugs = {
+        clean_slug,
+        '/' + clean_slug,
+        clean_slug.replace('co-ed', 'coed'),
+        clean_slug.replace('coed', 'co-ed'),
+        clean_slug.replace('-cisce', ''),
+        clean_slug.replace('/board/icse', '/board/icse-cisce'),
+        clean_slug.replace('/board/ib-board', '/board/ib'),
+        clean_slug.replace('/board/ib', '/board/ib-board'),
+    }
+    if clean_slug in ('boarding-schools/india', 'top-10-boarding-schools-in-india'):
+        alt_slugs.update(['boarding-schools/india', 'top-10-boarding-schools-in-india', '/top-10-boarding-schools-in-india'])
+    page = CuratedRankingPage.objects.filter(
+        Q(slug__in=alt_slugs) | Q(canonical_url__in=alt_slugs),
+        is_published=True
+    ).prefetch_related(
+        'items__school__owner',
+        'items__school__school_accounts',
+        'items__school__branch_claims',
+        'faqs',
+        'highlights'
+    ).first()
+
+    if not page:
+        return Response({'detail': 'Not found.'}, status=404)
+
+    CuratedRankingPage.objects.filter(pk=page.pk).update(views_count=F('views_count') + 1)
+    serializer = CuratedRankingDetailSerializer(page, context={'request': request})
+    return Response(serializer.data)

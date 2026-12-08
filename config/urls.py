@@ -7,6 +7,10 @@ from django.views.static import serve
 from django.http import JsonResponse
 from schools.views import health
 from schools.dashboard import dashboard_data
+from schools.homepage_admin import homepage_content_view, homepage_schools_search, admin_upload_image
+from schools.cms_pages_admin import cms_pages_studio_view
+from schools.site_studio_admin import site_studio_view
+from schools.listing_seo_admin import listing_seo_studio_view
 import schools.admin_accounts  # noqa: F401
 
 def home(request):
@@ -18,6 +22,12 @@ def home(request):
 urlpatterns = [
     path("", home, name="home"),
     path("admin/dashboard-data/", admin.site.admin_view(dashboard_data), name="vv_dashboard_data"),
+    path("admin/homepage-content/", admin.site.admin_view(homepage_content_view), name="vv_homepage_content"),
+    path("admin/homepage-schools-search/", admin.site.admin_view(homepage_schools_search), name="vv_homepage_schools_search"),
+    path("admin/upload-image/", admin.site.admin_view(admin_upload_image), name="vv_admin_upload_image"),
+    path("admin/cms-pages-studio/", admin.site.admin_view(cms_pages_studio_view), name="vv_cms_pages_studio"),
+    path("admin/site-studio/", admin.site.admin_view(site_studio_view), name="vv_site_studio"),
+    path("admin/listing-seo-studio/", admin.site.admin_view(listing_seo_studio_view), name="vv_listing_seo_studio"),
     path("admin/", admin.site.urls),   
     path("api/health/", health),
     path("api/", include("schools.urls")),

@@ -1,0 +1,1011 @@
+{% extends "admin/base_site.html" %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<style>
+  #vv-hp-studio { max-width: 1260px; margin: 0 auto 60px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; }
+  #vv-hp-studio *, #vv-hp-studio *::before, #vv-hp-studio *::after { box-sizing: border-box; }
+  .vv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.03); overflow: hidden; }
+  .vv-acc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; cursor: pointer; flex-wrap: wrap; }
+  .vv-acc-head:hover { background: #f1f5f9; }
+  .vv-acc-body { padding: 18px; background: #fff; }
+  .vv-inp, .vv-sel, .vv-ta { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 11px; font-size: 13px; color: #0f172a; background: #fff; }
+  .vv-inp:focus, .vv-sel:focus, .vv-ta:focus { outline: none; border-color: #0795dc; box-shadow: 0 0 0 3px rgba(7,149,220,0.12); }
+  .vv-lbl { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 4px; }
+  .vv-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .vv-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+  .vv-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
+  @media (max-width: 900px) { .vv-grid-2, .vv-grid-3, .vv-grid-4 { grid-template-columns: 1fr; } }
+  .vv-btn { border: 1px solid #cbd5e1; background: #fff; color: #0b2a47; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .vv-btn:hover { background: #f1f5f9; }
+  .vv-btn-pri { background: linear-gradient(135deg, #0a5c91, #0795dc); color: #fff; border: none; }
+  .vv-btn-pri:hover { opacity: 0.93; }
+  .vv-btn-del { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+  .vv-btn-warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .vv-tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; flex-wrap: wrap; }
+  .vv-tab { padding: 6px 13px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid transparent; background: #f1f5f9; color: #475569; }
+  .vv-tab.active { background: #0a5c91; color: #fff; }
+  .vv-row-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #f8fafc; margin-bottom: 10px; }
+  .vv-drag-handle { cursor: grab; color: #94a3b8; font-weight: 900; padding: 0 6px; user-select: none; }
+  .vv-toast { position: fixed; bottom: 24px; right: 24px; z-index: 9999; background: #0b2a47; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 13px; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+  .vv-color-wrap { display: flex; align-items: center; gap: 6px; }
+  .vv-color-pick { width: 34px; height: 34px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; background: #fff; flex-shrink: 0; }
+</style>
+
+<div id="vv-hp-studio">
+  <div style="padding:20px;text-align:center;color:#64748b;font-weight:700;">Loading VidyaVista 23-Section Homepage Studio...</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+
+<script>
+  window.__VV_INIT_CONFIG = {{ config_json|safe }};
+  window.__VV_DEFAULTS = {{ defaults_json|safe }};
+  window.__VV_SCHOOL_MAP = {{ school_map_json|safe }};
+  window.__VV_DB_STATS = {{ db_stats_json|safe }};
+  window.__VV_CSRF = "{{ csrf_token }}";
+</script>
+
+{% verbatim %}
+<script>
+(function () {
+  function boot() {
+    if (typeof React === "undefined" || typeof ReactDOM === "undefined" || typeof htm === "undefined") {
+      setTimeout(boot, 50);
+      return;
+    }
+    const { useState, useRef } = React;
+    const html = htm.bind(React.createElement);
+
+    const FONTS = [
+      { label: "Default (Site Theme)", value: "" },
+      { label: "Outfit (Clean Sans)", value: "'Outfit', sans-serif" },
+      { label: "Fraunces (Editorial Serif)", value: "'Fraunces', Georgia, serif" },
+      { label: "Bricolage Grotesque", value: "'Bricolage Grotesque', sans-serif" },
+      { label: "Inter", value: "'Inter', sans-serif" },
+      { label: "Merriweather", value: "'Merriweather', Georgia, serif" },
+      { label: "Georgia", value: "Georgia, serif" },
+    ];
+    const ICON_OPTS = [
+      "school", "graduation", "book", "scale", "mapPin", "globe", "star", "trophy",
+      "compass", "phone", "sparkles", "shield", "users", "bulb", "heart", "home",
+      "sun", "blocks", "sprout", "file", "check", "pencil", "atom"
+    ];
+
+    const SECTIONS_META = [
+      { key: "navbar", num: 1, title: "Navbar & Logo", desc: "Menu items, logo, login/signup & counselling CTA" },
+      { key: "hero", num: 2, title: "Hero Banner", desc: "Badge, 2 title lines, subtitle + Style block" },
+      { key: "heroStats", num: 3, title: "Hero Stats", desc: "Schools listed, States covered, Happy parents" },
+      { key: "searchCard", num: 4, title: "Hero Search Card", desc: "Card title, tabs, state/city & direct search placeholder" },
+      { key: "ticker", num: 5, title: "Scrolling Ticker", desc: "Boards, types & highlights strip (add/remove/reorder)" },
+      { key: "findYourFit", num: 6, title: "Find Your Fit (Explore Schools Your Way)", desc: "Heading, subtext & 3 format cards" },
+      { key: "cityPicker", num: 7, title: "Which City Are You Looking In?", desc: "Heading, description & number of cities shown" },
+      { key: "featuredSchools", num: 8, title: "Featured Schools (Text, Style & School Picker)", desc: "Category + Search + Add + Drag-reorder" },
+      { key: "parentDesk", num: 9, title: "Parent Desk", desc: "3 cards with icon/emoji/image + What to confirm checklist" },
+      { key: "highestRated", num: 10, title: "Highest Rated Schools", desc: "Heading, subtext, button & school count limit" },
+      { key: "topStates", num: 11, title: "Top States for Boarding Schools", desc: "Heading, subtext, button & state cards (add/remove/reorder)" },
+      { key: "popularCities", num: 12, title: "Popular Cities for Day Schools", desc: "Heading, subtext, button & city cards (add/remove/reorder)" },
+      { key: "howFamiliesDecide", num: 13, title: "How Families Decide", desc: "Title + 4 decision steps" },
+      { key: "boards", num: 14, title: "Find Schools by Board", desc: "Heading, subtext & board cards (show/hide/reorder)" },
+      { key: "admissionJourney", num: 15, title: "Admission Journey", desc: "Title, subtitle & 3 journey steps" },
+      { key: "counsellingForm", num: 16, title: "Free Counselling Form", desc: "Title, description, placeholder, button & footnote" },
+      { key: "recommendedSchools", num: 17, title: "Recommended Schools (Text, Style & School Picker)", desc: "Category + Search + Add + Drag-reorder" },
+      { key: "parentGuides", num: 18, title: "Parent Guides (Blog Section)", desc: "Heading, subtext & button text" },
+      { key: "forSchoolsCta", num: 19, title: "For Schools CTA Band", desc: "Heading, description, bullet & 2 CTA buttons" },
+      { key: "faqSection", num: 20, title: "FAQ Section & FAQ Items", desc: "Section heading, CTA & Add/Remove/Reorder FAQs" },
+      { key: "featuresStrip", num: 21, title: "Features Strip (Above Footer)", desc: "4 trust cards + Talk to a counsellor CTA" },
+      { key: "footer", num: 22, title: "Footer (Contact, Social, Columns & Regions)", desc: "Email, phone, WhatsApp, social links, columns & region cities" },
+      { key: "seo", num: 23, title: "SEO & Meta Tags", desc: "Page title, meta description & OG image" },
+    ];
+
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+    function ColorField({ label, value, onChange }) {
+      return html`
+        <div>
+          <label className="vv-lbl">${label}</label>
+          <div className="vv-color-wrap">
+            <input type="color" className="vv-color-pick" value=${/^#[0-9a-fA-F]{6}$/.test(value || "") ? value : "#0a5c91"}
+              onChange=${(e) => onChange(e.target.value)} />
+            <input type="text" className="vv-inp" value=${value || ""} placeholder="Default"
+              onChange=${(e) => onChange(e.target.value)} />
+          </div>
+        </div>
+      `;
+    }
+
+    function StyleBlock({ style = {}, onChange }) {
+      const set = (k, v) => onChange({ ...style, [k]: v });
+      return html`
+        <div style=${{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14 }}>
+          <p style=${{ margin: "0 0 10px", fontSize: 12, fontWeight: 800, color: "#0a5c91" }}>
+            Section Styling (leave blank for default theme)
+          </p>
+          <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
+            <${ColorField} label="Heading Colour" value=${style.headingColor} onChange=${(v) => set("headingColor", v)} />
+            <${ColorField} label="Subtext Colour" value=${style.subtextColor} onChange=${(v) => set("subtextColor", v)} />
+            <${ColorField} label="Background Colour" value=${style.bgColor} onChange=${(v) => set("bgColor", v)} />
+            <${ColorField} label="Button Colour" value=${style.buttonColor} onChange=${(v) => set("buttonColor", v)} />
+            <${ColorField} label="Button Text Colour" value=${style.buttonTextColor} onChange=${(v) => set("buttonTextColor", v)} />
+            <${ColorField} label="Badge Colour" value=${style.badgeColor} onChange=${(v) => set("badgeColor", v)} />
+          </div>
+          <div className="vv-grid-4">
+            <div>
+              <label className="vv-lbl">Heading Font</label>
+              <select className="vv-sel" value=${style.headingFont || ""} onChange=${(e) => set("headingFont", e.target.value)}>
+                ${FONTS.map((f) => html`<option key=${f.label} value=${f.value}>${f.label}</option>`)}
+              </select>
+            </div>
+            <div>
+              <label className="vv-lbl">Body Font</label>
+              <select className="vv-sel" value=${style.bodyFont || ""} onChange=${(e) => set("bodyFont", e.target.value)}>
+                ${FONTS.map((f) => html`<option key=${f.label} value=${f.value}>${f.label}</option>`)}
+              </select>
+            </div>
+            <div>
+              <label className="vv-lbl">Font Size</label>
+              <select className="vv-sel" value=${style.fontSize || ""} onChange=${(e) => set("fontSize", e.target.value)}>
+                <option value="">Default</option>
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+            <div>
+              <label className="vv-lbl">Font Weight</label>
+              <select className="vv-sel" value=${style.fontWeight || ""} onChange=${(e) => set("fontWeight", e.target.value)}>
+                <option value="">Default</option>
+                <option value="normal">Normal</option>
+                <option value="bold">Bold</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function ImageInput({ value, onChange, placeholder }) {
+      const [uploading, setUploading] = useState(false);
+      const fileRef = useRef(null);
+      const handleFile = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        setUploading(true);
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          const r = await fetch("/admin/upload-image/", {
+            method: "POST",
+            headers: { "X-CSRFToken": window.__VV_CSRF },
+            body: fd,
+          });
+          const j = await r.json();
+          if (j.ok && j.url) onChange(j.url);
+        } catch (err) {} finally {
+          setUploading(false);
+          if (fileRef.current) fileRef.current.value = "";
+        }
+      };
+      return html`
+        <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+          ${value && (value.startsWith("http") || value.startsWith("/")) ? html`
+            <img src=${value} alt="" style=${{ width: 32, height: 32, objectFit: "cover", borderRadius: 6, border: "1px solid #cbd5e1", flexShrink: 0 }} />
+          ` : null}
+          <input type="text" className="vv-inp" style=${{ flex: 1, minWidth: 0 }} value=${value || ""} placeholder=${placeholder || "Image URL or upload file"}
+            onChange=${(e) => onChange(e.target.value)} />
+          <label className="vv-btn" style=${{ whiteSpace: "nowrap", margin: 0, cursor: "pointer" }}>
+            ${uploading ? "Uploading..." : "Choose File"}
+            <input ref=${fileRef} type="file" accept="image/*" style=${{ display: "none" }} onChange=${handleFile} />
+          </label>
+        </div>
+      `;
+    }
+
+    function IconPicker({ value, onChange }) {
+      const [uploading, setUploading] = useState(false);
+      const handleFile = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        setUploading(true);
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          const r = await fetch("/admin/upload-image/", {
+            method: "POST",
+            headers: { "X-CSRFToken": window.__VV_CSRF },
+            body: fd,
+          });
+          const j = await r.json();
+          if (j.ok && j.url) onChange(j.url);
+        } catch (err) {} finally {
+          setUploading(false);
+        }
+      };
+      return html`
+        <div>
+          <label className="vv-lbl">Icon (Library / Emoji / Image URL / Upload)</label>
+          <div style=${{ display: "flex", gap: 6, alignItems: "center" }}>
+            <select className="vv-sel" style=${{ width: "36%" }}
+              value=${ICON_OPTS.includes(value) ? value : "__custom"}
+              onChange=${(e) => { if (e.target.value !== "__custom") onChange(e.target.value); }}>
+              ${ICON_OPTS.map((ic) => html`<option key=${ic} value=${ic}>${ic}</option>`)}
+              <option value="__custom">Custom Emoji / Image</option>
+            </select>
+            <input type="text" className="vv-inp" style=${{ flex: 1 }} value=${value || ""} placeholder="icon, emoji, or https://..."
+              onChange=${(e) => onChange(e.target.value)} />
+            <label className="vv-btn" style=${{ whiteSpace: "nowrap", margin: 0, cursor: "pointer" }}>
+              ${uploading ? "..." : "Upload"}
+              <input type="file" accept="image/*" style=${{ display: "none" }} onChange=${handleFile} />
+            </label>
+          </div>
+        </div>
+      `;
+    }
+
+    function DragList({ items, onReorder, renderItem }) {
+      const dragIdx = useRef(null);
+      const move = (from, to) => {
+        if (to < 0 || to >= items.length || from === to) return;
+        const copy = [...items];
+        const [moved] = copy.splice(from, 1);
+        copy.splice(to, 0, moved);
+        onReorder(copy);
+      };
+      return html`
+        <div>
+          ${items.map((item, idx) => html`
+            <div key=${idx} draggable="true"
+              onDragStart=${() => { dragIdx.current = idx; }}
+              onDragOver=${(e) => e.preventDefault()}
+              onDrop=${() => { if (dragIdx.current !== null) { move(dragIdx.current, idx); dragIdx.current = null; } }}
+              className="vv-row-box" style=${{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+              <div style=${{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, paddingTop: 4 }}>
+                <span className="vv-drag-handle" title="Drag to reorder">⋮⋮</span>
+                <button type="button" className="vv-btn" style=${{ padding: "1px 5px", fontSize: 10 }} onClick=${() => move(idx, idx - 1)}>↑</button>
+                <button type="button" className="vv-btn" style=${{ padding: "1px 5px", fontSize: 10 }} onClick=${() => move(idx, idx + 1)}>↓</button>
+              </div>
+              <div style=${{ flex: 1, minWidth: 0 }}>
+                ${renderItem(item, idx)}
+              </div>
+            </div>
+          `)}
+        </div>
+      `;
+    }
+
+    function SchoolPicker({ sectionKey, ids = [], otherIds = [], otherLabel, schoolMap, setSchoolMap, onChange }) {
+      const [category, setCategory] = useState("Boarding School");
+      const [query, setQuery] = useState("");
+      const [results, setResults] = useState([]);
+      const [selectedId, setSelectedId] = useState("");
+      const [searching, setSearching] = useState(false);
+      const [warn, setWarn] = useState("");
+
+      const runSearch = async (cat, q) => {
+        setSearching(true);
+        try {
+          const url = `/admin/homepage-schools-search/?category=${encodeURIComponent(cat)}&q=${encodeURIComponent(q)}`;
+          const r = await fetch(url);
+          const j = await r.json();
+          const list = j.schools || [];
+          setResults(list);
+          if (list.length > 0) setSelectedId(String(list[0].id));
+          const mapCopy = { ...schoolMap };
+          list.forEach((s) => { mapCopy[String(s.id)] = s; });
+          setSchoolMap(mapCopy);
+        } catch (e) {} finally {
+          setSearching(false);
+        }
+      };
+
+      const addSchoolById = (sidNum) => {
+        setWarn("");
+        const sid = Number(sidNum);
+        if (!sid) return;
+        if (ids.includes(sid)) {
+          setWarn("Yeh school pehle se is list mein added hai (duplicate blocked).");
+          return;
+        }
+        if (otherIds.includes(sid)) {
+          setWarn(`Note: Yeh school "${otherLabel}" list mein bhi maujood hai.`);
+        }
+        onChange([...ids, sid]);
+      };
+
+      const addSelected = () => addSchoolById(selectedId);
+
+      const removeId = (sid) => onChange(ids.filter((x) => x !== sid));
+
+      return html`
+        <div style=${{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 14, background: "#f8fafc" }}>
+          <p style=${{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 800, color: "#0b2a47" }}>
+            School Picker (Category → Search → + Add)
+          </p>
+          <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+            <select className="vv-sel" style=${{ width: 170 }} value=${category}
+              onChange=${(e) => { setCategory(e.target.value); runSearch(e.target.value, query); }}>
+              <option value="Boarding School">Boarding School</option>
+              <option value="Day School">Day School</option>
+              <option value="Play School">Play School</option>
+            </select>
+            <input type="text" className="vv-inp" style=${{ flex: 1, minWidth: 180 }} value=${query}
+              placeholder="Type school name or city to search..."
+              onChange=${(e) => {
+                const v = e.target.value;
+                setQuery(v);
+                if (v.trim().length >= 2 || v.trim().length === 0) runSearch(category, v);
+              }}
+              onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(category, query); } }} />
+            <button type="button" className="vv-btn" onClick=${() => runSearch(category, query)}>
+              ${searching ? "Searching..." : "Search"}
+            </button>
+          </div>
+
+          ${results.length > 0 && html`
+            <div style=${{ border: "1px solid #e2e8f0", borderRadius: 8, background: "#fff", maxHeight: 220, overflowY: "auto", marginBottom: 10 }}>
+              ${results.map((s) => {
+                const already = ids.includes(Number(s.id));
+                return html`
+                  <div key=${s.id} style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 10px", borderBottom: "1px solid #f1f5f9", gap: 8 }}>
+                    <div style=${{ minWidth: 0 }}>
+                      <div style=${{ fontSize: 12.5, fontWeight: 700, color: "#0b2a47" }}>${s.name}</div>
+                      <div style=${{ fontSize: 11, color: "#64748b" }}>${s.city}${s.state ? `, ${s.state}` : ""} • ${s.type}</div>
+                    </div>
+                    <button type="button" className=${`vv-btn ${already ? "" : "vv-btn-pri"}`} disabled=${already}
+                      style=${{ padding: "4px 10px", fontSize: 11.5, whiteSpace: "nowrap" }}
+                      onClick=${() => addSchoolById(s.id)}>
+                      ${already ? "Added ✓" : "+ Add"}
+                    </button>
+                  </div>
+                `;
+              })}
+            </div>
+          `}
+
+          ${warn && html`<p style=${{ margin: "0 0 10px", fontSize: 12, fontWeight: 700, color: "#b45309", background: "#fef3c7", padding: "6px 10px", borderRadius: 8 }}>${warn}</p>`}
+
+          <p style=${{ margin: "8px 0 6px", fontSize: 11.5, fontWeight: 700, color: "#64748b" }}>
+            Selected Schools (${ids.length}) — drag to reorder (khali chhodein to auto mode chalega):
+          </p>
+          ${ids.length === 0 ? html`<p style=${{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No manual schools picked yet.</p>` : html`
+            <${DragList}
+              items=${ids}
+              onReorder=${onChange}
+              renderItem=${(sid) => {
+                const info = schoolMap[String(sid)] || { name: `School #${sid}`, city: "", type: "" };
+                const overlap = otherIds.includes(sid);
+                return html`
+                  <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <div>
+                      <strong style=${{ fontSize: 13 }}>${info.name}</strong>
+                      <span style=${{ fontSize: 12, color: "#64748b", marginLeft: 8 }}>${info.city} • ${info.type}</span>
+                      ${overlap && html`<span style=${{ marginLeft: 8, fontSize: 10.5, fontWeight: 700, color: "#b45309", background: "#fef3c7", padding: "2px 6px", borderRadius: 99 }}>Also in ${otherLabel}</span>`}
+                    </div>
+                    <button type="button" className="vv-btn vv-btn-del" onClick=${() => removeId(sid)}>Remove</button>
+                  </div>
+                `;
+              }}
+            />
+          `}
+        </div>
+      `;
+    }
+
+    function App() {
+      const [cfg, setCfg] = useState(() => clone(window.__VV_INIT_CONFIG));
+      const [schoolMap, setSchoolMap] = useState(() => window.__VV_SCHOOL_MAP || {});
+      const [openKey, setOpenKey] = useState("hero");
+      const [tabs, setTabs] = useState({});
+      const [toast, setToast] = useState("");
+      const [busy, setBusy] = useState(false);
+      const [previewSec, setPreviewSec] = useState(null);
+
+      const showToast = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast(""), 3200);
+      };
+
+      const setTab = (k, t) => setTabs((p) => ({ ...p, [k]: t }));
+      const getTab = (k) => tabs[k] || "text";
+      const updateSec = (k, patch) => setCfg((p) => ({ ...p, [k]: { ...p[k], ...patch } }));
+      const replaceSec = (k, val) => setCfg((p) => ({ ...p, [k]: val }));
+
+      const apiPost = async (body) => {
+        setBusy(true);
+        try {
+          const r = await fetch("/admin/homepage-content/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": window.__VV_CSRF },
+            body: JSON.stringify(body),
+          });
+          const j = await r.json();
+          if (j.ok) {
+            if (j.config) setCfg(j.config);
+            if (j.schoolMap) setSchoolMap(j.schoolMap);
+            showToast(j.message || "Saved!");
+          } else {
+            showToast("Error: " + (j.error || "Save failed"));
+          }
+        } catch (e) {
+          showToast("Network error while saving");
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const saveSection = (k) => apiPost({ action: "save_section", sectionKey: k, data: cfg[k] });
+      const resetSection = (k) => {
+        if (!confirm(`Reset "${k}" back to default settings?`)) return;
+        apiPost({ action: "reset_section", sectionKey: k });
+      };
+      const saveAll = () => apiPost({ action: "save_all", config: cfg });
+
+      const renderSectionBody = (key) => {
+        const s = cfg[key];
+        const tab = getTab(key);
+        const hasStyle = Boolean(s && typeof s === "object" && !Array.isArray(s) && "style" in s);
+        const setStyle = (st) => updateSec(key, { style: st });
+
+        const tabBar = (extraTabs = []) => html`
+          <div className="vv-tabs">
+            <button type="button" className=${"vv-tab " + (tab === "text" ? "active" : "")} onClick=${() => setTab(key, "text")}>Content / Text</button>
+            ${extraTabs.map((et) => html`
+              <button key=${et.id} type="button" className=${"vv-tab " + (tab === et.id ? "active" : "")} onClick=${() => setTab(key, et.id)}>${et.label}</button>
+            `)}
+            ${hasStyle && html`
+              <button type="button" className=${"vv-tab " + (tab === "style" ? "active" : "")} onClick=${() => setTab(key, "style")}>Style & Fonts</button>
+            `}
+          </div>
+        `;
+
+        if (tab === "style" && hasStyle) {
+          return html`${tabBar(
+            key === "featuredSchools" || key === "recommendedSchools" ? [{ id: "picker", label: "School Picker" }] :
+            key === "parentDesk" ? [{ id: "cards", label: "Cards & Checklist" }] :
+            key === "faqSection" ? [{ id: "faqs", label: "FAQ Items (" + (cfg.faqs?.length || 0) + ")" }] : []
+          )}<${StyleBlock} style=${s.style} onChange=${setStyle} />`;
+        }
+
+        switch (key) {
+          case "navbar":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-4" style=${{ marginBottom: 14 }}>
+                <div><label className="vv-lbl">Logo (URL or File)</label><${ImageInput} value=${s.logo || ""} placeholder="/logo.png" onChange=${(v) => updateSec("navbar", { logo: v })} /></div>
+                <div><label className="vv-lbl">Counselling Pill Text</label><input className="vv-inp" value=${s.ctaText || ""} onChange=${(e) => updateSec("navbar", { ctaText: e.target.value })} /></div>
+                <div><label className="vv-lbl">Login Text</label><input className="vv-inp" value=${s.loginText || ""} onChange=${(e) => updateSec("navbar", { loginText: e.target.value })} /></div>
+                <div><label className="vv-lbl">Sign Up Text</label><input className="vv-inp" value=${s.signupText || ""} onChange=${(e) => updateSec("navbar", { signupText: e.target.value })} /></div>
+              </div>
+              <label className="vv-lbl">Menu Links (Drag to Reorder)</label>
+              <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("navbar", { items })}
+                renderItem=${(item, idx) => html`
+                  <div className="vv-grid-3" style=${{ alignItems: "center" }}>
+                    <input className="vv-inp" value=${item.label} placeholder="Label" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, label: e.target.value }; updateSec("navbar", { items: arr }); }} />
+                    <input className="vv-inp" value=${item.link} placeholder="/path" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, link: e.target.value }; updateSec("navbar", { items: arr }); }} />
+                    <div style=${{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${item.visible !== false} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, visible: e.target.checked }; updateSec("navbar", { items: arr }); }} /> Show</label>
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("navbar", { items: s.items.filter((_, i) => i !== idx) })}>Remove</button>
+                    </div>
+                  </div>
+                `} />
+              <button type="button" className="vv-btn" onClick=${() => updateSec("navbar", { items: [...(s.items || []), { label: "New Link", link: "/", visible: true }] })}>+ Add Menu Link</button>
+            `;
+
+          case "hero":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">Pill Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("hero", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Title Line 1</label><input className="vv-inp" value=${s.titleLine1 || ""} onChange=${(e) => updateSec("hero", { titleLine1: e.target.value })} /></div>
+                <div><label className="vv-lbl">Title Line 2 (Highlight)</label><input className="vv-inp" value=${s.titleLine2 || ""} onChange=${(e) => updateSec("hero", { titleLine2: e.target.value })} /></div>
+              </div>
+              <div><label className="vv-lbl">Subtitle</label><textarea rows="2" className="vv-ta" value=${s.subtitle || ""} onChange=${(e) => updateSec("hero", { subtitle: e.target.value })} /></div>
+            `;
+
+          case "heroStats":
+            return html`
+              ${tabBar()}
+              <p style=${{ fontSize: 12, color: "#64748b", marginTop: 0 }}>DB Live Counts: <strong>${window.__VV_DB_STATS.schools}</strong> Schools, <strong>${window.__VV_DB_STATS.states}</strong> States.</p>
+              <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("heroStats", { items })}
+                renderItem=${(item, idx) => html`
+                  <div className="vv-grid-3" style=${{ alignItems: "center" }}>
+                    <input className="vv-inp" value=${item.label} placeholder="Label" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, label: e.target.value }; updateSec("heroStats", { items: arr }); }} />
+                    <input className="vv-inp" value=${item.value} placeholder="Value (e.g. 50,000)" disabled=${Boolean(item.auto)} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, value: e.target.value }; updateSec("heroStats", { items: arr }); }} />
+                    <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(item.auto)} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, auto: e.target.checked }; updateSec("heroStats", { items: arr }); }} /> Auto from DB</label>
+                  </div>
+                `} />
+            `;
+
+          case "searchCard":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">Card Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("searchCard", { title: e.target.value })} /></div>
+                <div><label className="vv-lbl">Card Subtitle</label><input className="vv-inp" value=${s.subtitle || ""} onChange=${(e) => updateSec("searchCard", { subtitle: e.target.value })} /></div>
+                <div><label className="vv-lbl">State Placeholder</label><input className="vv-inp" value=${s.statePlaceholder || ""} onChange=${(e) => updateSec("searchCard", { statePlaceholder: e.target.value })} /></div>
+                <div><label className="vv-lbl">City Placeholder</label><input className="vv-inp" value=${s.cityPlaceholder || ""} onChange=${(e) => updateSec("searchCard", { cityPlaceholder: e.target.value })} /></div>
+                <div><label className="vv-lbl">Direct Search Label</label><input className="vv-inp" value=${s.directSearchLabel || ""} onChange=${(e) => updateSec("searchCard", { directSearchLabel: e.target.value })} /></div>
+                <div><label className="vv-lbl">Search Placeholder</label><input className="vv-inp" value=${s.searchPlaceholder || ""} onChange=${(e) => updateSec("searchCard", { searchPlaceholder: e.target.value })} /></div>
+              </div>
+              <label className="vv-lbl">School Type Tabs</label>
+              <div className="vv-grid-3">
+                ${(s.tabs || []).map((t, idx) => html`
+                  <div key=${idx} className="vv-row-box">
+                    <label className="vv-lbl">Tab Label (${t.type})</label>
+                    <input className="vv-inp" value=${t.shortLabel} onChange=${(e) => { const arr = [...s.tabs]; arr[idx] = { ...t, shortLabel: e.target.value }; updateSec("searchCard", { tabs: arr }); }} />
+                  </div>
+                `)}
+              </div>
+            `;
+
+          case "ticker":
+            return html`
+              ${tabBar()}
+              <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("ticker", { items })}
+                renderItem=${(item, idx) => html`
+                  <div className="vv-grid-3" style=${{ alignItems: "center" }}>
+                    <input className="vv-inp" value=${item.label} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, label: e.target.value }; updateSec("ticker", { items: arr }); }} />
+                    <select className="vv-sel" value=${item.icon} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, icon: e.target.value }; updateSec("ticker", { items: arr }); }}>
+                      ${["book", "cap", "school", "globe", "sun", "blocks", "bulb", "pencil", "atom", "star", "pin"].map((ic) => html`<option key=${ic} value=${ic}>${ic}</option>`)}
+                    </select>
+                    <div style=${{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <label style=${{ fontSize: 11.5 }}><input type="checkbox" checked=${Boolean(item.autoStates)} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, autoStates: e.target.checked }; updateSec("ticker", { items: arr }); }} /> DB States Count</label>
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("ticker", { items: s.items.filter((_, i) => i !== idx) })}>Remove</button>
+                    </div>
+                  </div>
+                `} />
+              <button type="button" className="vv-btn" onClick=${() => updateSec("ticker", { items: [...(s.items || []), { icon: "star", label: "New Item" }] })}>+ Add Ticker Item</button>
+            `;
+
+          case "findYourFit":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("findYourFit", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("findYourFit", { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("findYourFit", { subtext: e.target.value })} /></div>
+              </div>
+              <${DragList} items=${s.cards || []} onReorder=${(cards) => updateSec("findYourFit", { cards })}
+                renderItem=${(c, idx) => html`
+                  <div className="vv-grid-2">
+                    <div><label className="vv-lbl">Card Title</label><input className="vv-inp" value=${c.title} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, title: e.target.value }; updateSec("findYourFit", { cards: arr }); }} /></div>
+                    <div><label className="vv-lbl">Link</label><input className="vv-inp" value=${c.link} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, link: e.target.value }; updateSec("findYourFit", { cards: arr }); }} /></div>
+                    <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${c.description} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, description: e.target.value }; updateSec("findYourFit", { cards: arr }); }} /></div>
+                    <div><label className="vv-lbl">Optional Card Image (URL or File)</label><${ImageInput} value=${c.image || ""} placeholder="https://..." onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, image: v }; updateSec("findYourFit", { cards: arr }); }} /></div>
+                  </div>
+                `} />
+            `;
+
+          case "cityPicker":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("cityPicker", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("cityPicker", { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${s.description || ""} onChange=${(e) => updateSec("cityPicker", { description: e.target.value })} /></div>
+                <div><label className="vv-lbl">Max Cities to Show</label><input type="number" className="vv-inp" value=${s.maxCities || 18} onChange=${(e) => updateSec("cityPicker", { maxCities: Number(e.target.value) || 18 })} /></div>
+              </div>
+              <div>
+                <label className="vv-lbl">Filter / Pin Specific Cities (optional, comma-separated, e.g. Mumbai, Pune, Bengaluru — leave blank for auto top cities from DB)</label>
+                <input className="vv-inp" value=${(s.selectedCities || []).join(", ")} onChange=${(e) => updateSec("cityPicker", { selectedCities: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
+              </div>
+            `;
+
+          case "featuredSchools":
+          case "recommendedSchools": {
+            const isFeat = key === "featuredSchools";
+            const otherKey = isFeat ? "recommendedSchools" : "featuredSchools";
+            const otherLabel = isFeat ? "Recommended Schools" : "Featured Schools";
+            return html`
+              ${tabBar([{ id: "picker", label: "School Picker (" + (s.schoolIds?.length || 0) + ")" }])}
+              ${tab === "picker" ? html`
+                <${SchoolPicker}
+                  sectionKey=${key}
+                  ids=${s.schoolIds || []}
+                  otherIds=${cfg[otherKey]?.schoolIds || []}
+                  otherLabel=${otherLabel}
+                  schoolMap=${schoolMap}
+                  setSchoolMap=${setSchoolMap}
+                  onChange=${(schoolIds) => updateSec(key, { schoolIds })}
+                />
+              ` : html`
+                <div className="vv-grid-2">
+                  <div><label className="vv-lbl">Eyebrow Label</label><input className="vv-inp" value=${s.eyebrow || ""} onChange=${(e) => updateSec(key, { eyebrow: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec(key, { heading: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec(key, { subtext: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec(key, { badge: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec(key, { buttonText: e.target.value })} /></div>
+                </div>
+              `}
+            `;
+          }
+
+          case "parentDesk":
+            return html`
+              ${tabBar([{ id: "cards", label: "Cards, Icons & Checklist" }])}
+              ${tab === "cards" ? html`
+                <label className="vv-lbl">3 Feature Cards</label>
+                <${DragList} items=${s.cards || []} onReorder=${(cards) => updateSec("parentDesk", { cards })}
+                  renderItem=${(c, idx) => html`
+                    <div className="vv-grid-2">
+                      <${IconPicker} value=${c.icon} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, icon: v }; updateSec("parentDesk", { cards: arr }); }} />
+                      <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${c.title} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, title: e.target.value }; updateSec("parentDesk", { cards: arr }); }} /></div>
+                      <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${c.description} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, description: e.target.value }; updateSec("parentDesk", { cards: arr }); }} /></div>
+                      <div style=${{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+                        <div style=${{ flex: 1 }}><label className="vv-lbl">Link</label><input className="vv-inp" value=${c.link || ""} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, link: e.target.value }; updateSec("parentDesk", { cards: arr }); }} /></div>
+                        <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("parentDesk", { cards: s.cards.filter((_, i) => i !== idx) })}>Remove</button>
+                      </div>
+                    </div>
+                  `} />
+                <button type="button" className="vv-btn" style=${{ marginBottom: 16 }} onClick=${() => updateSec("parentDesk", { cards: [...(s.cards || []), { icon: "sparkles", title: "New Check", description: "", link: "/schools" }] })}>+ Add Card</button>
+
+                <label className="vv-lbl">"What to confirm" Checklist Points</label>
+                <${DragList} items=${s.checklist || []} onReorder=${(checklist) => updateSec("parentDesk", { checklist })}
+                  renderItem=${(pt, idx) => html`
+                    <div style=${{ display: "flex", gap: 8 }}>
+                      <input className="vv-inp" value=${pt} onChange=${(e) => { const arr = [...s.checklist]; arr[idx] = e.target.value; updateSec("parentDesk", { checklist: arr }); }} />
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("parentDesk", { checklist: s.checklist.filter((_, i) => i !== idx) })}>Remove</button>
+                    </div>
+                  `} />
+                <button type="button" className="vv-btn" onClick=${() => updateSec("parentDesk", { checklist: [...(s.checklist || []), "New checklist point"] })}>+ Add Checklist Point</button>
+              ` : html`
+                <div className="vv-grid-2">
+                  <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("parentDesk", { badge: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("parentDesk", { heading: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Checklist Heading</label><input className="vv-inp" value=${s.checklistHeading || ""} onChange=${(e) => updateSec("parentDesk", { checklistHeading: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Checklist Subtext</label><input className="vv-inp" value=${s.checklistSubtext || ""} onChange=${(e) => updateSec("parentDesk", { checklistSubtext: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("parentDesk", { buttonText: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Button Link</label><input className="vv-inp" value=${s.buttonLink || ""} onChange=${(e) => updateSec("parentDesk", { buttonLink: e.target.value })} /></div>
+                </div>
+              `}
+            `;
+
+          case "highestRated":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2">
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("highestRated", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("highestRated", { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("highestRated", { subtext: e.target.value })} /></div>
+                <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("highestRated", { buttonText: e.target.value })} /></div>
+                <div><label className="vv-lbl">Number of Schools to Show</label><input type="number" className="vv-inp" value=${s.limit || 10} onChange=${(e) => updateSec("highestRated", { limit: Number(e.target.value) || 10 })} /></div>
+              </div>
+            `;
+
+          case "topStates":
+          case "popularCities": {
+            const label = key === "topStates" ? "State" : "City";
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec(key, { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec(key, { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec(key, { subtext: e.target.value })} /></div>
+                <div><label className="vv-lbl">Card Hover Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec(key, { buttonText: e.target.value })} /></div>
+              </div>
+              <label className="vv-lbl">${label} Cards (Drag to Reorder)</label>
+              <${DragList} items=${s.items || []} onReorder=${(items) => updateSec(key, { items })}
+                renderItem=${(item, idx) => html`
+                  <div className="vv-grid-3" style=${{ alignItems: "center" }}>
+                    <input className="vv-inp" value=${item.name} placeholder="${label} Name" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, name: e.target.value }; updateSec(key, { items: arr }); }} />
+                    <${ImageInput} value=${item.image || ""} placeholder="Image URL or upload" onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...item, image: v }; updateSec(key, { items: arr }); }} />
+                    <div style=${{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <input className="vv-inp" value=${item.slug || ""} placeholder="slug" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, slug: e.target.value }; updateSec(key, { items: arr }); }} />
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec(key, { items: s.items.filter((_, i) => i !== idx) })}>Remove</button>
+                    </div>
+                  </div>
+                `} />
+              <button type="button" className="vv-btn" onClick=${() => updateSec(key, { items: [...(s.items || []), { name: `New ${label}`, image: "", slug: "" }] })}>+ Add ${label}</button>
+            `;
+          }
+
+          case "howFamiliesDecide":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("howFamiliesDecide", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Section Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("howFamiliesDecide", { title: e.target.value })} /></div>
+              </div>
+              <${DragList} items=${s.steps || []} onReorder=${(steps) => updateSec("howFamiliesDecide", { steps })}
+                renderItem=${(st, idx) => html`
+                  <div className="vv-grid-3">
+                    <input className="vv-inp" value=${st.number || `0${idx+1}`} placeholder="01" onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, number: e.target.value }; updateSec("howFamiliesDecide", { steps: arr }); }} />
+                    <input className="vv-inp" value=${st.title} placeholder="Step Title" onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, title: e.target.value }; updateSec("howFamiliesDecide", { steps: arr }); }} />
+                    <input className="vv-inp" value=${st.description} placeholder="Description" onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, description: e.target.value }; updateSec("howFamiliesDecide", { steps: arr }); }} />
+                  </div>
+                `} />
+            `;
+
+          case "boards":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("boards", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("boards", { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("boards", { subtext: e.target.value })} /></div>
+              </div>
+              <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("boards", { items })}
+                renderItem=${(b, idx) => html`
+                  <div className="vv-grid-2">
+                    <input className="vv-inp" value=${b.name} placeholder="Board Name (CBSE)" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...b, name: e.target.value }; updateSec("boards", { items: arr }); }} />
+                    <input className="vv-inp" value=${b.fullForm} placeholder="Full Form" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...b, fullForm: e.target.value }; updateSec("boards", { items: arr }); }} />
+                    <${IconPicker} value=${b.icon} onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...b, icon: v }; updateSec("boards", { items: arr }); }} />
+                    <div style=${{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+                      <div style=${{ flex: 1 }}><label className="vv-lbl">Link</label><input className="vv-inp" value=${b.link} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...b, link: e.target.value }; updateSec("boards", { items: arr }); }} /></div>
+                      <label style=${{ fontSize: 12, fontWeight: 700, paddingBottom: 8 }}><input type="checkbox" checked=${b.visible !== false} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...b, visible: e.target.checked }; updateSec("boards", { items: arr }); }} /> Show</label>
+                    </div>
+                  </div>
+                `} />
+            `;
+
+          case "admissionJourney":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("admissionJourney", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("admissionJourney", { title: e.target.value })} /></div>
+                <div><label className="vv-lbl">Subtitle</label><input className="vv-inp" value=${s.subtitle || ""} onChange=${(e) => updateSec("admissionJourney", { subtitle: e.target.value })} /></div>
+              </div>
+              <${DragList} items=${s.steps || []} onReorder=${(steps) => updateSec("admissionJourney", { steps })}
+                renderItem=${(st, idx) => html`
+                  <div className="vv-grid-3">
+                    <input className="vv-inp" value=${st.number || `0${idx+1}`} onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, number: e.target.value }; updateSec("admissionJourney", { steps: arr }); }} />
+                    <input className="vv-inp" value=${st.title} onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, title: e.target.value }; updateSec("admissionJourney", { steps: arr }); }} />
+                    <input className="vv-inp" value=${st.description} onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, description: e.target.value }; updateSec("admissionJourney", { steps: arr }); }} />
+                  </div>
+                `} />
+            `;
+
+          case "counsellingForm":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2">
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("counsellingForm", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("counsellingForm", { title: e.target.value })} /></div>
+                <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${s.description || ""} onChange=${(e) => updateSec("counsellingForm", { description: e.target.value })} /></div>
+                <div><label className="vv-lbl">Input Placeholder</label><input className="vv-inp" value=${s.placeholder || ""} onChange=${(e) => updateSec("counsellingForm", { placeholder: e.target.value })} /></div>
+                <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("counsellingForm", { buttonText: e.target.value })} /></div>
+                <div><label className="vv-lbl">Footnote</label><input className="vv-inp" value=${s.footnote || ""} onChange=${(e) => updateSec("counsellingForm", { footnote: e.target.value })} /></div>
+              </div>
+            `;
+
+          case "parentGuides":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2">
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("parentGuides", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("parentGuides", { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("parentGuides", { subtext: e.target.value })} /></div>
+                <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("parentGuides", { buttonText: e.target.value })} /></div>
+              </div>
+            `;
+
+          case "forSchoolsCta":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("forSchoolsCta", { badge: e.target.value })} /></div>
+                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("forSchoolsCta", { heading: e.target.value })} /></div>
+                <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${s.description || ""} onChange=${(e) => updateSec("forSchoolsCta", { description: e.target.value })} /></div>
+                <div><label className="vv-lbl">Bullet / Highlight Text</label><input className="vv-inp" value=${s.bullet || ""} onChange=${(e) => updateSec("forSchoolsCta", { bullet: e.target.value })} /></div>
+                <div><label className="vv-lbl">Button 1 Text</label><input className="vv-inp" value=${s.button1?.text || ""} onChange=${(e) => updateSec("forSchoolsCta", { button1: { ...s.button1, text: e.target.value } })} /></div>
+                <div><label className="vv-lbl">Button 1 Link</label><input className="vv-inp" value=${s.button1?.link || ""} onChange=${(e) => updateSec("forSchoolsCta", { button1: { ...s.button1, link: e.target.value } })} /></div>
+                <div><label className="vv-lbl">Button 2 Text</label><input className="vv-inp" value=${s.button2?.text || ""} onChange=${(e) => updateSec("forSchoolsCta", { button2: { ...s.button2, text: e.target.value } })} /></div>
+                <div><label className="vv-lbl">Button 2 Link</label><input className="vv-inp" value=${s.button2?.link || ""} onChange=${(e) => updateSec("forSchoolsCta", { button2: { ...s.button2, link: e.target.value } })} /></div>
+              </div>
+            `;
+
+          case "faqSection":
+            return html`
+              ${tabBar([{ id: "faqs", label: "FAQ Items (" + (cfg.faqs?.length || 0) + ")" }])}
+              ${tab === "faqs" ? html`
+                <${DragList} items=${cfg.faqs || []} onReorder=${(faqs) => replaceSec("faqs", faqs)}
+                  renderItem=${(f, idx) => html`
+                    <div>
+                      <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                        <label className="vv-lbl">Question #${idx + 1}</label>
+                        <button type="button" className="vv-btn vv-btn-del" onClick=${() => replaceSec("faqs", cfg.faqs.filter((_, i) => i !== idx))}>Remove</button>
+                      </div>
+                      <input className="vv-inp" style=${{ marginBottom: 8 }} value=${f.q} onChange=${(e) => { const arr = [...cfg.faqs]; arr[idx] = { ...f, q: e.target.value }; replaceSec("faqs", arr); }} />
+                      <textarea rows="2" className="vv-ta" value=${f.a} onChange=${(e) => { const arr = [...cfg.faqs]; arr[idx] = { ...f, a: e.target.value }; replaceSec("faqs", arr); }} />
+                    </div>
+                  `} />
+                <div style=${{ display: "flex", gap: 8 }}>
+                  <button type="button" className="vv-btn" onClick=${() => replaceSec("faqs", [...(cfg.faqs || []), { q: "New FAQ Question", a: "Answer..." }])}>+ Add FAQ</button>
+                  <button type="button" className="vv-btn vv-btn-pri" onClick=${() => apiPost({ action: "save_section", sectionKey: "faqs", data: cfg.faqs })}>Save FAQ Items</button>
+                </div>
+              ` : html`
+                <div className="vv-grid-2">
+                  <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("faqSection", { badge: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("faqSection", { heading: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("faqSection", { subtext: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Side Card Title</label><input className="vv-inp" value=${s.cardTitle || ""} onChange=${(e) => updateSec("faqSection", { cardTitle: e.target.value })} /></div>
+                  <div><label className="vv-lbl">CTA Button Text</label><input className="vv-inp" value=${s.ctaText || ""} onChange=${(e) => updateSec("faqSection", { ctaText: e.target.value })} /></div>
+                  <div><label className="vv-lbl">CTA Link</label><input className="vv-inp" value=${s.ctaLink || ""} onChange=${(e) => updateSec("faqSection", { ctaLink: e.target.value })} /></div>
+                </div>
+              `}
+            `;
+
+          case "featuresStrip":
+            return html`
+              ${tabBar()}
+              <div style=${{ marginBottom: 12 }}>
+                <label className="vv-lbl">CTA Link Text</label>
+                <input className="vv-inp" value=${s.ctaText || ""} onChange=${(e) => updateSec("featuresStrip", { ctaText: e.target.value })} />
+              </div>
+              <${DragList} items=${s.cards || []} onReorder=${(cards) => updateSec("featuresStrip", { cards })}
+                renderItem=${(c, idx) => html`
+                  <div className="vv-grid-3">
+                    <${IconPicker} value=${c.icon} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, icon: v }; updateSec("featuresStrip", { cards: arr }); }} />
+                    <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${c.title} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, title: e.target.value }; updateSec("featuresStrip", { cards: arr }); }} /></div>
+                    <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${c.description} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, description: e.target.value }; updateSec("featuresStrip", { cards: arr }); }} /></div>
+                  </div>
+                `} />
+            `;
+
+          case "footer":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">Support Email</label><input className="vv-inp" value=${s.email || ""} onChange=${(e) => updateSec("footer", { email: e.target.value })} /></div>
+                <div><label className="vv-lbl">Support Phone</label><input className="vv-inp" value=${s.phone || ""} onChange=${(e) => updateSec("footer", { phone: e.target.value })} /></div>
+                <div><label className="vv-lbl">WhatsApp Number (digits)</label><input className="vv-inp" value=${s.whatsapp || ""} onChange=${(e) => updateSec("footer", { whatsapp: e.target.value })} /></div>
+              </div>
+              <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">Tagline</label><input className="vv-inp" value=${s.tagline || ""} onChange=${(e) => updateSec("footer", { tagline: e.target.value })} /></div>
+                <div><label className="vv-lbl">Sub Tagline</label><input className="vv-inp" value=${s.subTagline || ""} onChange=${(e) => updateSec("footer", { subTagline: e.target.value })} /></div>
+                <div><label className="vv-lbl">Newsletter Label</label><input className="vv-inp" value=${s.newsletterLabel || ""} onChange=${(e) => updateSec("footer", { newsletterLabel: e.target.value })} /></div>
+                <div><label className="vv-lbl">Copyright Text</label><input className="vv-inp" value=${s.copyright || ""} onChange=${(e) => updateSec("footer", { copyright: e.target.value })} /></div>
+              </div>
+              <div style=${{ marginBottom: 12 }}>
+                <label className="vv-lbl">Disclaimer</label>
+                <textarea rows="2" className="vv-ta" value=${s.disclaimer || ""} onChange=${(e) => updateSec("footer", { disclaimer: e.target.value })} />
+              </div>
+              <label className="vv-lbl">Social Links</label>
+              <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+                ${(s.social || []).map((soc, idx) => html`
+                  <div key=${idx} className="vv-row-box" style=${{ display: "flex", gap: 8 }}>
+                    <input className="vv-inp" style=${{ width: 110 }} value=${soc.label} onChange=${(e) => { const arr = [...s.social]; arr[idx] = { ...soc, label: e.target.value }; updateSec("footer", { social: arr }); }} />
+                    <input className="vv-inp" value=${soc.url} placeholder="https://..." onChange=${(e) => { const arr = [...s.social]; arr[idx] = { ...soc, url: e.target.value }; updateSec("footer", { social: arr }); }} />
+                  </div>
+                `)}
+              </div>
+              <label className="vv-lbl">Footer Link Columns</label>
+              <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
+                ${(s.columns || []).map((col, ci) => html`
+                  <div key=${ci} className="vv-row-box">
+                    <label className="vv-lbl">Column Heading</label>
+                    <input className="vv-inp" style=${{ marginBottom: 8 }} value=${col.heading} onChange=${(e) => { const cols = [...s.columns]; cols[ci] = { ...col, heading: e.target.value }; updateSec("footer", { columns: cols }); }} />
+                    <label className="vv-lbl">Links (Label | /path, 1 per line)</label>
+                    <textarea rows="5" className="vv-ta" value=${(col.links || []).map((l) => `${l.label} | ${l.href}`).join("\n")}
+                      onChange=${(e) => {
+                        const links = e.target.value.split("\n").map((line) => {
+                          const [lbl, hr] = line.split("|").map((x) => (x || "").trim());
+                          return lbl ? { label: lbl, href: hr || "/" } : null;
+                        }).filter(Boolean);
+                        const cols = [...s.columns]; cols[ci] = { ...col, links }; updateSec("footer", { columns: cols });
+                      }} />
+                  </div>
+                `)}
+              </div>
+              <label className="vv-lbl">Region-wise City Lists (Browse Schools)</label>
+              <div className="vv-grid-2">
+                ${(s.regions || []).map((reg, ri) => html`
+                  <div key=${ri} className="vv-row-box">
+                    <label className="vv-lbl">Region Name</label>
+                    <input className="vv-inp" style=${{ marginBottom: 6 }} value=${reg.name} onChange=${(e) => { const regs = [...s.regions]; regs[ri] = { ...reg, name: e.target.value }; updateSec("footer", { regions: regs }); }} />
+                    <label className="vv-lbl">Cities (comma-separated)</label>
+                    <input className="vv-inp" value=${(reg.cities || []).join(", ")} onChange=${(e) => { const regs = [...s.regions]; regs[ri] = { ...reg, cities: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) }; updateSec("footer", { regions: regs }); }} />
+                  </div>
+                `)}
+              </div>
+            `;
+
+          case "seo":
+            return html`
+              <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+                <div><label className="vv-lbl">SEO Page Title (${(s.title || "").length} chars)</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("seo", { title: e.target.value })} /></div>
+                <div><label className="vv-lbl">OG Image (URL or File)</label><${ImageInput} value=${s.ogImage || ""} placeholder="https://..." onChange=${(v) => updateSec("seo", { ogImage: v })} /></div>
+              </div>
+              <div><label className="vv-lbl">Meta Description (${(s.description || "").length} chars)</label><textarea rows="3" className="vv-ta" value=${s.description || ""} onChange=${(e) => updateSec("seo", { description: e.target.value })} /></div>
+            `;
+        }
+      };
+
+      return html`
+        <div>
+          <div className="vv-card" style=${{ background: "linear-gradient(135deg,#091e33,#0a5c91 65%,#0795dc)", color: "#fff", border: "none", padding: 20 }}>
+            <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <h1 style=${{ margin: 0, fontSize: 20, fontWeight: 800, color: "#fff" }}>VidyaVista Homepage Studio (All 23 Sections)</h1>
+                <p style=${{ margin: "4px 0 0", fontSize: 12.5, color: "rgba(255,255,255,0.85)" }}>
+                  Show/Hide toggle, Style & Fonts, School Picker, Drag-reorder, Reset to default & Instant Save.
+                </p>
+              </div>
+              <div style=${{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" className="vv-btn" onClick=${() => setPreviewSec("all")}>Live Preview</button>
+                <a href="http://localhost:3000" target="_blank" rel="noreferrer" className="vv-btn">Open Local Site ↗</a>
+                <button type="button" className="vv-btn" style=${{ background: "#ec0e58", color: "#fff", border: "none" }} disabled=${busy} onClick=${saveAll}>
+                  ${busy ? "Saving..." : "Save All Sections"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          ${SECTIONS_META.map((m) => {
+            const sec = cfg[m.key] || {};
+            const isOpen = openKey === m.key;
+            const hasVisible = m.key !== "seo";
+            const isVis = sec.visible !== false;
+
+            return html`
+              <div key=${m.key} className="vv-card">
+                <div className="vv-acc-head" onClick=${() => setOpenKey(isOpen ? null : m.key)}>
+                  <div style=${{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style=${{ background: "#e0f2fe", color: "#0a5c91", fontSize: 11, fontWeight: 800, padding: "3px 9px", borderRadius: 99 }}>#${m.num}</span>
+                    <div>
+                      <div style=${{ fontSize: 14, fontWeight: 800, color: "#0b2a47" }}>${m.title}</div>
+                      <div style=${{ fontSize: 11.5, color: "#64748b" }}>${m.desc}</div>
+                    </div>
+                  </div>
+                  <div style=${{ display: "flex", alignItems: "center", gap: 8 }} onClick=${(e) => e.stopPropagation()}>
+                    ${hasVisible && html`
+                      <label style=${{ fontSize: 12, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 4, background: isVis ? "#dcfce7" : "#fee2e2", color: isVis ? "#166534" : "#991b1b", padding: "4px 10px", borderRadius: 99 }}>
+                        <input type="checkbox" checked=${isVis} onChange=${(e) => updateSec(m.key, { visible: e.target.checked })} />
+                        ${isVis ? "Shown" : "Hidden"}
+                      </label>
+                    `}
+                    <button type="button" className="vv-btn" onClick=${() => setPreviewSec(m.key)}>Preview</button>
+                    <button type="button" className="vv-btn vv-btn-warn" disabled=${busy} onClick=${() => resetSection(m.key)}>Reset</button>
+                    <button type="button" className="vv-btn vv-btn-pri" disabled=${busy} onClick=${() => saveSection(m.key)}>Save</button>
+                    <button type="button" className="vv-btn" onClick=${() => setOpenKey(isOpen ? null : m.key)}>${isOpen ? "▲" : "▼"}</button>
+                  </div>
+                </div>
+                ${isOpen && html`<div className="vv-acc-body">${renderSectionBody(m.key)}</div>`}
+              </div>
+            `;
+          })}
+
+          ${previewSec && html`
+            <div style=${{ position: "fixed", inset: 0, zIndex: 9998, background: "rgba(15,23,42,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
+              onClick=${() => setPreviewSec(null)}>
+              <div style=${{ background: "#fff", borderRadius: 16, maxWidth: 820, width: "100%", maxHeight: "85vh", overflow: "auto", padding: 24 }}
+                onClick=${(e) => e.stopPropagation()}>
+                <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                  <h3 style=${{ margin: 0, fontSize: 18, fontWeight: 800 }}>Live Preview: ${previewSec}</h3>
+                  <button type="button" className="vv-btn" onClick=${() => setPreviewSec(null)}>Close ✕</button>
+                </div>
+                ${previewSec === "all" ? html`
+                  <iframe src="http://localhost:3000" style=${{ width: "100%", height: "65vh", border: "1px solid #cbd5e1", borderRadius: 10 }} />
+                ` : html`
+                  <div style=${{ background: cfg[previewSec]?.style?.bgColor || "#f8fafc", padding: 24, borderRadius: 12, border: "1px solid #e2e8f0" }}>
+                    <h2 style=${{ margin: "0 0 8px", color: cfg[previewSec]?.style?.headingColor || "#0b2a47", fontFamily: cfg[previewSec]?.style?.headingFont || "inherit" }}>
+                      ${cfg[previewSec]?.heading || cfg[previewSec]?.title || cfg[previewSec]?.titleLine1 || previewSec}
+                    </h2>
+                    <p style=${{ margin: "0 0 14px", color: cfg[previewSec]?.style?.subtextColor || "#475569", fontFamily: cfg[previewSec]?.style?.bodyFont || "inherit" }}>
+                      ${cfg[previewSec]?.subtext || cfg[previewSec]?.subtitle || cfg[previewSec]?.description || cfg[previewSec]?.tagline || ""}
+                    </p>
+                    ${(cfg[previewSec]?.buttonText || cfg[previewSec]?.ctaText) && html`
+                      <span style=${{ display: "inline-block", padding: "8px 18px", borderRadius: 8, fontWeight: 700, fontSize: 13, background: cfg[previewSec]?.style?.buttonColor || "#0a5c91", color: cfg[previewSec]?.style?.buttonTextColor || "#fff" }}>
+                        ${cfg[previewSec]?.buttonText || cfg[previewSec]?.ctaText}
+                      </span>
+                    `}
+                  </div>
+                `}
+              </div>
+            </div>
+          `}
+
+          ${toast && html`<div className="vv-toast">${toast}</div>`}
+        </div>
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById("vv-hp-studio")).render(html`<${App} />`);
+  }
+  boot();
+})();
+</script>
+{% endverbatim %}
+{% endblock %}
