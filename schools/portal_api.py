@@ -642,6 +642,8 @@ def register_parent(request):
 
     try:
         from .email_studio import send_templated_email
+        from .superadmin_api import record_portal_password
+        record_portal_password(email, d.get("password") or "")
         send_templated_email("parent_registration", email, {"name": parent_name or "Parent"})
     except Exception:
         pass

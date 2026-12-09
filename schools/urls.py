@@ -1,5 +1,6 @@
 from django.urls import include, path
 from .listing_seo_admin import listing_seo_lookup
+from . import superadmin_api as SA
 from rest_framework.routers import DefaultRouter
 from . import admin_api as A
 from . import portal_api as P
@@ -66,6 +67,14 @@ urlpatterns = [
     path("admin/locations/<str:kind>/<slug:slug>", A.location_detail),
     path("admin/upload", A.upload),
     path("admin/search-autocomplete", A.search_autocomplete, name="admin_search_autocomplete"),
+    path("admin/sa/site-settings/", SA.sa_site_settings),
+    path("admin/sa/homepage/", SA.sa_homepage),
+    path("admin/sa/info-pages/", SA.sa_info_pages),
+    path("admin/sa/listing-seo/", SA.sa_listing_seo),
+    path("admin/sa/plans-coupons/", SA.sa_plans_coupons),
+    path("admin/sa/users/", SA.sa_users),
+    path("admin/sa/email-broadcast/", SA.sa_email_broadcast),
+    path("admin/sa/blogs/", SA.sa_blogs),
 
     # ---- Public API
         path("curated-rankings/", curated_ranking_list, name="curated_ranking_list"),
