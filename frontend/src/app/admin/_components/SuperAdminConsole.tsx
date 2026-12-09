@@ -241,14 +241,14 @@ export default function SuperAdminConsole() {
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  ["Total Schools", stats?.schools ?? "4,600+"],
-                  ["Active Enquiries", stats?.enquiries ?? enquiries.length],
+                  ["Total Schools", stats?.schools?.total ?? "4,600+"],
+                  ["Active Enquiries", stats?.enquiries?.total ?? enquiries.length],
                   ["Registered Owners", usersData.owners.length || "—"],
                   ["Active Plans", plansData.plans.length || "—"],
                 ].map(([lbl, val]) => (
                   <div key={String(lbl)} className="rounded-2xl border border-purple-100 bg-white p-5 shadow-sm">
                     <div className="text-xs font-bold uppercase text-slate-500">{lbl}</div>
-                    <div className="mt-2 text-2xl font-black text-[#4F1D85]">{val}</div>
+                    <div className="mt-2 text-2xl font-black text-[#4F1D85]">{typeof val === "object" && val !== null ? JSON.stringify(val) : val}</div>
                   </div>
                 ))}
               </div>
