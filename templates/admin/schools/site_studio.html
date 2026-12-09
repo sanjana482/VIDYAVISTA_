@@ -123,6 +123,7 @@
       const b = cfg.badges || {};
       const pr = cfg.profile || {};
       const au = cfg.auth || {};
+      const cp = cfg.colorPalette || {};
 
       const Card = ({ k, title, desc, children }) => html`
         <div className="vv-card">
@@ -170,6 +171,29 @@
               <${ImageUpload} label="Apple Touch Icon (180x180)" value=${si.appleIcon || ""} onChange=${(v) => upd("siteIdentity", { appleIcon: v })} />
               <${ImageUpload} label="Android / PWA Icon (512x512)" value=${si.pwaIcon || ""} onChange=${(v) => upd("siteIdentity", { pwaIcon: v })} />
               <${ImageUpload} label="Default OG Image" value=${si.ogImage || ""} onChange=${(v) => upd("siteIdentity", { ogImage: v })} />
+            </div>
+          <//>
+
+          <${Card} k="colorPalette" title="2. Website Colour Palette (Live Theme)" desc="Primary, Secondary, Accent, Navbar, Footer, Button & Page Background colours applied live across the website">
+            <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+              <${ColorBox} label="Primary Colour" value=${cp.primary || "#0A5C91"} onChange=${(v) => upd("colorPalette", { primary: v })} />
+              <${ColorBox} label="Secondary Colour" value=${cp.secondary || "#0795DC"} onChange=${(v) => upd("colorPalette", { secondary: v })} />
+              <${ColorBox} label="Accent / Badge Colour" value=${cp.accent || "#EC0E58"} onChange=${(v) => upd("colorPalette", { accent: v })} />
+              <${ColorBox} label="Navbar Background" value=${cp.navbarBg || "#FFFFFF"} onChange=${(v) => upd("colorPalette", { navbarBg: v })} />
+              <${ColorBox} label="Footer Background" value=${cp.footerBg || "#0B2A47"} onChange=${(v) => upd("colorPalette", { footerBg: v })} />
+              <${ColorBox} label="Button Background" value=${cp.buttonBg || "#0795DC"} onChange=${(v) => upd("colorPalette", { buttonBg: v })} />
+              <${ColorBox} label="Button Text Colour" value=${cp.buttonText || "#FFFFFF"} onChange=${(v) => upd("colorPalette", { buttonText: v })} />
+              <${ColorBox} label="Page Background" value=${cp.pageBg || "#FFFFFF"} onChange=${(v) => upd("colorPalette", { pageBg: v })} />
+            </div>
+            <div style=${{ borderRadius: 12, padding: 14, border: "1px solid #e2e8f0", background: cp.pageBg || "#FFFFFF" }}>
+              <div style=${{ fontSize: 11, fontWeight: 700, color: "#64748b", marginBottom: 8 }}>LIVE PALETTE PREVIEW</div>
+              <div style=${{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", borderRadius: 10, background: cp.navbarBg || "#FFFFFF", border: "1px solid #e2e8f0" }}>
+                <span style=${{ fontWeight: 800, color: cp.primary || "#0A5C91" }}>VidyaVista Heading</span>
+                <span style=${{ fontSize: 12, color: cp.secondary || "#0795DC", fontWeight: 700 }}>Secondary Link</span>
+                <span style=${{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: cp.accent || "#EC0E58", color: "#fff" }}>Featured Badge</span>
+                <span style=${{ fontSize: 12, fontWeight: 700, padding: "6px 14px", borderRadius: 8, background: cp.buttonBg || "#0795DC", color: cp.buttonText || "#FFFFFF" }}>Primary Button</span>
+                <span style=${{ fontSize: 11, padding: "4px 10px", borderRadius: 6, background: cp.footerBg || "#0B2A47", color: "#fff" }}>Footer Tone</span>
+              </div>
             </div>
           <//>
 

@@ -41,5 +41,3 @@ export_*.py
 make_review_csv.py
 check_counts.py
 *.csv
-src_backup*
-.env

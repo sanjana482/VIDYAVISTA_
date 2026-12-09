@@ -124,6 +124,16 @@ DEFAULT_SITE_SETTINGS = {
         "loginButton": "Sign In",
         "registerButton": "Create Account",
     },
+    "colorPalette": {
+        "primary": "#0A5C91",
+        "secondary": "#0795DC",
+        "accent": "#EC0E58",
+        "navbarBg": "#FFFFFF",
+        "footerBg": "#0B2A47",
+        "buttonBg": "#0795DC",
+        "buttonText": "#FFFFFF",
+        "pageBg": "#FFFFFF",
+    },
 }
 
 
@@ -139,7 +149,7 @@ def get_site_settings():
     )
     raw = page.sections if isinstance(page.sections, dict) else {}
     merged = copy.deepcopy(DEFAULT_SITE_SETTINGS)
-    for k in ("siteIdentity", "basicSettings", "emailSettings", "socialMedia", "counsellingModal", "badges", "profile", "auth"):
+    for k in ("siteIdentity", "basicSettings", "emailSettings", "socialMedia", "counsellingModal", "badges", "profile", "auth", "colorPalette"):
         if isinstance(raw.get(k), dict):
             merged[k].update(raw[k])
     if isinstance(raw.get("uiLabels"), list):
@@ -181,7 +191,7 @@ def site_studio_view(request):
             new_cfg = payload.get("config")
             if isinstance(new_cfg, dict):
                 merged = copy.deepcopy(DEFAULT_SITE_SETTINGS)
-                for k in ("siteIdentity", "basicSettings", "emailSettings", "socialMedia", "counsellingModal", "badges", "profile", "auth"):
+                for k in ("siteIdentity", "basicSettings", "emailSettings", "socialMedia", "counsellingModal", "badges", "profile", "auth", "colorPalette"):
                     if isinstance(new_cfg.get(k), dict):
                         merged[k].update(new_cfg[k])
                 if isinstance(new_cfg.get("uiLabels"), list):
