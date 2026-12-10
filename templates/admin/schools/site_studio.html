@@ -17,6 +17,10 @@
   .vv-btn-del { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
   .vv-row { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #f8fafc; margin-bottom: 10px; }
   .vv-toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; z-index: 9999; }
+  .vv-def-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; flex-wrap: wrap; }
+  .vv-def-hint { font-size: 11px; color: #64748b; line-height: 1.3; word-break: break-word; }
+  .vv-reset-btn { border: none; background: transparent; color: #0a5c91; font-size: 11px; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; flex-shrink: 0; }
+  .vv-reset-btn:hover { color: #ec0e58; }
 </style>
 {% endblock %}
 
@@ -27,6 +31,7 @@
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
 <script>
   window.__VV_SITE_CFG = {{ config_json|safe }};
+  window.__VV_SITE_DEFAULTS = {{ defaults_json|safe }};
   window.__VV_INIT_TAB = "{{ initial_tab|escapejs }}";
   window.__VV_CSRF = "{{ csrf_token }}";
 </script>
@@ -40,6 +45,35 @@
     }
     const { useState, useRef } = React;
     const html = htm.bind(React.createElement);
+
+    function getDef(path) {
+      let cur = window.__VV_SITE_DEFAULTS;
+      for (const p of path) {
+        if (cur == null) return "";
+        cur = cur[p];
+      }
+      return cur == null ? "" : cur;
+    }
+
+    function DefaultField({ label, value, defaultValue, onChange, type = "text", min, max, step, maxLength, style = {} }) {
+      const defStr = defaultValue === undefined || defaultValue === null ? "" : String(defaultValue);
+      const curStr = value === undefined || value === null ? "" : String(value);
+      const hasDef = defStr !== "";
+      const isDiff = hasDef && curStr !== defStr;
+      const ph = hasDef ? `Default: ${defStr}` : "";
+      return html`
+        <div style=${style}>
+          ${label && html`<label className="vv-lbl">${label}</label>`}
+          <input type=${type} min=${min} max=${max} step=${step} maxLength=${maxLength} className="vv-inp" value=${curStr} placeholder=${ph} onChange=${(e) => onChange(e.target.value)} />
+          ${hasDef && html`
+            <div className="vv-def-row">
+              <span className="vv-def-hint">Default: ${defStr}</span>
+              ${isDiff && html`<button type="button" className="vv-reset-btn" onClick=${() => onChange(defaultValue)}>Reset to default</button>`}
+            </div>
+          `}
+        </div>
+      `;
+    }
 
     function ImageUpload({ label, value, onChange, hint }) {
       const [busy, setBusy] = useState(false);
@@ -210,27 +244,23 @@
           <${Card} k="basicSettings" title="3. Basic Site Settings (Footer Copyright, GST & Category Phones)" desc="Auto-year domain copyright, GST %, category-wise phone numbers & separate Listing Call / WhatsApp numbers">
             <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
               <div>
-                <label className="vv-lbl">Domain / Brand Name in Footer Copyright</label>
-                <input className="vv-inp" value=${bs.domainName || ""} placeholder="VidyaVista" onChange=${(e) => upd("basicSettings", { domainName: e.target.value })} />
+                <${DefaultField} label="Domain / Brand Name in Footer Copyright" value=${bs.domainName} defaultValue=${getDef(["basicSettings","domainName"])} onChange=${(v) => upd("basicSettings", { domainName: v })} />
                 <div style=${{ fontSize: 11, color: "#64748b", marginTop: 4 }}>Preview: © ${new Date().getFullYear()} ${bs.domainName || "VidyaVista"}. All rights reserved.</div>
               </div>
-              <div>
-                <label className="vv-lbl">Tax / GST (%)</label>
-                <input type="number" min="0" max="50" step="0.5" className="vv-inp" value=${bs.gstPercent ?? 18} onChange=${(e) => upd("basicSettings", { gstPercent: Number(e.target.value) })} />
-              </div>
-              <div><label className="vv-lbl">Boarding School Contact Number</label><input className="vv-inp" value=${bs.boardingPhone || ""} onChange=${(e) => upd("basicSettings", { boardingPhone: e.target.value })} /></div>
-              <div><label className="vv-lbl">Day School Contact Number</label><input className="vv-inp" value=${bs.dayPhone || ""} onChange=${(e) => upd("basicSettings", { dayPhone: e.target.value })} /></div>
-              <div><label className="vv-lbl">Play School Contact Number</label><input className="vv-inp" value=${bs.playPhone || ""} onChange=${(e) => upd("basicSettings", { playPhone: e.target.value })} /></div>
-              <div><label className="vv-lbl">Listing Page Call Number</label><input className="vv-inp" value=${bs.listingCallNumber || ""} onChange=${(e) => upd("basicSettings", { listingCallNumber: e.target.value })} /></div>
-              <div><label className="vv-lbl">Listing Page WhatsApp Number</label><input className="vv-inp" value=${bs.listingWhatsappNumber || ""} onChange=${(e) => upd("basicSettings", { listingWhatsappNumber: e.target.value })} /></div>
+              <${DefaultField} type="number" min="0" max="50" step="0.5" label="Tax / GST (%)" value=${bs.gstPercent ?? 18} defaultValue=${getDef(["basicSettings","gstPercent"])} onChange=${(v) => upd("basicSettings", { gstPercent: Number(v) })} />
+              <${DefaultField} label="Boarding School Contact Number" value=${bs.boardingPhone} defaultValue=${getDef(["basicSettings","boardingPhone"])} onChange=${(v) => upd("basicSettings", { boardingPhone: v })} />
+              <${DefaultField} label="Day School Contact Number" value=${bs.dayPhone} defaultValue=${getDef(["basicSettings","dayPhone"])} onChange=${(v) => upd("basicSettings", { dayPhone: v })} />
+              <${DefaultField} label="Play School Contact Number" value=${bs.playPhone} defaultValue=${getDef(["basicSettings","playPhone"])} onChange=${(v) => upd("basicSettings", { playPhone: v })} />
+              <${DefaultField} label="Listing Page Call Number" value=${bs.listingCallNumber} defaultValue=${getDef(["basicSettings","listingCallNumber"])} onChange=${(v) => upd("basicSettings", { listingCallNumber: v })} />
+              <${DefaultField} label="Listing Page WhatsApp Number" value=${bs.listingWhatsappNumber} defaultValue=${getDef(["basicSettings","listingWhatsappNumber"])} onChange=${(v) => upd("basicSettings", { listingWhatsappNumber: v })} />
             </div>
           <//>
 
           <${Card} k="emailSettings" title="4. Email Settings (To, From & Lead Email)" desc="Configure sender, admin recipient and lead notification email addresses">
             <div className="vv-grid-3">
-              <div><label className="vv-lbl">From Email</label><input type="email" className="vv-inp" value=${es.fromEmail || ""} onChange=${(e) => upd("emailSettings", { fromEmail: e.target.value })} /></div>
-              <div><label className="vv-lbl">To Email</label><input type="email" className="vv-inp" value=${es.toEmail || ""} onChange=${(e) => upd("emailSettings", { toEmail: e.target.value })} /></div>
-              <div><label className="vv-lbl">Lead Email</label><input type="email" className="vv-inp" value=${es.leadEmail || ""} onChange=${(e) => upd("emailSettings", { leadEmail: e.target.value })} /></div>
+              <${DefaultField} type="email" label="From Email" value=${es.fromEmail} defaultValue=${getDef(["emailSettings","fromEmail"])} onChange=${(v) => upd("emailSettings", { fromEmail: v })} />
+              <${DefaultField} type="email" label="To Email" value=${es.toEmail} defaultValue=${getDef(["emailSettings","toEmail"])} onChange=${(v) => upd("emailSettings", { toEmail: v })} />
+              <${DefaultField} type="email" label="Lead Email" value=${es.leadEmail} defaultValue=${getDef(["emailSettings","leadEmail"])} onChange=${(v) => upd("emailSettings", { leadEmail: v })} />
             </div>
           <//>
 
@@ -275,11 +305,11 @@
 
           <${Card} k="counsellingModal" title="3. Free Counselling Form (Modal)" desc="Badge, Title, Subtitle, Header Colours, Fields, Class/Board Options, City Chips, Button & Notifications">
             <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
-              <div><label className="vv-lbl">Badge Text</label><input className="vv-inp" value=${cm.badge || ""} onChange=${(e) => upd("counsellingModal", { badge: e.target.value })} /></div>
-              <div><label className="vv-lbl">Modal Title</label><input className="vv-inp" value=${cm.title || ""} onChange=${(e) => upd("counsellingModal", { title: e.target.value })} /></div>
-              <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${cm.buttonText || ""} onChange=${(e) => upd("counsellingModal", { buttonText: e.target.value })} /></div>
+              <${DefaultField} label="Badge Text" value=${cm.badge} defaultValue=${getDef(["counsellingModal","badge"])} onChange=${(v) => upd("counsellingModal", { badge: v })} />
+              <${DefaultField} label="Modal Title" value=${cm.title} defaultValue=${getDef(["counsellingModal","title"])} onChange=${(v) => upd("counsellingModal", { title: v })} />
+              <${DefaultField} label="Button Text" value=${cm.buttonText} defaultValue=${getDef(["counsellingModal","buttonText"])} onChange=${(v) => upd("counsellingModal", { buttonText: v })} />
             </div>
-            <div style=${{ marginBottom: 12 }}><label className="vv-lbl">Subtitle</label><input className="vv-inp" value=${cm.subtitle || ""} onChange=${(e) => upd("counsellingModal", { subtitle: e.target.value })} /></div>
+            <${DefaultField} style=${{ marginBottom: 12 }} label="Subtitle" value=${cm.subtitle} defaultValue=${getDef(["counsellingModal","subtitle"])} onChange=${(v) => upd("counsellingModal", { subtitle: v })} />
             <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
               <${ColorBox} label="Header Gradient Start" value=${cm.headerColor1 || "#091E33"} onChange=${(v) => upd("counsellingModal", { headerColor1: v })} />
               <${ColorBox} label="Header Gradient End" value=${cm.headerColor2 || "#0795DC"} onChange=${(v) => upd("counsellingModal", { headerColor2: v })} />
@@ -387,31 +417,31 @@
               </div>
             </div>
             <div className="vv-grid-2">
-              <div><label className="vv-lbl">About Heading Prefix</label><input className="vv-inp" value=${pr.aboutHeadingPrefix || ""} onChange=${(e) => upd("profile", { aboutHeadingPrefix: e.target.value })} /></div>
-              <div><label className="vv-lbl">"Good to know:" Label</label><input className="vv-inp" value=${pr.goodToKnowLabel || ""} onChange=${(e) => upd("profile", { goodToKnowLabel: e.target.value })} /></div>
-              <div><label className="vv-lbl">"Source:" Label</label><input className="vv-inp" value=${pr.sourceLabel || ""} onChange=${(e) => upd("profile", { sourceLabel: e.target.value })} /></div>
-              <div><label className="vv-lbl">Facilities Heading</label><input className="vv-inp" value=${pr.facilitiesHeading || ""} onChange=${(e) => upd("profile", { facilitiesHeading: e.target.value })} /></div>
-              <div><label className="vv-lbl">Facilities Subtitle</label><input className="vv-inp" value=${pr.facilitiesSubtitle || ""} onChange=${(e) => upd("profile", { facilitiesSubtitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">Admission Process Heading</label><input className="vv-inp" value=${pr.admissionHeading || ""} onChange=${(e) => upd("profile", { admissionHeading: e.target.value })} /></div>
-              <div><label className="vv-lbl">Contact & Location Heading</label><input className="vv-inp" value=${pr.contactHeading || ""} onChange=${(e) => upd("profile", { contactHeading: e.target.value })} /></div>
-              <div><label className="vv-lbl">Photos Heading</label><input className="vv-inp" value=${pr.photosHeading || ""} onChange=${(e) => upd("profile", { photosHeading: e.target.value })} /></div>
-              <div><label className="vv-lbl">FAQs Heading Prefix</label><input className="vv-inp" value=${pr.faqsHeadingPrefix || ""} onChange=${(e) => upd("profile", { faqsHeadingPrefix: e.target.value })} /></div>
-              <div><label className="vv-lbl">Similar Schools Heading</label><input className="vv-inp" value=${pr.similarHeading || ""} onChange=${(e) => upd("profile", { similarHeading: e.target.value })} /></div>
+              <${DefaultField} label="About Heading Prefix" value=${pr.aboutHeadingPrefix} defaultValue=${getDef(["profile","aboutHeadingPrefix"])} onChange=${(v) => upd("profile", { aboutHeadingPrefix: v })} />
+              <${DefaultField} label='"Good to know:" Label' value=${pr.goodToKnowLabel} defaultValue=${getDef(["profile","goodToKnowLabel"])} onChange=${(v) => upd("profile", { goodToKnowLabel: v })} />
+              <${DefaultField} label='"Source:" Label' value=${pr.sourceLabel} defaultValue=${getDef(["profile","sourceLabel"])} onChange=${(v) => upd("profile", { sourceLabel: v })} />
+              <${DefaultField} label="Facilities Heading" value=${pr.facilitiesHeading} defaultValue=${getDef(["profile","facilitiesHeading"])} onChange=${(v) => upd("profile", { facilitiesHeading: v })} />
+              <${DefaultField} label="Facilities Subtitle" value=${pr.facilitiesSubtitle} defaultValue=${getDef(["profile","facilitiesSubtitle"])} onChange=${(v) => upd("profile", { facilitiesSubtitle: v })} />
+              <${DefaultField} label="Admission Process Heading" value=${pr.admissionHeading} defaultValue=${getDef(["profile","admissionHeading"])} onChange=${(v) => upd("profile", { admissionHeading: v })} />
+              <${DefaultField} label="Contact & Location Heading" value=${pr.contactHeading} defaultValue=${getDef(["profile","contactHeading"])} onChange=${(v) => upd("profile", { contactHeading: v })} />
+              <${DefaultField} label="Photos Heading" value=${pr.photosHeading} defaultValue=${getDef(["profile","photosHeading"])} onChange=${(v) => upd("profile", { photosHeading: v })} />
+              <${DefaultField} label="FAQs Heading Prefix" value=${pr.faqsHeadingPrefix} defaultValue=${getDef(["profile","faqsHeadingPrefix"])} onChange=${(v) => upd("profile", { faqsHeadingPrefix: v })} />
+              <${DefaultField} label="Similar Schools Heading" value=${pr.similarHeading} defaultValue=${getDef(["profile","similarHeading"])} onChange=${(v) => upd("profile", { similarHeading: v })} />
             </div>
           <//>
 
           <${Card} k="auth" title="6. Login & Register Copy (Parent & School Owner)" desc="Customize headings, subtitles & CTA labels on /login">
             <div className="vv-grid-2">
-              <div><label className="vv-lbl">Parent Login Title</label><input className="vv-inp" value=${au.parentLoginTitle || ""} onChange=${(e) => upd("auth", { parentLoginTitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">Parent Login Subtitle</label><input className="vv-inp" value=${au.parentLoginSubtitle || ""} onChange=${(e) => upd("auth", { parentLoginSubtitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">Parent Register Title</label><input className="vv-inp" value=${au.parentRegisterTitle || ""} onChange=${(e) => upd("auth", { parentRegisterTitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">Parent Register Subtitle</label><input className="vv-inp" value=${au.parentRegisterSubtitle || ""} onChange=${(e) => upd("auth", { parentRegisterSubtitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">School Owner Login Title</label><input className="vv-inp" value=${au.schoolLoginTitle || ""} onChange=${(e) => upd("auth", { schoolLoginTitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">School Owner Login Subtitle</label><input className="vv-inp" value=${au.schoolLoginSubtitle || ""} onChange=${(e) => upd("auth", { schoolLoginSubtitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">School Owner Register Title</label><input className="vv-inp" value=${au.schoolRegisterTitle || ""} onChange=${(e) => upd("auth", { schoolRegisterTitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">School Owner Register Subtitle</label><input className="vv-inp" value=${au.schoolRegisterSubtitle || ""} onChange=${(e) => upd("auth", { schoolRegisterSubtitle: e.target.value })} /></div>
-              <div><label className="vv-lbl">CAPTCHA Label</label><input className="vv-inp" value=${au.captchaLabel || ""} onChange=${(e) => upd("auth", { captchaLabel: e.target.value })} /></div>
-              <div><label className="vv-lbl">Sign In Button Text</label><input className="vv-inp" value=${au.loginButton || ""} onChange=${(e) => upd("auth", { loginButton: e.target.value })} /></div>
+              <${DefaultField} label="Parent Login Title" value=${au.parentLoginTitle} defaultValue=${getDef(["auth","parentLoginTitle"])} onChange=${(v) => upd("auth", { parentLoginTitle: v })} />
+              <${DefaultField} label="Parent Login Subtitle" value=${au.parentLoginSubtitle} defaultValue=${getDef(["auth","parentLoginSubtitle"])} onChange=${(v) => upd("auth", { parentLoginSubtitle: v })} />
+              <${DefaultField} label="Parent Register Title" value=${au.parentRegisterTitle} defaultValue=${getDef(["auth","parentRegisterTitle"])} onChange=${(v) => upd("auth", { parentRegisterTitle: v })} />
+              <${DefaultField} label="Parent Register Subtitle" value=${au.parentRegisterSubtitle} defaultValue=${getDef(["auth","parentRegisterSubtitle"])} onChange=${(v) => upd("auth", { parentRegisterSubtitle: v })} />
+              <${DefaultField} label="School Owner Login Title" value=${au.schoolLoginTitle} defaultValue=${getDef(["auth","schoolLoginTitle"])} onChange=${(v) => upd("auth", { schoolLoginTitle: v })} />
+              <${DefaultField} label="School Owner Login Subtitle" value=${au.schoolLoginSubtitle} defaultValue=${getDef(["auth","schoolLoginSubtitle"])} onChange=${(v) => upd("auth", { schoolLoginSubtitle: v })} />
+              <${DefaultField} label="School Owner Register Title" value=${au.schoolRegisterTitle} defaultValue=${getDef(["auth","schoolRegisterTitle"])} onChange=${(v) => upd("auth", { schoolRegisterTitle: v })} />
+              <${DefaultField} label="School Owner Register Subtitle" value=${au.schoolRegisterSubtitle} defaultValue=${getDef(["auth","schoolRegisterSubtitle"])} onChange=${(v) => upd("auth", { schoolRegisterSubtitle: v })} />
+              <${DefaultField} label="CAPTCHA Label" value=${au.captchaLabel} defaultValue=${getDef(["auth","captchaLabel"])} onChange=${(v) => upd("auth", { captchaLabel: v })} />
+              <${DefaultField} label="Sign In Button Text" value=${au.loginButton} defaultValue=${getDef(["auth","loginButton"])} onChange=${(v) => upd("auth", { loginButton: v })} />
             </div>
           <//>
 

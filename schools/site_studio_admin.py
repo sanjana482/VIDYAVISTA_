@@ -207,6 +207,7 @@ def site_studio_view(request):
         **admin.site.each_context(request),
         "title": "Site & Global Settings Studio (Favicon, UI Labels, Counselling Form, Badges, Profile & Auth)",
         "config_json": json.dumps(cfg),
+        "defaults_json": json.dumps(DEFAULT_SITE_SETTINGS),
         "initial_tab": (request.GET.get("tab") or "siteIdentity").strip(),
     }
     return render(request, "admin/schools/site_studio.html", context)
