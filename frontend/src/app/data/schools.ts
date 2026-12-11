@@ -13,6 +13,7 @@ export type School = {
   gender: "Co-ed" | "Girls" | "Boys";
   rating: number;
   reviews: number;
+  views?: number;
   fee: number; // annual tuition in INR
   feeMin?: number;
   feeMax?: number;
