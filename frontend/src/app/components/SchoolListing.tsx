@@ -17,6 +17,7 @@ import {
 } from "../lib/preferences";
 import { schoolPath } from "../lib/seo";
 import { typePath } from "../lib/links";
+import { formatViews } from "../lib/formatViews";
 import { classList, feeSlabs } from "../data/profile";
 import LocationReviews from "./LocationReviews";
 import { APPLIED_EVENT } from "./PlaceHeading";
@@ -27,24 +28,9 @@ import ApplyModal from "./profile/ApplyModal";
 import CornerRibbon from "./CornerRibbon";
 import AdmissionBadge from "./AdmissionBadge";
 import SchoolSkeletonCard from "./SchoolSkeletonCard";
-
 import Watermark from "./Watermark";
 
-
 const PAGE_SIZE = 5;
-
-/** 1 2 3 … 50 51 style: first 2, last 2 and the pages around the current one */
-function pageList(current: number, total: number): (number | "…")[] {
-  const wanted = [1, 2, current - 1, current, current + 1, total - 1, total]
-    .filter((p) => p >= 1 && p <= total);
-  const sorted = Array.from(new Set(wanted)).sort((a, b) => a - b);
-  const out: (number | "…")[] = [];
-  sorted.forEach((p, i) => {
-    if (i > 0 && p - sorted[i - 1] > 1) out.push("…");
-    out.push(p);
-  });
-  return out;
-}
 
 type Filters = {
   q: string;
@@ -73,6 +59,7 @@ function filtersFromPref(pref: Preference): Filters {
     city: isBoardingType(pref.type) ? [] : loc,
   };
 }
+
 const FEE_PRESETS = [
   { label: "Below ₹50,000", max: "50000" },
   { label: "Below ₹1 lakh", max: "100000" },
@@ -235,7 +222,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     [params]
   );
   const hasUrlFilter = URL_FILTER_KEYS.some((k) => params.get(k));
-  // opened on a clean URL like /day-schools/pune: keep that URL as it is
   const fixedRoute = !!initial && Object.values(initial).some(Boolean);
 
   // choosing a city also selects its state; choosing a state drops a city of another state
@@ -280,13 +266,9 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     return () => clearTimeout(t);
   }, [applied, sort, page]);
 
-  // Filters come from (1) the URL, or (2) when the URL has none, from the saved cookie
-  // (what the user selected on Home last time). This is what pre-selects Mumbai + Day School.
-   // URL se aaye filters ek baar apply hote hain, phir URL saaf kar dete hain
   const cleaned = useRef(false);
 
   useEffect(() => {
-    // URL abhi saaf kiya gaya hai -> jo filters lage hain wahi rakho
     if (!hasUrlFilter && cleaned.current) {
       cleaned.current = false;
       return;
@@ -302,11 +284,9 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     setPage(1);
 
     if (hasUrlFilter) {
-      // refresh par bhi yaad rahe, isliye cookie mein save
       if (next.type.length === 1) syncCookie(next);
       else clearPreference();
 
-      // ?type= ?city= ... hata do aur saaf URL dikhao (jaise /day-schools/pune)
       if (!fixedRoute) {
         cleaned.current = true;
         const sp = new URLSearchParams(window.location.search);
@@ -320,12 +300,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromUrlN, hasUrlFilter]);
 
-  // type + one place and nothing else  ->  /day-schools/pune ; otherwise plain /schools
   function cleanPathFor(f: Filters) {
     const place = f.city[0] || f.state[0];
     const only = f.type.length === 1 && place && !f.board.length && !f.gender.length && !f.cls.length && !f.min && !f.max && !f.q;
     return only ? typePath(f.type[0], place) : "/schools";
   }
+
   function syncUrl(f: Filters) {
     const path = cleanPathFor(f);
     if (window.location.pathname === path) return;
@@ -334,7 +314,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     window.setTimeout(() => { cleaned.current = false; }, 400);
   }
 
-  // Remember the choice made in the filters so the next visit starts from the same place.
   function syncCookie(f: Filters) {
     if (f.type.length !== 1) return;
     const heroType = toHeroType(f.type[0]);
@@ -383,7 +362,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
       return next;
     });
 
-  // tell Hero / FAQ / Footer which state or city is being shown (they change title, text, photos, links)
   useEffect(() => {
     const city = applied.city[0];
     const state = applied.state[0];
@@ -399,7 +377,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     ? "Schools for You"
     : `${applied.board[0] ? `${BOARD_LABEL[applied.board[0]] ?? applied.board[0]} ` : ""}${typeName ? `${typeName}s` : "Schools"}${place ? ` in ${place}` : ""}`;
 
-  // links like "Day Schools in Nashik" (Related links) change the filters here instead of opening a new page
   useEffect(() => {
     const on = (e: Event) => {
       const d = ((e as CustomEvent).detail ?? {}) as Partial<Record<"type" | "state" | "city" | "board", string>>;
@@ -421,7 +398,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schools]);
 
-  // schools whose class range includes the chosen class
   const offersClass = (sc: School, cls: string) => classList(sc).some((c) => c.cls === cls);
 
   const activeCount =
@@ -434,7 +410,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     draft.cls.length +
     (draft.min || draft.max ? 1 : 0);
 
-  // no page scroll behind the open filter panel (phones)
   useEffect(() => {
     if (!showFilters) return;
     const prev = document.body.style.overflow;
@@ -442,8 +417,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     return () => { document.body.style.overflow = prev; };
   }, [showFilters]);
 
-  // A visitor must choose day or boarding first, and day / play schools also need a city (or state).
-  // Without that we show a prompt instead of every school in India.
   const needsChoice =
     !applied.q &&
     (!applied.type.length || (applied.type[0] !== "Boarding School" && !applied.city.length && !applied.state.length));
@@ -467,13 +440,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
         s.fee >= min &&
         s.fee <= max
     );
-    // "Recommended": Boarding schools first, then Play School, then Day (stable, API order kept inside each group)
     if (sort === "recommended") list.sort((a, b) => typeRank(a.type) - typeRank(b.type));
     if (sort === "rating") list.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
     if (sort === "fee-low") list.sort((a, b) => a.fee - b.fee);
     if (sort === "fee-high") list.sort((a, b) => b.fee - a.fee);
     return list;
-  }, [applied, sort, needsChoice]);
+  }, [applied, sort, needsChoice, schools]);
 
   const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -485,7 +457,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     setPage(1);
     setShowFilters(false);
 
-    // If state or city changed and this is a place route, navigate smoothly
     const newPlace = draft.city[0] || draft.state[0];
     const oldPlace = applied.city[0] || applied.state[0];
     if (newPlace && oldPlace && newPlace.toLowerCase() !== oldPlace.toLowerCase()) {
@@ -497,8 +468,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     syncUrl(draft);
     document.getElementById("results")?.scrollIntoView({ behavior: "smooth" });
   }
-  // "Clear all" removes board / gender / fees / class ... but keeps the school type (and the city for day / play schools),
-  // so it never turns into "every school in India".
+
   function clearAll() {
     const type = applied.type.slice(0, 1);
     const keepPlace = type.length > 0 && type[0] !== "Boarding School";
@@ -509,10 +479,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
     syncCookie(base);
     syncUrl(base);
   }
+
   function goTo(p: number) {
     setPage(p);
     document.getElementById("results")?.scrollIntoView({ behavior: "smooth" });
   }
+
   function toggleCompare(id: number) {
     setCompare((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < 3 ? [...c, id] : c));
   }
@@ -522,8 +494,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   const isDay = activeType === "Day School";
   const isPlay = activeType === "Play School";
 
-  // Base pool of schools for counts based strictly on active school type:
-  // Boarding counts only boarding schools, Day counts only day schools!
   const typeScopedSchools = useMemo(() => {
     if (isBoarding) return schools.filter((s) => s.type === "Boarding School");
     if (isDay) return schools.filter((s) => s.type === "Day School");
@@ -580,8 +550,8 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
 
   return (
     <section id="results" data-page="listing" className="relative z-10 scroll-mt-24 bg-white py-6 sm:py-8">
-        <div className="mx-auto grid max-w-[1720px] grid-cols-[minmax(0,1fr)] gap-6 px-4 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)] lg:px-8 xl:px-12">
-          {/* ---------- Filters ---------- */}
+      <div className="mx-auto grid max-w-[1720px] grid-cols-[minmax(0,1fr)] gap-6 px-4 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[300px_minmax(0,1fr)] lg:px-8 xl:px-12">
+        {/* ---------- Filters ---------- */}
         <aside>
           {/* Mobile trigger button */}
           <button
@@ -755,7 +725,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
             </div>
           </div>
 
-          {/* Mobile Full-Screen Sticky Drawer Portal (mounted to document.body, z-[250]) */}
+          {/* Mobile Full-Screen Sticky Drawer Portal */}
           {mounted && showFilters && createPortal(
             <div className="fixed inset-0 z-[250] flex flex-col justify-end bg-black/60 backdrop-blur-sm lg:hidden">
               <div
@@ -763,7 +733,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                 onClick={() => setShowFilters(false)}
               />
               <div className="relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl overflow-hidden animate-fadeIn">
-                {/* Header: sticky top */}
                 <div className="shrink-0 border-b border-[#E1E7EE] bg-white px-5 pt-3 pb-3.5">
                   <div className="mx-auto mb-2.5 h-1.5 w-12 rounded-full bg-[#CBD5E1]" />
                   <div className="flex items-center justify-between gap-3">
@@ -795,7 +764,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                   </div>
                 </div>
 
-                {/* Body: scrollable */}
                 <div className="flex-1 overflow-y-auto px-5 py-4 space-y-1">
                   {isBoarding || (!isDay && !isPlay) ? (
                     <>
@@ -923,7 +891,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                   </FilterGroup>
                 </div>
 
-                {/* Footer: ALWAYS PINNED AND VISIBLE WITH APPLY BUTTON */}
                 <div className="shrink-0 border-t border-[#E1E7EE] bg-white p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(11,42,71,0.12)]">
                   <button
                     type="button"
@@ -941,7 +908,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
 
         {/* ---------- Results ---------- */}
         <div className="min-w-0">
-  <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#0B2A47]">{heading}</h2>
               <p className="mt-1 text-sm text-[#707E8F]">
@@ -991,141 +958,176 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                 </button>
               </div>
             ) : (
-              visible.map((s) => (
-              <article
-                key={s.id}
-                className="vv-ribbon-host vv-card group relative min-w-0 overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white p-3.5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-transparent hover:shadow-xl hover:shadow-[#0795DC]/15 sm:p-4"
-              >
-                {/* 1. flowing gradient border */}
-                <span aria-hidden className="vv-card-ring" />
-                {/* 2. glowing pill on the left edge, grows from the centre */}
-                <span aria-hidden className="pointer-events-none absolute left-0 top-1/2 h-0 w-1.5 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#EC0E58] to-[#0795DC] opacity-0 shadow-[0_0_14px_rgba(236,14,88,0.55)] transition-all duration-500 ease-out group-hover:h-3/5 group-hover:opacity-100" />
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[240px_minmax(0,1fr)] xl:min-h-[190px] xl:grid-cols-[260px_minmax(0,1fr)_230px] 2xl:grid-cols-[270px_minmax(0,1fr)_240px]">
-                  {/* Photo: Single Cover Image */}
-                  <div className="relative h-44 w-full overflow-hidden rounded-xl bg-[#E6F4FC] md:h-full md:min-h-[190px]">
-                    <img src={s.image} alt={`${s.name} campus`} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110" />
-                    <Watermark />
-                    {s.isFeatured && <CornerRibbon label="Featured" radius="1rem" />}
-                    {s.verified && (
-                      <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg bg-[#0F7A3D] px-3 py-1.5 text-xs font-extrabold text-white shadow-md">
-                        <Icon name="check" className="h-3.5 w-3.5 text-white" />
-                        Verified
-                      </span>
-                    )}
-                    {s.topRated && (
-                      <span className={`absolute left-3 ${s.isFeatured || s.verified ? "bottom-3" : "top-3"} rounded-lg bg-[#0795DC] px-3 py-1.5 text-xs font-extrabold text-white shadow`}>
-                        <span className="inline-flex items-center gap-1"><Icon name="star" filled className="h-3.5 w-3.5" /> Top rated</span>
-                      </span>
-                    )}
-                    <span className="absolute bottom-3 right-3 rounded-lg bg-[#0B2A47]/85 px-2.5 py-1.5 text-xs font-bold text-white">
-                      <Icon name="camera" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /> {s.photos} photos
-                    </span>
-                  </div>
-
-                  {/* Details */}
-                  <div className="flex min-w-0 flex-col justify-between py-0.5">
-                    <div>
-                      <h3 className="text-base font-extrabold leading-snug text-[#0B2A47] sm:text-lg" title={s.name}>
-                        <Link href={schoolPath(s)} className="transition-colors duration-300 group-hover:text-[#0A7BBF]">{s.name}</Link>
-                      </h3>
-                      <p className="mt-1.5 line-clamp-1 text-sm text-[#707E8F]">
-                        <Icon name="mapPin" className="mr-1 inline h-4 w-4 text-[#EC0E58]" /> {s.area}, {s.city === "Delhi" ? "New Delhi" : s.city}
-                      </p>
-                    </div>
-                    <div className="mt-3">
-                      <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                        <span className="rounded-lg bg-[#E1F1FA] px-3 py-1.5 text-xs font-extrabold text-[#0A5C91]">{BOARD_LABEL[s.board] ?? (s.board === "No Board" || s.board === "IB" ? "IB Board" : s.board)}</span>
-                        <AdmissionBadge school={s} />
-                        <span className="text-xs font-medium text-[#5C6A7B]">{s.grades}</span>
+              visible.map((s) => {
+                const viewsCount = Number((s as School & { views?: number }).views ?? 0);
+                return (
+                  <article
+                    key={s.id}
+                    className="vv-ribbon-host vv-card group relative min-w-0 overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white p-3.5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-transparent hover:shadow-xl hover:shadow-[#0795DC]/15 sm:p-4"
+                  >
+                    <span aria-hidden className="vv-card-ring" />
+                    <span aria-hidden className="pointer-events-none absolute left-0 top-1/2 h-0 w-1.5 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#EC0E58] to-[#0795DC] opacity-0 shadow-[0_0_14px_rgba(236,14,88,0.55)] transition-all duration-500 ease-out group-hover:h-3/5 group-hover:opacity-100" />
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[240px_minmax(0,1fr)] xl:min-h-[190px] xl:grid-cols-[260px_minmax(0,1fr)_230px] 2xl:grid-cols-[270px_minmax(0,1fr)_240px]">
+                      {/* Photo: Single Cover Image */}
+                      <div className="relative h-44 w-full overflow-hidden rounded-xl bg-[#E6F4FC] md:h-full md:min-h-[190px]">
+                        <img src={s.image} alt={`${s.name} campus`} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110" />
+                        <Watermark />
+                        {s.isFeatured && <CornerRibbon label="Featured" radius="1rem" />}
+                        {s.verified && (
+                          <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg bg-[#0F7A3D] px-3 py-1.5 text-xs font-extrabold text-white shadow-md">
+                            <Icon name="check" className="h-3.5 w-3.5 text-white" />
+                            Verified
+                          </span>
+                        )}
+                        {s.topRated && (
+                          <span className={`absolute left-3 ${s.isFeatured || s.verified ? "bottom-3" : "top-3"} rounded-lg bg-[#0795DC] px-3 py-1.5 text-xs font-extrabold text-white shadow`}>
+                            <span className="inline-flex items-center gap-1"><Icon name="star" filled className="h-3.5 w-3.5" /> Top rated</span>
+                          </span>
+                        )}
+                        <span className="absolute bottom-3 right-3 rounded-lg bg-[#0B2A47]/85 px-2.5 py-1.5 text-xs font-bold text-white">
+                          <Icon name="camera" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /> {s.photos} photos
+                        </span>
                       </div>
-                      <p className="mt-2.5 text-xs font-medium text-[#5C6A7B]">{s.type} · {s.gender}</p>
-                    </div>
-                  </div>
 
-                  {/* Price + actions */}
-                  <div className="flex flex-col border-t border-[#E1E7EE] pt-5 md:col-span-2 xl:col-span-1 xl:justify-between xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0 xl:text-right">
-                    <div className="flex items-center justify-between xl:flex-col xl:items-end xl:gap-1">
-                      {s.reviews > 0 ? (
-                        <>
-                          <span className="rounded-lg bg-[#FDE8EF] px-3 py-1.5 text-sm font-extrabold text-[#C8104F]"><Icon name="star" filled className="mr-1 inline h-4 w-4 align-[-2px]" />{s.rating} / 5</span>
-                          <Link href={`${schoolPath(s)}/reviews`} className="text-xs text-[#5C6A7B] underline underline-offset-2 hover:text-[#0A7BBF]">{s.reviews} parent reviews</Link>
-                        </>
-                      ) : (
-                        <Link href={`${schoolPath(s)}/reviews`} className="text-xs text-[#5C6A7B] underline underline-offset-2 hover:text-[#0A7BBF]">No reviews yet</Link>
-                      )}
-                    </div>
-                    <div className="mt-4 xl:mt-0">
-                      {s.fee > 0 ? (
-                        <>
-                          <p className="text-xs text-[#707E8F]">Annual tuition from</p>
-                          <p className="text-2xl font-extrabold text-[#0B2A47]">{formatFee(s.fee)}</p>
-                          <p className="text-xs text-[#8896A6]">per year · indicative</p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-xs text-[#707E8F]">Annual tuition</p>
-                          <p className="text-2xl font-extrabold text-[#0A5C91]">Beginning Soon</p>
-                          <p className="text-xs text-[#8896A6]">Fee structure updating</p>
-                        </>
-                      )}
-                    </div>
-                    <a
-                      href={`tel:${s.phone}`}
-                      className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-[#0795DC] px-3 text-xs sm:text-[13px] font-extrabold text-[#0A7BBF] transition hover:bg-[#0795DC] hover:text-white xl:mt-0"
-                    >
-                      <Icon name="phone" className="h-4 w-4" /> Call Now
-                    </a>
-                  </div>
-                </div>
+                      {/* Details */}
+                      <div className="flex min-w-0 flex-col justify-between py-0.5">
+                        <div>
+                          <h3 className="text-base font-extrabold leading-snug text-[#0B2A47] sm:text-lg" title={s.name}>
+                            <Link href={schoolPath(s)} className="transition-colors duration-300 group-hover:text-[#0A7BBF]">{s.name}</Link>
+                          </h3>
+                          <p className="mt-1.5 line-clamp-1 text-sm text-[#707E8F]">
+                            <Icon name="mapPin" className="mr-1 inline h-4 w-4 text-[#EC0E58]" /> {s.area}, {s.city === "Delhi" ? "New Delhi" : s.city}
+                          </p>
+                        </div>
+                        <div className="mt-3">
+                          <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                            <span className="rounded-lg bg-[#E1F1FA] px-3 py-1.5 text-xs font-extrabold text-[#0A5C91]">{BOARD_LABEL[s.board] ?? (s.board === "No Board" || s.board === "IB" ? "IB Board" : s.board)}</span>
+                            <AdmissionBadge school={s} />
+                            <span className="text-xs font-medium text-[#5C6A7B]">{s.grades}</span>
+                          </div>
+                          <p className="mt-2.5 text-xs font-medium text-[#5C6A7B]">{s.type} · {s.gender}</p>
+                        </div>
+                      </div>
 
-                {/* Footer row */}
-                <div className="mt-3.5 flex flex-col gap-3 border-t border-[#E1E7EE] pt-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <label className="flex cursor-pointer items-center gap-3 whitespace-nowrap text-sm font-semibold text-[#4E5A68]">
-                      <input type="checkbox" checked={compare.includes(s.id)} onChange={() => toggleCompare(s.id)} className="h-4 w-4 accent-[#EC0E58]" />
-                      Add to compare
-                    </label>
-                    <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-[#707E8F] sm:flex"><Icon name="school" className="h-4 w-4" /> Campus visits available</span>
-                  </div>
-                  <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:grid-cols-[125px_125px]">
-                    <Link href={schoolPath(s)} className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-[#D6DDE5] px-3 text-xs sm:text-[13px] font-bold text-[#0B2A47] transition hover:border-[#0795DC] hover:text-[#0A7BBF]">
-                      View School
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setEnquireSchool(s)}
-                      className="vv-btn inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-[#EC0E58] px-3.5 text-xs sm:text-[13px] font-extrabold text-white shadow-sm shadow-[#EC0E58]/25 transition hover:-translate-y-0.5 hover:bg-[#C8104F]"
-                    >
-                      Enquire &rarr;
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))
+                      {/* Price + actions */}
+                      <div className="flex flex-col border-t border-[#E1E7EE] pt-5 md:col-span-2 xl:col-span-1 xl:justify-between xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0 xl:text-right">
+                        <div className="flex items-center justify-between gap-2 xl:flex-col xl:items-end xl:gap-1">
+                          {/* Views pill placed directly to the left of Rating / Reviews */}
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {viewsCount > 0 && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#EEF6FC] px-2.5 py-1.5 text-xs font-extrabold text-[#0A5C91]"
+                                title={`${viewsCount.toLocaleString("en-IN")} views`}
+                              >
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  className="h-3.5 w-3.5 text-[#0795DC]"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <span>{formatViews(viewsCount)} views</span>
+                              </span>
+                            )}
+                            {s.reviews > 0 ? (
+                              <span className="rounded-lg bg-[#FDE8EF] px-3 py-1.5 text-sm font-extrabold text-[#C8104F]">
+                                <Icon name="star" filled className="mr-1 inline h-4 w-4 align-[-2px]" />
+                                {s.rating} / 5
+                              </span>
+                            ) : (
+                              <Link href={`${schoolPath(s)}/reviews`} className="text-xs text-[#5C6A7B] underline underline-offset-2 hover:text-[#0A7BBF]">
+                                No reviews yet
+                              </Link>
+                            )}
+                          </div>
+                          {s.reviews > 0 && (
+                            <Link href={`${schoolPath(s)}/reviews`} className="text-xs text-[#5C6A7B] underline underline-offset-2 hover:text-[#0A7BBF]">
+                              {s.reviews} parent reviews
+                            </Link>
+                          )}
+                        </div>
+                        <div className="mt-4 xl:mt-0">
+                          {s.fee > 0 ? (
+                            <>
+                              <p className="text-xs text-[#707E8F]">Annual tuition from</p>
+                              <p className="text-2xl font-extrabold text-[#0B2A47]">{formatFee(s.fee)}</p>
+                              <p className="text-xs text-[#8896A6]">per year · indicative</p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="text-xs text-[#707E8F]">Annual tuition</p>
+                              <p className="text-2xl font-extrabold text-[#0A5C91]">Beginning Soon</p>
+                              <p className="text-xs text-[#8896A6]">Fee structure updating</p>
+                            </>
+                          )}
+                        </div>
+                        <a
+                          href={`tel:${s.phone}`}
+                          className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-[#0795DC] px-3 text-xs sm:text-[13px] font-extrabold text-[#0A7BBF] transition hover:bg-[#0795DC] hover:text-white xl:mt-0"
+                        >
+                          <Icon name="phone" className="h-4 w-4" /> Call Now
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Footer row */}
+                    <div className="mt-3.5 flex flex-col gap-3 border-t border-[#E1E7EE] pt-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                        <label className="flex cursor-pointer items-center gap-3 whitespace-nowrap text-sm font-semibold text-[#4E5A68]">
+                          <input type="checkbox" checked={compare.includes(s.id)} onChange={() => toggleCompare(s.id)} className="h-4 w-4 accent-[#EC0E58]" />
+                          Add to compare
+                        </label>
+                        <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-[#707E8F] sm:flex"><Icon name="school" className="h-4 w-4" /> Campus visits available</span>
+                      </div>
+                      <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:grid-cols-[125px_125px]">
+                        <Link href={schoolPath(s)} className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-[#D6DDE5] px-3 text-xs sm:text-[13px] font-bold text-[#0B2A47] transition hover:border-[#0795DC] hover:text-[#0A7BBF]">
+                          View School
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setEnquireSchool(s)}
+                          className="vv-btn inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-[#EC0E58] px-3.5 text-xs sm:text-[13px] font-extrabold text-white shadow-sm shadow-[#EC0E58]/25 transition hover:-translate-y-0.5 hover:bg-[#C8104F]"
+                        >
+                          Enquire &rarr;
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
             )}
           </div>
 
-          {/* Pagination */}
+          {/* Pagination: Previous + Page X of Y + Load More (Next Page) */}
           {!loading && pages > 1 && (
-            <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center justify-center gap-2">
-              <button disabled={current === 1} onClick={() => goTo(current - 1)} className="h-11 w-11 rounded-xl border border-[#D6DDE5] font-bold text-[#0B2A47] disabled:opacity-40">‹</button>
-              {pageList(current, pages).map((p, i) =>
-                p === "…" ? (
-                  <span key={`gap-${i}`} className="flex h-11 w-6 items-end justify-center pb-2 font-extrabold text-[#8896A6]">…</span>
-                ) : (
-                  <button
-                    key={p}
-                    onClick={() => goTo(p)}
-                    aria-current={p === current}
-                    className={`h-11 min-w-[2.75rem] rounded-xl border px-2 font-extrabold transition ${
-                      p === current ? "border-transparent bg-gradient-to-br from-[#0A5C91] to-[#0795DC] text-white shadow-md" : "border-[#D6DDE5] text-[#0B2A47] hover:border-[#0795DC]"
-                    }`}
-                  >
-                    {p}
-                  </button>
-                )
-              )}
-              <button disabled={current === pages} onClick={() => goTo(current + 1)} className="h-11 w-11 rounded-xl border border-[#D6DDE5] font-bold text-[#0B2A47] disabled:opacity-40">›</button>
+            <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={current === 1}
+                onClick={() => goTo(Math.max(1, current - 1))}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#D6DDE5] bg-white px-5 text-sm font-bold text-[#0B2A47] transition hover:border-[#0795DC] hover:text-[#0A7BBF] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span>← Previous</span>
+              </button>
+
+              <span className="rounded-xl bg-[#F1F8FC] px-4 py-2.5 text-xs font-extrabold text-[#0A5C91]">
+                Page {current} of {pages}
+              </span>
+
+              <button
+                type="button"
+                disabled={current === pages}
+                onClick={() => goTo(Math.min(pages, current + 1))}
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-6 text-sm font-extrabold text-white shadow-md shadow-[#0A5C91]/20 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span>Load More →</span>
+              </button>
             </nav>
           )}
         </div>
@@ -1155,10 +1157,10 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
               Compare →
             </button>
           </div>
-    
-    </div>
+        </div>
       )}
-          {/* Quick Enquiry Modal for any school on listing */}
+
+      {/* Quick Enquiry Modal for any school on listing */}
       {enquireSchool && (
         <ApplyModal
           key={enquireSchool.id}

@@ -5,6 +5,7 @@ import Categories from "./components/Categories";
 import { FinderProvider } from "./components/home/FinderProvider";
 import BrowseSections from "./components/home/BrowseSections";
 import FeaturedSchools from "./components/FeaturedSchools";
+import FeaturedTicker, { type FeaturedTickerConfig } from "./components/FeaturedTicker";
 import ParentDesk from "./components/ParentDesk";
 import HighestRatedSchools from "./components/HighestRatedSchools";
 import PopularLocations from "./components/PopularLocations";
@@ -91,9 +92,15 @@ export default async function Home() {
         heroConfig={cfg.hero}
         statsConfig={cfg.heroStats}
         searchConfig={cfg.searchCard}
-        tickerConfig={cfg.ticker}
+        tickerConfig={{ ...cfg.ticker, visible: false } as typeof cfg.ticker}
       />
 
+      {/* 2b. Featured Schools scrolling ticker (style/speed set in admin) */}
+      <FeaturedTicker
+        allSchools={schools}
+        config={(cfg as { featuredTicker?: FeaturedTickerConfig }).featuredTicker}
+        sectionPickerIds={cfg.featuredSchools?.schoolIds || []}
+      />
       {/* 3. Explore Schools Your Way (Image 3) */}
       <Reveal>
         <Categories config={cfg.findYourFit} />

@@ -3,6 +3,14 @@ import { ArrowRight } from "lucide-react";
 import type { School } from "../../data/schools";
 import { scopeBase, scopeHeading, scopeSchools, sectionsFor, type Scope } from "../../lib/browse";
 import RowGrid from "./RowGrid";
+import type { SectionId } from "../../lib/listingTemplates";
+
+/** admin overrides from the Listing SEO Studio: hide a category, or change its heading / one-line intro */
+export type SectionCfg = {
+  visible?: (id: SectionId) => boolean;
+  heading?: (id: SectionId) => string | null;
+  intro?: (id: SectionId) => string | null;
+};
 
 /**
  * Stacked sections for one scope, e.g. "Boarding schools in India":
@@ -10,10 +18,12 @@ import RowGrid from "./RowGrid";
  * or "Day schools in Mumbai": by gender -> by fees -> by board -> by area.
  * Works on the server too (no hooks), so Google sees all the links.
  */
-export default function ScopeSections({ schools, scope, h = 2, showTotal = true, className = "" }: {
-  schools: School[]; scope: Scope; h?: 2 | 3; showTotal?: boolean; className?: string;
+export default function ScopeSections({ schools, scope, h = 2, showTotal = true, className = "", cfg }: {
+  schools: School[]; scope: Scope; h?: 2 | 3; showTotal?: boolean; className?: string; cfg?: SectionCfg;
 }) {
-  const sections = sectionsFor(schools, scope);
+  const sections = sectionsFor(schools, scope)
+    .filter((s) => cfg?.visible?.(s.id as SectionId) !== false)
+    .map((s) => ({ ...s, title: cfg?.heading?.(s.id as SectionId) || s.title, intro: cfg?.intro?.(s.id as SectionId) || s.intro }));
   const total = scopeSchools(schools, scope).length;
   const H = (h === 2 ? "h2" : "h3") as "h2" | "h3";
   if (sections.length === 0) {

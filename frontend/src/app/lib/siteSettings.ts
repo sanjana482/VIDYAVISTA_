@@ -153,6 +153,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     { key: "view_schools", text: "View schools" },
     { key: "read_more", text: "Read more ↓" },
     { key: "show_less", text: "Show less ↑" },
+    { key: "session_updated_badge", text: "Updated for 2027-28 Session" },
   ],
   counsellingModal: {
     badge: "100% Free School Counselling",
@@ -230,12 +231,25 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 
 export function resolveSiteSettings(raw: any): SiteSettings {
   const sec = raw && typeof raw === "object" ? (raw.sections && !Array.isArray(raw.sections) ? raw.sections : raw) : {};
+  // Preserve saved UI labels while appending any newly introduced defaults (like session_updated_badge)
+  const savedLabels: { key: string; text: string }[] =
+    Array.isArray(sec.uiLabels) && sec.uiLabels.length > 0 ? sec.uiLabels : [];
+  const mergedUiLabels =
+    savedLabels.length > 0
+      ? [
+          ...savedLabels,
+          ...DEFAULT_SITE_SETTINGS.uiLabels.filter(
+            (def) => !savedLabels.some((item) => item.key === def.key)
+          ),
+        ]
+      : DEFAULT_SITE_SETTINGS.uiLabels;
+
   return {
     siteIdentity: { ...DEFAULT_SITE_SETTINGS.siteIdentity, ...(sec.siteIdentity || {}) },
     basicSettings: { ...DEFAULT_SITE_SETTINGS.basicSettings!, ...(sec.basicSettings || {}) },
     emailSettings: { ...DEFAULT_SITE_SETTINGS.emailSettings!, ...(sec.emailSettings || {}) },
     socialMedia: { ...DEFAULT_SITE_SETTINGS.socialMedia!, ...(sec.socialMedia || {}) },
-    uiLabels: Array.isArray(sec.uiLabels) && sec.uiLabels.length > 0 ? sec.uiLabels : DEFAULT_SITE_SETTINGS.uiLabels,
+    uiLabels: mergedUiLabels,
     counsellingModal: { ...DEFAULT_SITE_SETTINGS.counsellingModal, ...(sec.counsellingModal || {}) },
     badges: { ...DEFAULT_SITE_SETTINGS.badges, ...(sec.badges || {}) },
     profile: { ...DEFAULT_SITE_SETTINGS.profile, ...(sec.profile || {}) },

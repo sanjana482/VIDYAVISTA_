@@ -31,6 +31,11 @@ export type HomepageConfig = {
     titleLine1: string;
     titleLine2: string;
     subtitle: string;
+    showAirplane?: boolean;
+    bgAnimation?: "auto" | "on" | "off";
+    bgMediaType?: "none" | "image" | "video";
+    bgMediaUrl?: string;
+    bgMediaOpacity?: number;
     style: SectionStyle;
   };
   heroStats: {
@@ -282,6 +287,7 @@ export function resolveHomepageConfig(cms: CMSPageData | null): Partial<Homepage
   // Merge flat CMS fields for compatibility
   if (cms.subtitle || cms.title || cms.content_html || sec.hero_title_line2) {
     out.hero = {
+      ...(sec.hero || {}),
       visible: sec.hero?.visible ?? true,
       badge: cms.subtitle || sec.hero?.badge || "A Brighter Future Begins Here",
       titleLine1: cms.title || sec.hero?.titleLine1 || "Find the School",

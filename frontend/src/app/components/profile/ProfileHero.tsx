@@ -10,6 +10,7 @@ import { BACKEND_ORIGIN } from "../../lib/api";
 import Icon from "../Icon";
 import AdmissionBadge from "../AdmissionBadge";
 import Watermark from "../Watermark";
+import SchoolViewTracker from "../SchoolViewTracker";
 
 type Props = {
   school: School;
@@ -160,23 +161,34 @@ export default function ProfileHero({ school: s, intro, phoneHref, stats }: Prop
               {intro}
             </p>
 
-            <p className="mt-5 text-sm text-[#5C6A7B]">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 text-sm text-[#5C6A7B]">
               {s.reviews > 0 ? (
                 <>
-                  <span className="font-extrabold text-[#C8104F]"><Icon name="star" filled className="mr-1 inline h-4 w-4 align-[-2px]" />{s.rating}</span> ·{" "}
+                  <span className="font-extrabold text-[#C8104F]">
+                    <Icon name="star" filled className="mr-1 inline h-4 w-4 align-[-2px]" />
+                    {s.rating}
+                  </span>
+                  <span>·</span>
                   <Link href={`${schoolPath(s)}/reviews`} className="underline underline-offset-2 hover:text-[#0A7BBF]">
                     {s.reviews} parent reviews
                   </Link>
                 </>
               ) : (
                 <>
-                  No reviews yet ·{" "}
+                  <span>No reviews yet</span>
+                  <span>·</span>
                   <Link href={`${schoolPath(s)}/reviews`} className="font-semibold text-[#0A7BBF] hover:underline">
                     Write the first review
                   </Link>
                 </>
               )}
-            </p>
+              {/* Live profile views badge + auto-increment tracker */}
+              <SchoolViewTracker
+                slug={s.slug}
+                schoolId={s.id}
+                initialViews={(s as School & { views?: number }).views}
+              />
+            </div>
 
             <div className="mt-5 flex flex-wrap gap-3">
               <a href={`tel:${phoneHref}`} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#0A5C91]/25 transition hover:-translate-y-0.5 vv-btn">

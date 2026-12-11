@@ -14,6 +14,7 @@ type ApiSchool = Partial<School> & {
   brochureUrl?: string;
   brochure_url?: string;
   verified?: boolean;
+  views?: number;
 };
 
 const FALLBACK_IMAGE = "/images/school-placeholder.svg";
@@ -61,6 +62,7 @@ export const mapSchool = (d: ApiSchool): School => ({
   admissionLabel: d.admissionLabel || undefined,
   admissionSession: d.admissionSession || undefined,
   admissionLastDate: d.admissionLastDate || undefined,
+  views: Number(d.views ?? 0),
 });
 
 const REVALIDATE = process.env.NODE_ENV === "development" ? 60 : 300;

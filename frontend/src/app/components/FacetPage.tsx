@@ -16,13 +16,17 @@ import FaqList from "./profile/FaqList";
 import Icon from "./Icon";
 import ScopeSections from "./browse/ScopeSections";
 import ClampedText from "./ClampedText";
+import AboutReadMore from "./AboutReadMore";
 import { BOARD_LABEL, formatFee, type School } from "../data/schools";
 import { fetchAllSchools, mapSchool } from "../lib/schoolsApi";
 import { fetchLocationContent } from "../lib/locationsApi";
 import { fetchCuratedRankingDetail } from "../lib/rankingsApi";
+import { fetchCMSPage } from "../lib/cmsApi";
+import { getUiLabel, resolveSiteSettings } from "../lib/siteSettings";
 import { resolvePlace, pretty } from "../lib/places";
 import { typePlural } from "../lib/links";
 import { abs, jsonLd, schoolPath } from "../lib/seo";
+import { fetchListingSeo, resolveListing } from "../lib/listingTemplates";
 import { resolveFacet, scopeBase, scopeSchools, whereText, type Facet, type Place, type Scope, type TypeKey } from "../lib/browse";
 import type { ListingInitial } from "../lib/useListingParams";
 
@@ -45,14 +49,21 @@ async function load({ typeKey, placeSlug, facet, value }: Args) {
     if (!fx) return null;
   }
   const list = fx ? pool.filter(fx.match) : pool;
-  const heading = `${fx?.prefix ?? ""}${typePlural(typeKey)} ${fx?.where ?? whereText(scope)}${fx?.suffix ?? ""}`;
   const path = facet ? `${scopeBase(scope)}/${facet}/${value}` : scopeBase(scope);
   const cleanPath = path.replace(/^\//, "");
-  const [content, curated] = await Promise.all([
+  const [content, curated, listingSeo, siteCms] = await Promise.all([
     place ? fetchLocationContent(place.kind, place.name).catch(() => null) : null,
     fetchCuratedRankingDetail(cleanPath).catch(() => null),
+    fetchListingSeo(path),
+    fetchCMSPage("site-settings").catch(() => null),
   ]);
-  return { schools, scope, place, fx, list, heading, path, content, curated };
+  // {location} is the state / city (or India); facet words like "CBSE" or "Under ₹50,000" are kept in the heading
+  const loc = place ? pretty(place.name) : "India";
+  const seo = resolveListing(listingSeo, typeKey, {
+    location: loc, count: list.length, ...(place ? (place.kind === "city" ? { city: loc } : { state: loc }) : {}),
+  });
+  const heading = `${fx?.prefix ?? ""}${seo.plural} ${fx?.where ?? whereText(scope)}${fx?.suffix ?? ""}`;
+  return { schools, scope, place, fx, list, heading, path, content, curated, seo, siteCms };
 }
 
 function facts(list: School[]) {
@@ -64,10 +75,11 @@ function facts(list: School[]) {
 export async function facetMetadata(args: Args): Promise<Metadata> {
   const d = await load(args);
   if (!d) return { title: "Page not found", robots: { index: false } };
-  const title = d.curated?.meta_title || d.curated?.title || d.content?.metaTitle || `Best ${d.heading} 2027-28 – Fees, Reviews & Admission`;
+  const title = d.seo.manual.metaTitle || d.curated?.meta_title || d.curated?.title || d.content?.metaTitle || `Best ${d.heading} 2027-28 – Fees, Reviews & Admission`;
   if (!d.list.length) return { title, robots: { index: false, follow: true }, alternates: { canonical: d.path } };
   const f = facts(d.list);
   const description =
+    d.seo.manual.metaDescription ||
     d.curated?.meta_description ||
     d.curated?.intro_summary ||
     d.curated?.detailed_description ||
@@ -81,7 +93,9 @@ export async function facetMetadata(args: Args): Promise<Metadata> {
 export default async function FacetPage(args: Args) {
   const d = await load(args);
   if (!d) notFound();
-  const { schools, scope, place, fx, list, heading, path, content, curated } = d;
+  const { schools, scope, place, fx, list, heading, path, content, curated, seo, siteCms } = d;
+  const siteSettings = resolveSiteSettings(siteCms);
+  const sessionBadgeText = getUiLabel(siteSettings, "session_updated_badge", "Updated for 2027-28 Session");
   const f = facts(list);
   const noun = typePlural(args.typeKey).toLowerCase();
   const curatedSchools = (curated?.items ?? [])
@@ -105,16 +119,18 @@ export default async function FacetPage(args: Args) {
     : "We are adding schools here. Please check a nearby place or category below.";
 
   const heroDescription =
+    seo.manual.subtitle ||
     (curatedTime > contentTime ? (curated?.intro_summary || content?.description) : (content?.description || curated?.intro_summary)) ||
     defaultDesc;
 
   const aboutDescription =
+    seo.manual.aboutBody ||
     curated?.detailed_description ||
     content?.about_text ||
     heroDescription;
 
   const customFaqs = (curated?.faqs ?? []).map((x) => ({ q: x.question, a: x.answer }));
-  const faqs = customFaqs.length > 0 ? customFaqs : [
+  const faqs = seo.manual.faqs.length > 0 ? seo.manual.faqs : customFaqs.length > 0 ? customFaqs : [
     { q: `How many ${noun} are listed ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}?`, a: `VidyaVista lists ${list.length} ${noun} ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}.` },
     ...(f.boards.length ? [{ q: `Which boards do these ${noun} follow?`, a: `Boards available: ${f.boards.join(", ")}.` }] : []),
     ...(f.min ? [{ q: `What are the annual fees of these ${noun}?`, a: `Annual fees range from ${formatFee(f.min)}${f.max > f.min ? ` to ${formatFee(f.max)}` : ""}, depending on the school and class. Open a school’s Fees section for the full breakup.` }] : []),
@@ -154,7 +170,7 @@ export default async function FacetPage(args: Args) {
               <span>{typePlural(args.typeKey)}</span>
             )}
           </nav>
-          <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">Best {heading} 2027-28</h1>
+          <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">{seo.manual.h1 || `Best ${heading} 2027-28`}</h1>
           <div className="mt-4 max-w-3xl">
             <ClampedText text={heroDescription} lines={3} className="text-base leading-7 text-[#41566B] sm:text-lg" />
           </div>
@@ -167,9 +183,9 @@ export default async function FacetPage(args: Args) {
         </Suspense>
       )}
 
-      {list.length > 0 && (
+      {list.length > 0 && seo.block("top") && (
         <section className="mx-auto max-w-[1720px] px-4 py-10 sm:px-6 lg:px-8 xl:px-12">
-          <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">Top {heading}</h2>
+          <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.topHeading || `Top ${heading}`}</h2>
           <ol className="mt-5 grid gap-3 md:grid-cols-2">
             {top.map((s, i) => (
               <li key={s.id}>
@@ -189,29 +205,33 @@ export default async function FacetPage(args: Args) {
         </section>
       )}
 
-      {list.length > 0 && (
+      {list.length > 0 && seo.block("about") && (
         <section className="mx-auto max-w-[1720px] px-4 sm:px-6 pt-10 pb-4 lg:px-8 xl:px-12">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">About {heading}</h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              Updated for 2027-28 Session
-            </span>
+            <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.aboutHeading || `About ${heading}`}</h2>
+            {sessionBadgeText && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                {sessionBadgeText}
+              </span>
+            )}
           </div>
           <div className="mt-4 max-w-4xl">
-            <ClampedText text={aboutDescription} lines={5} className="leading-8 text-[#4E5A68]" />
+            <AboutReadMore text={aboutDescription} previewLength={140} className="leading-8 text-[#4E5A68]" />
           </div>
         </section>
       )}
 
       {/* every other category of the same page: gives visitors and Google a path to all sibling pages */}
-      <section className="mx-auto max-w-[1240px] px-4 pb-12 pt-4 sm:px-6">
-        <ScopeSections schools={schools} scope={scope} showTotal={false} />
-      </section>
+      {seo.block("sections") && (
+        <section className="mx-auto max-w-[1240px] px-4 pb-12 pt-4 sm:px-6">
+          <ScopeSections schools={schools} scope={scope} showTotal={false} cfg={{ visible: seo.section, heading: seo.sectionHeading, intro: seo.sectionIntro }} />
+        </section>
+      )}
 
-      {faqs.length > 0 && list.length > 0 && (
+      {faqs.length > 0 && list.length > 0 && seo.block("faqs") && (
         <section className="mx-auto max-w-4xl px-5 pb-12 lg:px-8">
-          <h2 className="mb-6 text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">FAQs about {heading}</h2>
+          <h2 className="mb-6 text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.faqHeading || `FAQs about ${heading}`}</h2>
           <FaqList faqs={faqs} />
         </section>
       )}

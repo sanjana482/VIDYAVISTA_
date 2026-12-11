@@ -15,7 +15,8 @@ import MobileEnquire from "../../components/profile/MobileEnquire";
 import ApplyModal from "../../components/profile/ApplyModal";
 import { Admission, Contact, Facilities, OwnerCard } from "../../components/profile/StaticSections";
 import Icon from "../../components/Icon";
-import { BOARD_LABEL, stateFor } from "../../data/schools";
+import SchoolViewTracker from "../../components/SchoolViewTracker";
+import { BOARD_LABEL, stateFor, type School } from "../../data/schools";
 import { fetchSchool, fetchSchoolBySlug, fetchSimilarSchools } from "../../lib/schoolsApi";
 import { fetchCMSPage } from "../../lib/cmsApi";
 import { resolveSiteSettings } from "../../lib/siteSettings";
@@ -25,6 +26,8 @@ import {
 } from "../../lib/seo";
 import { classList, feeRange, feeSlabs, getProfile, lakh, rupee } from "../../data/profile";
 import SchoolPreferenceSaver from "../../components/profile/SchoolPreferenceSaver";
+
+type SchoolWithViews = School & { views?: number };
 
 export const findSchool = async (param: string) => {
   const bySlug = await fetchSchoolBySlug(param);
@@ -101,7 +104,7 @@ function Section({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export default async function SchoolProfileView({ param, section }: { param: string; section?: Section }) {
-  const s = await findSchool(param);
+  const s = (await findSchool(param)) as SchoolWithViews | undefined;
   if (!s) notFound();
   // one URL per page: /schools/9/fees -> /schools/<slug>-9/fees (permanent redirect)
   if (param !== schoolSlug(s)) permanentRedirect(schoolSectionPath(s, section));
@@ -196,14 +199,18 @@ export default async function SchoolProfileView({ param, section }: { param: str
       {/* Auto-save school city+type to cookie for next visit */}
       <SchoolPreferenceSaver schoolType={s.type} city={s.city} state={stateFor(s)} />
 
-
       <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} />
       <ProfileTabs basePath={basePath} active={show} sections={sectionIds} />
 
       <div className="mx-auto grid max-w-[1720px] gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_380px] xl:grid-cols-[1fr_420px] lg:px-8 xl:px-12">
         <div className="min-w-0">
           <Section id="about">
-            <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.aboutHeadingPrefix || "About"} {s.name}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
+                {siteProfile.aboutHeadingPrefix || "About"} {s.name}
+              </h2>
+              
+            </div>
             <div className="mt-5"><ReadMore paragraphs={p.about} /></div>
             {p.highlights.length > 0 && (
               <ul className="mt-6 grid gap-3 sm:grid-cols-2">
