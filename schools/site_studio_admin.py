@@ -10,14 +10,37 @@ from .models import CMSPage
 DEFAULT_SITE_SETTINGS = {
     "siteIdentity": {
         "siteName": "VidyaVista",
+        "domainName": "VidyaVista",
         "favicon": "",
         "faviconVersion": "1",
         "appleIcon": "",
         "pwaIcon": "",
         "logoLight": "/logo.png",
         "logoDark": "/logo.png",
+        "footerLogo": "/logo.png",
         "ogImage": "/logo.png",
         "themeColor": "#0A5C91",
+    },
+    "basicSettings": {
+        "domainName": "VidyaVista",
+        "gstPercent": 18,
+        "boardingPhone": "+91 91723 93083",
+        "dayPhone": "+91 91723 93083",
+        "playPhone": "+91 91723 93083",
+        "listingCallNumber": "+91 91723 93083",
+        "listingWhatsappNumber": "9172393083",
+    },
+    "emailSettings": {
+        "toEmail": "hello@vidyavista.in",
+        "fromEmail": "noreply@vidyavista.in",
+        "leadEmail": "leads@vidyavista.in",
+    },
+    "socialMedia": {
+        "facebook": "",
+        "instagram": "",
+        "youtube": "",
+        "linkedin": "",
+        "x": "",
     },
     "uiLabels": [
         {"key": "back_to_top", "text": "Back to top ↑"},
@@ -101,6 +124,16 @@ DEFAULT_SITE_SETTINGS = {
         "loginButton": "Sign In",
         "registerButton": "Create Account",
     },
+    "colorPalette": {
+        "primary": "#0A5C91",
+        "secondary": "#0795DC",
+        "accent": "#EC0E58",
+        "navbarBg": "#FFFFFF",
+        "footerBg": "#0B2A47",
+        "buttonBg": "#0795DC",
+        "buttonText": "#FFFFFF",
+        "pageBg": "#FFFFFF",
+    },
 }
 
 
@@ -116,7 +149,7 @@ def get_site_settings():
     )
     raw = page.sections if isinstance(page.sections, dict) else {}
     merged = copy.deepcopy(DEFAULT_SITE_SETTINGS)
-    for k in ("siteIdentity", "counsellingModal", "badges", "profile", "auth"):
+    for k in ("siteIdentity", "basicSettings", "emailSettings", "socialMedia", "counsellingModal", "badges", "profile", "auth", "colorPalette"):
         if isinstance(raw.get(k), dict):
             merged[k].update(raw[k])
     if isinstance(raw.get("uiLabels"), list):
@@ -158,7 +191,7 @@ def site_studio_view(request):
             new_cfg = payload.get("config")
             if isinstance(new_cfg, dict):
                 merged = copy.deepcopy(DEFAULT_SITE_SETTINGS)
-                for k in ("siteIdentity", "counsellingModal", "badges", "profile", "auth"):
+                for k in ("siteIdentity", "basicSettings", "emailSettings", "socialMedia", "counsellingModal", "badges", "profile", "auth", "colorPalette"):
                     if isinstance(new_cfg.get(k), dict):
                         merged[k].update(new_cfg[k])
                 if isinstance(new_cfg.get("uiLabels"), list):
@@ -174,6 +207,7 @@ def site_studio_view(request):
         **admin.site.each_context(request),
         "title": "Site & Global Settings Studio (Favicon, UI Labels, Counselling Form, Badges, Profile & Auth)",
         "config_json": json.dumps(cfg),
+        "defaults_json": json.dumps(DEFAULT_SITE_SETTINGS),
         "initial_tab": (request.GET.get("tab") or "siteIdentity").strip(),
     }
     return render(request, "admin/schools/site_studio.html", context)

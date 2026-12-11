@@ -3,19 +3,21 @@ import json
 from urllib.parse import parse_qsl, urlencode, urlparse
 
 from django.contrib import admin
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import CMSPage, LocationPage, School
+from .models import CMSPage, LocationPage, School, SchoolFAQ, SchoolHighlight
 
 DEFAULT_LISTING_TEMPLATES = {
     "global": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "{type} Schools in {location}",
+        "h1Template": "Best {type} Schools in {location} {year}",
         "buttonText": "Open the full list →",
         "buttonLink": "",
         "jumpLabel": "Jump to",
@@ -29,31 +31,44 @@ DEFAULT_LISTING_TEMPLATES = {
         "placeSubtext": "Browse campuses by city or neighbourhood.",
         "metaTitleTemplate": "Best {type} Schools in {location} {year} | VidyaVista",
         "metaDescriptionTemplate": "Compare {count}+ {type} schools in {location} by fees, board, gender and facilities.",
+        "schoolSeoTitleTemplate": "{school_name}, {city} – Fees, Admission {year} & Reviews",
+        "schoolSeoDescTemplate": "{school_name} is a {board} {type} in {area}, {city}. Compare fees, facilities, admission process and parent reviews.",
         "extraSections": [],
+        # ---- listing page content blocks (state / city landing pages) ----
+        # {type} is replaced by "typeLabel" when it is filled, else by Boarding / Day / Play.
+        "typeLabel": "",
+        "topHeading": "Top {type} Schools in {location}",
+        "aboutHeading": "About {type} Schools in {location}",
+        "aboutBody": "",
+        "highlightsHeading": "Key highlights of {type} Schools in {location}",
+        "highlights": [],
+        "faqHeading": "FAQs about {type} Schools in {location}",
+        "faqs": [],
+        "reviewsHeading": "Reviews of {type} Schools in {location}",
+        "regionHeading": "{type} Schools in {location} by state or region",
+        "regionSubtext": "Pick a state to see its schools.",
+        "cityHeading": "{type} Schools in {location} by city",
+        "citySubtext": "Schools grouped by the city they are in.",
+        "areaHeading": "{type} Schools in {location} by area",
+        "areaSubtext": "Neighbourhoods and localities in this city.",
+        # show / hide: true = shown. A per-URL override can say "show", "hide" or "inherit".
+        "blocks": {"top": True, "about": True, "highlights": True, "reviews": True, "faqs": True, "sections": True},
+        "sections": {"gender": True, "fees": True, "board": True, "region": True, "city": True, "area": True},
     },
     "boarding": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "Boarding Schools in {location}",
         "buttonText": "Open the full list →",
-        "placeHeading": "Boarding Schools in {location} by city",
-        "placeSubtext": "Popular boarding school hubs.",
     },
     "day": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "Day Schools in {location}",
         "buttonText": "Open the full list →",
-        "placeHeading": "Day Schools in {location} by area",
-        "placeSubtext": "Find campuses near your neighbourhood.",
     },
     "play": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "Play Schools in {location}",
         "buttonText": "Open the full list →",
-        "placeHeading": "Play Schools in {location} by area",
-        "placeSubtext": "Early learning centres near your home.",
     },
 }
 
@@ -90,69 +105,111 @@ def _get_registry_page():
     return page
 
 
+def _merge(base, extra):
+    """Shallow update, but the nested show/hide dicts ("blocks", "sections") are merged key by key."""
+    for key, val in (extra or {}).items():
+        if isinstance(val, dict) and isinstance(base.get(key), dict):
+            base[key] = {**base[key], **val}
+        else:
+            base[key] = val
+    return base
+
+
 def _get_templates(registry):
     raw_t = registry.get("__templates__") if isinstance(registry.get("__templates__"), dict) else {}
     out = copy.deepcopy(DEFAULT_LISTING_TEMPLATES)
     for k in ("global", "boarding", "day", "play"):
         if isinstance(raw_t.get(k), dict):
-            out[k].update(raw_t[k])
+            _merge(out[k], raw_t[k])
+    # which templates the admin has really saved with "Apply". The website uses a template only after that,
+    # so opening the studio never changes live SEO by itself.
+    out["_saved"] = [k for k in raw_t.get("_saved", []) if k in ("global", "boarding", "day", "play")] if isinstance(raw_t.get("_saved"), list) else []
     return out
 
 
-def _build_quick_urls(existing_keys):
-    urls = [
-        "/schools",
-        "/boarding-schools",
-        "/day-schools",
-        "/play-schools",
-        "/schools?board=CBSE",
-        "/schools?board=ICSE",
-        "/schools?board=IB",
-        "/schools?board=Cambridge",
-    ]
-    states = (
-        School.objects.filter(isActive=True)
-        .exclude(state="")
-        .values_list("state", flat=True)
-        .distinct()
-        .order_by("state")[:25]
-    )
-    for st in states:
-        urls.append(normalize_listing_url(f"/schools?type=Boarding School&state={st}"))
+# Page types the studio can preview, in the same words the website uses.
+PREVIEW_TYPES = [("Boarding School", "boarding"), ("Day", "day"), ("Play School", "play")]
 
-    cities = (
-        School.objects.filter(isActive=True)
-        .exclude(city="")
-        .values_list("city", flat=True)
-        .distinct()
-        .order_by("city")[:30]
-    )
-    for ct in cities:
-        slug_ct = ct.lower().strip().replace(" ", "-")
-        urls.append(f"/schools-in/{slug_ct}")
-        urls.append(normalize_listing_url(f"/schools?city={ct}"))
 
-    for lp in LocationPage.objects.all().order_by("name")[:30]:
-        if lp.kind == "state":
-            urls.append(f"/boarding-schools/{lp.slug}")
-        else:
-            urls.append(f"/schools-in/{lp.slug}")
+def _locations_json():
+    """States and cities that actually have active schools, with a count per school type (for the preview picker)."""
+    from django.db.models import Count
 
-    merged = []
-    seen = set()
-    for u in list(existing_keys) + urls:
-        if u == "__templates__":
-            continue
-        nu = normalize_listing_url(u)
-        if nu not in seen:
-            seen.add(nu)
-            merged.append(nu)
-    return merged
+    def build(field):
+        rows = (
+            School.objects.filter(isActive=True)
+            .exclude(**{field: ""})
+            .values(field, "type")
+            .annotate(n=Count("id"))
+        )
+        out = {}
+        for r in rows:
+            item = out.setdefault(r[field], {"name": r[field], "counts": {}})
+            item["counts"][r["type"]] = r["n"]
+        return sorted(out.values(), key=lambda x: x["name"])
+
+    return {"states": build("state"), "cities": build("city")}
+
+
+def _school_row_json(s):
+    prof = s.profile if isinstance(s.profile, dict) else {}
+    faqs = s.faqs if isinstance(s.faqs, list) else []
+    hls = s.highlights if isinstance(s.highlights, list) else []
+    return {
+        "id": s.pk,
+        "schoolId": s.school_id or s.pk,
+        "slug": s.slug,
+        "name": s.name,
+        "city": s.city,
+        "state": s.state,
+        "area": s.area,
+        "type": s.type,
+        "board": s.board,
+        "seoTitle": prof.get("metaTitle") or "",
+        "seoDescription": prof.get("metaDescription") or "",
+        "heroTitle": prof.get("heroTitle") or "",
+        "heroDescription": prof.get("heroDescription") or "",
+        "about": s.about or "",
+        "highlights": [str(x) for x in hls if str(x).strip()],
+        "faqs": [
+            {"q": f.get("q") or f.get("question") or "", "a": f.get("a") or f.get("answer") or ""}
+            for f in faqs if isinstance(f, dict)
+        ],
+    }
+
+
+def _schools_page_json(q="", stype="", page_num=1, per_page=25):
+    qs = School.objects.filter(isActive=True).order_by("-isFeatured", "-rating", "name")
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(city__icontains=q) | Q(state__icontains=q) | Q(area__icontains=q))
+    if stype:
+        qs = qs.filter(type=stype)
+    paginator = Paginator(qs, per_page)
+    pg = paginator.get_page(page_num)
+    return {
+        "items": [_school_row_json(s) for s in pg.object_list],
+        "page": pg.number,
+        "numPages": paginator.num_pages,
+        "total": paginator.count,
+    }
 
 
 def listing_seo_studio_view(request):
     page = _get_registry_page()
     registry = dict(page.sections or {})
+
+    if request.method == "GET" and request.GET.get("mode") == "locations":
+        return JsonResponse({"ok": True, **_locations_json()})
+
+    # AJAX schools list search/pagination
+    if request.method == "GET" and request.GET.get("mode") == "schools":
+        q = (request.GET.get("q") or "").strip()
+        stype = (request.GET.get("type") or "").strip()
+        try:
+            pnum = int(request.GET.get("page") or 1)
+        except ValueError:
+            pnum = 1
+        return JsonResponse({"ok": True, **_schools_page_json(q, stype, pnum)})
 
     if request.method == "POST":
         try:
@@ -168,11 +225,48 @@ def listing_seo_studio_view(request):
                 return JsonResponse({"ok": False, "error": "Unknown templateKey"}, status=400)
             templates = _get_templates(registry)
             templates[t_key] = payload.get("data") or {}
+            templates["_saved"] = sorted(set(templates.get("_saved", [])) | {t_key})
             registry["__templates__"] = templates
             page.sections = registry
             page.is_published = True
             page.save()
-            return JsonResponse({"ok": True, "message": f'Saved "{t_key}" listing template!', "templates": templates})
+            return JsonResponse({"ok": True, "message": f'Saved "{t_key}" default SEO template (applied site-wide)!', "templates": templates})
+
+        if action == "save_school_seo":
+            sid = payload.get("id")
+            school = School.objects.filter(pk=sid).first()
+            if not school:
+                return JsonResponse({"ok": False, "error": "School not found"}, status=404)
+            data = payload.get("data") or {}
+            prof = dict(school.profile or {}) if isinstance(school.profile, dict) else {}
+            prof["metaTitle"] = (data.get("seoTitle") or "").strip()
+            prof["metaDescription"] = (data.get("seoDescription") or "").strip()
+            prof["heroTitle"] = (data.get("heroTitle") or "").strip()
+            prof["heroDescription"] = (data.get("heroDescription") or "").strip()
+            school.profile = prof
+            school.about = data.get("about") or ""
+
+            hls = [str(x).strip() for x in (data.get("highlights") or []) if str(x).strip()]
+            school.highlights = hls
+
+            raw_faqs = data.get("faqs") or []
+            clean_faqs = [
+                {"q": (f.get("q") or "").strip(), "a": (f.get("a") or "").strip()}
+                for f in raw_faqs if isinstance(f, dict) and ((f.get("q") or "").strip() or (f.get("a") or "").strip())
+            ]
+            school.faqs = clean_faqs
+            school.save()
+
+            # Sync inline tables for Django SchoolAdmin consistency
+            SchoolHighlight.objects.filter(school=school).delete()
+            for idx, txt in enumerate(hls):
+                SchoolHighlight.objects.create(school=school, text=txt[:300], order=idx)
+
+            SchoolFAQ.objects.filter(school=school).delete()
+            for idx, f in enumerate(clean_faqs):
+                SchoolFAQ.objects.create(school=school, question=f["q"][:300], answer=f["a"], order=idx)
+
+            return JsonResponse({"ok": True, "message": f'Saved SEO & content for "{school.name}"!', "school": _school_row_json(school)})
 
         url_key = normalize_listing_url(payload.get("url"))
 
@@ -193,15 +287,15 @@ def listing_seo_studio_view(request):
 
         return JsonResponse({"ok": False, "error": "Unsupported action"}, status=400)
 
-    clean_registry = {k: v for k, v in registry.items() if k != "__templates__"}
     templates = _get_templates(registry)
-    quick_urls = _build_quick_urls(clean_registry.keys())
+    schools_init = _schools_page_json("", "", 1, 25)
     context = {
         **admin.site.each_context(request),
-        "title": "Listing & Below-Listing SEO Landing Pages Studio",
-        "registry_json": json.dumps(clean_registry),
+        "title": "Listing SEO Studio (Default Templates + Per-School SEO & Content)",
         "templates_json": json.dumps(templates),
-        "quick_urls_json": json.dumps(quick_urls),
+        "schools_init_json": json.dumps(schools_init),
+        "overrides_json": json.dumps({k: v for k, v in registry.items() if k != "__templates__"}),
+        "locations_json": json.dumps(_locations_json()),
     }
     return render(request, "admin/schools/listing_seo_studio.html", context)
 

@@ -9,6 +9,10 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from .models import School, Enquiry, LocationPage, CMSPage, Review, ParentProfile, CounsellorLead
 from .serializers import SchoolSerializer, SchoolListSerializer, EnquirySerializer, LocationSerializer, CMSPageSerializer, ReviewSerializer
+from django.db.models import F
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -105,6 +109,9 @@ class SchoolViewSet(viewsets.ModelViewSet):
         if p.get('featured') == 'true': qs = qs.filter(isFeatured=True)
         if p.get('recommended') == 'true': qs = qs.filter(isRecommended=True)
         return qs.order_by('school_id', 'id')
+        if p.get('sort') == 'rating':
+            return qs.order_by('-rating', '-reviews', 'school_id', 'id')
+        return qs.order_by('school_id', 'id')
 
     def list(self, request, *args, **kwargs):
         qs = self.filter_queryset(self.get_queryset())
@@ -132,7 +139,13 @@ class SchoolViewSet(viewsets.ModelViewSet):
         partial = kwargs.pop('partial', False); obj = self.get_object()
         s = self.get_serializer(obj, data=request.data, partial=partial); s.is_valid(raise_exception=True); s.save()
         return Response({'data': s.data})
-
+    @action(detail=True, methods=['post'], url_path='view', permission_classes=[AllowAny])
+    def track_view(self, request, *args, **kwargs):
+        school = self.get_object()
+        School.objects.filter(pk=school.pk).update(views=F('views') + 1)
+        school.refresh_from_db(fields=['views', 'manual_views_boost'])
+        return Response({'views': school.total_views})
+    
 class EnquiryViewSet(viewsets.ModelViewSet):
     queryset=Enquiry.objects.all(); serializer_class=EnquirySerializer
     http_method_names=['get','post','patch','delete','head','options']
@@ -145,6 +158,22 @@ class EnquiryViewSet(viewsets.ModelViewSet):
             if pp:
                 parent_user = pp.user
         obj = s.save(parent_user=parent_user)
+        try:
+            from .email_studio import send_templated_email
+            school_email = (obj.school.email if obj.school and obj.school.email else "")
+            if school_email:
+                send_templated_email(
+                    "enquiry_received",
+                    school_email,
+                    {
+                        "school_name": obj.schoolName or (obj.school.name if obj.school else "Your School"),
+                        "class_name": obj.className or "Admissions",
+                        "city": obj.city or "",
+                    },
+                    cc_lead=True,
+                )
+        except Exception:
+            pass
         return Response({'ok':True,'data':self.get_serializer(obj).data},status=201)
 
 class LocationViewSet(viewsets.ModelViewSet):
@@ -308,7 +337,12 @@ class ReviewViewSet(viewsets.GenericViewSet):
         }
 
         # Real overall rating: only from approved reviews
-        if total_count > 0 and school.rating and float(school.rating) > 0:
+        boost = school.manual_reviews_boost or 0
+        display_count = total_count + boost
+
+        if school.manual_rating is not None:
+            overall_rating = round(float(school.manual_rating), 1)
+        elif display_count > 0 and school.rating and float(school.rating) > 0:
             overall_rating = round(float(school.rating), 1)
         elif total_count > 0 and valid_params:
             overall_rating = round(sum(valid_params.values()) / len(valid_params), 1)
@@ -319,11 +353,11 @@ class ReviewViewSet(viewsets.GenericViewSet):
             'ok': True,
             'data': data,
             'rating': overall_rating,
-            'count': total_count,
+            'count': display_count,
             'breakdown': breakdown,
             'parameters': parameters,
-            'schoolName': school.name,
-        })
+         'schoolName': school.name,
+     })
 
     def create(self, request, *args, **kwargs):
         s = self.get_serializer(data=request.data, context={'request': request})

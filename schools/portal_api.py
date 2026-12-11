@@ -283,7 +283,7 @@ def lead_for_school_json(e: Enquiry):
     so the school only sees the student/parent name, class, city, and enquiry details
     until they unlock the lead with an active plan credit.
     """
-    unlocked = bool(e.is_unlocked)
+    # Privacy rule: Lead phone number & email are hidden from the school dashboard
     return {
         "id": e.pk,
         "schoolId": e.schoolId,
@@ -293,10 +293,10 @@ def lead_for_school_json(e: Enquiry):
         "session": e.session or "2027-28",
         "parentName": e.parentName,
         "relation": e.relation or "Parent",
-        "mobile": e.mobile if unlocked else e.masked_mobile,
-        "email": (e.email or "Not provided") if unlocked else e.masked_email,
-        "canCall": unlocked,
-        "isUnlocked": unlocked,
+        "mobile": "Hidden for privacy",
+        "email": "Hidden for privacy",
+        "canCall": False,
+        "isUnlocked": False,
         "unlockedAt": e.unlocked_at.isoformat() if e.unlocked_at else None,
         "creditUsed": e.credit_used,
         "city": e.city or "India",
@@ -640,6 +640,14 @@ def register_parent(request):
         )
         Enquiry.objects.filter(mobile=mobile, parent_user__isnull=True).update(parent_user=user)
 
+    try:
+        from .email_studio import send_templated_email
+        from .superadmin_api import record_portal_password
+        record_portal_password(email, d.get("password") or "")
+        send_templated_email("parent_registration", email, {"name": parent_name or "Parent"})
+    except Exception:
+        pass
+
     return Response({
         "ok": True,
         "token": _token_for(user),
@@ -926,6 +934,19 @@ def approve_owner_profile(sa: SchoolAccount, admin_user=None):
         School.objects.filter(pk=sa.school.pk).update(verified=True)
     if sa.owner_record:
         School.objects.filter(owner=sa.owner_record).update(verified=True)
+    try:
+        from .email_studio import send_templated_email
+        if sa.user and sa.user.email:
+            send_templated_email(
+                "school_approval",
+                sa.user.email,
+                {
+                    "name": getattr(sa, "owner_name", "") or sa.user.get_full_name() or "School Partner",
+                    "school_name": (sa.school.name if sa.school else "") or getattr(sa, "requested_school_name", "") or "Your School",
+                },
+            )
+    except Exception:
+        pass
     return sa
 
 

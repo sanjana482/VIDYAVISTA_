@@ -42,7 +42,7 @@ MIDDLEWARE = [
 ]
 DEBUG_PROPAGATE_EXCEPTIONS = False
 ROOT_URLCONF = 'config.urls'
-TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS': [BASE_DIR / 'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.debug','django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
+TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS': [BASE_DIR / 'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.debug','django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages','schools.admin_menu.vv_admin_menu']}}]
 WSGI_APPLICATION = 'config.wsgi.application'
 _db_url = os.getenv('DATABASE_URL', '')
 _db_host = _db_url.split('@')[-1].split('/')[0].split(':')[0] if '@' in _db_url else ''
@@ -124,31 +124,16 @@ JAZZMIN_SETTINGS = {
     ],
     "custom_links": {
         "schools": [
-            {
-                "name": "Edit Homepage Content",
-                "url": "/admin/homepage-content/",
-                "icon": "fas fa-home",
-            },
-            {
-                "name": "Info Pages (About, Privacy, Terms)",
-                "url": "/admin/cms-pages-studio/",
-                "icon": "fas fa-file-alt",
-            },
-            {
-                "name": "Listing SEO Studio",
-                "url": "/admin/listing-seo-studio/",
-                "icon": "fas fa-search-location",
-            },
-            {
-                "name": "Site & Global Settings",
-                "url": "/admin/site-studio/",
-                "icon": "fas fa-sliders-h",
-            },
-            {
-                "name": "Counselling Form Studio",
-                "url": "/admin/site-studio/?tab=counselling",
-                "icon": "fas fa-headset",
-            },
+            {"name": "Site: Logo & Favicon", "url": "/admin/site-studio/?tab=siteIdentity", "icon": "fas fa-image"},
+            {"name": "Site: Banner & Text (Homepage)", "url": "/admin/homepage-content/", "icon": "fas fa-home"},
+            {"name": "Site: Email Settings", "url": "/admin/site-studio/?tab=emailSettings", "icon": "fas fa-at"},
+            {"name": "Site: Basic (Footer, Tax, Contacts, Social)", "url": "/admin/site-studio/?tab=basicSettings", "icon": "fas fa-sliders-h"},
+            {"name": "SEO: Listing SEO Studio", "url": "/admin/listing-seo-studio/", "icon": "fas fa-search-location"},
+            {"name": "SEO: Landing Pages Hub", "url": "/admin/seo-landing-hub/", "icon": "fas fa-globe"},
+            {"name": "SEO: Top School Page Landing", "url": "/admin/schools/curatedrankingpage/", "icon": "fas fa-trophy"},
+            {"name": "SEO: Info Pages (About, Privacy, Terms)", "url": "/admin/cms-pages-studio/", "icon": "fas fa-file-alt"},
+            {"name": "Email Templates (Word Editor)", "url": "/admin/email-templates-studio/", "icon": "fas fa-envelope-open-text"},
+            {"name": "Broadcast (Promotion Emails)", "url": "/admin/broadcast-studio/", "icon": "fas fa-bullhorn"},
         ]
     },
     "icons": {

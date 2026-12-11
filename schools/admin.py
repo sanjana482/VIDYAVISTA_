@@ -229,9 +229,10 @@ class SchoolAdmin(admin.ModelAdmin):
         'owner_badge',
         'rating', 'isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive',
         'quick_portal_actions',
+        'manual_reviews_boost', 'manual_rating', 'total_views','manual_views_boost', 'topRated',
     )
     list_filter = (HasOwnerFilter, 'state', 'city', 'board', 'type', 'isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive')
-    list_editable = ('isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive')
+    list_editable = ('isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive','manual_reviews_boost', 'manual_rating','manual_views_boost')
     search_fields = ('name', 'area', 'city', 'state', 'school_id', 'phone', 'email')
     raw_id_fields = ('owner',)
     readonly_fields = ('school_id', 'slug', 'grades', 'rating', 'reviews', 'cover_preview', 'created_at', 'updated_at')

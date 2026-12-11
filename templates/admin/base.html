@@ -1,0 +1,57 @@
+{% extends "admin/base.html" %}
+{% load i18n static jazzmin %}
+{% comment %}
+  Replaces only the sidebar of the Jazzmin admin with the grouped menu
+  defined in schools/admin_menu.py (ADMIN_MENU). Everything else is Jazzmin's own base.html.
+{% endcomment %}
+{% block sidebar %}
+{% if jazzmin_settings.show_sidebar %}
+<aside class="app-sidebar bg-body-secondary shadow {{ jazzmin_ui.sidebar_classes }}" id="jazzy-sidebar" data-bs-theme="dark">
+    <div class="sidebar-brand">
+        <a href="{% url 'admin:index' %}" class="brand-link {{ jazzmin_ui.brand_classes }}" id="jazzy-logo">
+            <img src="{% static jazzmin_settings.site_logo %}" alt="{{ jazzmin_settings.site_header }} Logo" class="{{ jazzmin_settings.site_logo_classes }} brand-image opacity-75 shadow">
+            <span class="brand-text fw-light">{{ jazzmin_settings.site_brand }}</span>
+        </a>
+    </div>
+
+    <div class="sidebar-wrapper">
+        <div class="user-panel d-flex">
+            <div class="image"><i class="fas fa-inverse user-profile fa-user-circle"></i></div>
+            <div class="info"><span class="d-block opacity-75">{{ request.user }}</span></div>
+        </div>
+
+        <nav class="mt-2">
+            <ul class="nav sidebar-menu flex-column {{ jazzmin_ui.sidebar_list_classes }}" data-lte-toggle="treeview" role="navigation" aria-label="Main navigation" data-accordion="false" id="jazzy-navigation">
+                {% for entry in vv_menu %}
+                    {% if entry.children %}
+                    <li class="nav-item has-treeview{% if entry.open %} menu-open{% endif %}">
+                        <a href="#" class="nav-link">
+                            <i class="nav-icon {{ entry.icon }}"></i>
+                            <p>{{ entry.name }} <i class="nav-arrow fas fa-chevron-right" aria-hidden="true"></i></p>
+                        </a>
+                        <ul class="nav nav-treeview"{% if entry.open %} style="display:block"{% endif %}>
+                            {% for item in entry.children %}
+                            <li class="nav-item">
+                                <a href="{{ item.url }}" class="nav-link{% if item.active %} active{% endif %}">
+                                    <i class="nav-icon {{ item.icon }}"></i>
+                                    <p>{{ item.name }}</p>
+                                </a>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </li>
+                    {% else %}
+                    <li class="nav-item">
+                        <a href="{{ entry.url }}" class="nav-link{% if entry.active %} active{% endif %}">
+                            <i class="nav-icon {{ entry.icon }}"></i>
+                            <p>{{ entry.name }}</p>
+                        </a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+        </nav>
+    </div>
+</aside>
+{% endif %}
+{% endblock %}

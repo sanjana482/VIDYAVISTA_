@@ -1,0 +1,97 @@
+{% extends "admin/change_form.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+  .vv-blog-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #f1f5f9; border: 1px solid #cbd5e1; border-bottom: 0; border-radius: 8px 8px 0 0; align-items: center; }
+  .vv-blog-bar button, .vv-blog-bar select, .vv-blog-bar label { font-size: 12px; font-weight: 700; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+  .vv-blog-editor { min-height: 320px; padding: 14px; border: 1px solid #cbd5e1; border-radius: 0 0 8px 8px; background: #fff; font-size: 14px; line-height: 1.7; outline: none; }
+  .vv-blog-editor table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+  .vv-blog-editor th, .vv-blog-editor td { border: 1px solid #94a3b8; padding: 6px 10px; }
+</style>
+{% endblock %}
+
+{% block admin_change_form_document_ready %}
+{{ block.super }}
+<script>
+(function () {
+  const ta = document.getElementById("id_body");
+  if (!ta) return;
+
+  const wrap = document.createElement("div");
+  wrap.style.width = "100%";
+
+  const bar = document.createElement("div");
+  bar.className = "vv-blog-bar";
+  bar.innerHTML = `
+    <select id="vv-b-font"><option value="">Font</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Verdana">Verdana</option><option value="Trebuchet MS">Trebuchet MS</option></select>
+    <select id="vv-b-size"><option value="">Size</option><option value="2">Small</option><option value="3">Normal</option><option value="4">Medium</option><option value="5">Large</option><option value="6">XL</option></select>
+    <select id="vv-b-head"><option value="">Block</option><option value="H1">H1</option><option value="H2">H2</option><option value="H3">H3</option><option value="P">Paragraph</option></select>
+    <button type="button" data-cmd="bold"><b>B</b></button>
+    <button type="button" data-cmd="italic"><i>I</i></button>
+    <button type="button" data-cmd="underline"><u>U</u></button>
+    <button type="button" data-cmd="strikeThrough"><s>S</s></button>
+    <label>A <input id="vv-b-col" type="color" style="width:18px;height:18px;border:0;padding:0;vertical-align:middle;" /></label>
+    <label>🖍️ <input id="vv-b-bg" type="color" value="#fef08a" style="width:18px;height:18px;border:0;padding:0;vertical-align:middle;" /></label>
+    <button type="button" data-cmd="justifyLeft">⬅</button>
+    <button type="button" data-cmd="justifyCenter">↔</button>
+    <button type="button" data-cmd="justifyRight">➡</button>
+    <button type="button" data-cmd="insertUnorderedList">• List</button>
+    <button type="button" data-cmd="insertOrderedList">1. List</button>
+    <button type="button" id="vv-b-tbl">⊞ Table</button>
+    <button type="button" id="vv-b-lnk">🔗 Link</button>
+    <label style="margin:0;">🖼️ Image <input id="vv-b-img" type="file" accept="image/*" style="display:none;" /></label>
+  `;
+
+  const ed = document.createElement("div");
+  ed.className = "vv-blog-editor";
+  ed.contentEditable = "true";
+  const raw = ta.value || "";
+  ed.innerHTML = raw.includes("<") ? raw : raw.replace(/\n/g, "<br/>");
+
+  ta.style.display = "none";
+  wrap.appendChild(bar);
+  wrap.appendChild(ed);
+  ta.parentNode.insertBefore(wrap, ta);
+
+  const sync = () => { ta.value = ed.innerHTML; };
+  ed.addEventListener("input", sync);
+
+  const exec = (c, v = null) => { ed.focus(); document.execCommand(c, false, v); sync(); };
+
+  bar.querySelectorAll("button[data-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => exec(btn.getAttribute("data-cmd")));
+  });
+  document.getElementById("vv-b-font").addEventListener("change", (e) => { if (e.target.value) exec("fontName", e.target.value); e.target.value = ""; });
+  document.getElementById("vv-b-size").addEventListener("change", (e) => { if (e.target.value) exec("fontSize", e.target.value); e.target.value = ""; });
+  document.getElementById("vv-b-head").addEventListener("change", (e) => { if (e.target.value) exec("formatBlock", e.target.value); e.target.value = ""; });
+  document.getElementById("vv-b-col").addEventListener("change", (e) => exec("foreColor", e.target.value));
+  document.getElementById("vv-b-bg").addEventListener("change", (e) => exec("hiliteColor", e.target.value));
+  document.getElementById("vv-b-lnk").addEventListener("click", () => { const u = prompt("Enter URL:"); if (u) exec("createLink", u); });
+  document.getElementById("vv-b-tbl").addEventListener("click", () => {
+    const r = Math.max(1, Math.min(10, Number(prompt("Rows:", "3")) || 3));
+    const c = Math.max(1, Math.min(8, Number(prompt("Columns:", "2")) || 2));
+    let t = "<table><tbody>";
+    for (let i = 0; i < r; i++) {
+      t += "<tr>";
+      for (let j = 0; j < c; j++) t += i === 0 ? `<th>Header ${j + 1}</th>` : "<td>Cell</td>";
+      t += "</tr>";
+    }
+    t += "</tbody></table><p><br/></p>";
+    exec("insertHTML", t);
+  });
+  document.getElementById("vv-b-img").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append("file", f);
+    const csrf = document.querySelector("input[name=csrfmiddlewaretoken]")?.value || "";
+    try {
+      const res = await fetch("/admin/upload-image/", { method: "POST", headers: { "X-CSRFToken": csrf }, body: fd });
+      const j = await res.json();
+      if (j.ok && j.url) exec("insertImage", j.url);
+    } catch (err) {}
+  });
+})();
+</script>
+{% endblock %}

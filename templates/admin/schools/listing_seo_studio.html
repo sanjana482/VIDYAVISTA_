@@ -3,8 +3,8 @@
 {% block extrahead %}
 {{ block.super }}
 <style>
-  .vv-studio { max-width: 1160px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
-  .vv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+  .vv-studio { max-width: 1200px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
+  .vv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
   .vv-body { padding: 18px; }
   .vv-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
   .vv-lbl { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -13,7 +13,18 @@
   .vv-btn-pri { background: #0a5c91; color: #fff; border-color: #0a5c91; }
   .vv-btn-save { background: #059669; color: #fff; border-color: #059669; }
   .vv-btn-del { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
-  .vv-row { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; background: #f8fafc; margin-bottom: 8px; }
+  .vv-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .vv-tbl th, .vv-tbl td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+  .vv-tbl th { background: #f8fafc; font-size: 11.5px; text-transform: uppercase; color: #475569; }
+  .vv-modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.6); z-index: 9998; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .vv-modal { background: #fff; border-radius: 14px; max-width: 860px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+  .vv-grp { margin: 18px 0 8px; padding-top: 12px; border-top: 1px dashed #cbd5e1; font-size: 12px; font-weight: 800; color: #0a5c91; text-transform: uppercase; letter-spacing: 0.05em; }
+  .vv-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font-size: 12.5px; }
+  .vv-sec { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: #fff; }
+  .vv-prv { border-top: 1px solid #e2e8f0; padding: 8px 0; }
+  .vv-prv-h { font-size: 14px; font-weight: 800; color: #0b2a47; margin-bottom: 4px; }
+  .vv-off .vv-prv-h { color: #94a3b8; text-decoration: line-through; }
+  .vv-tag { margin-left: 8px; font-size: 10px; font-weight: 800; color: #b45309; background: #fef3c7; border-radius: 6px; padding: 1px 6px; text-decoration: none; display: inline-block; }
   .vv-toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 700; z-index: 9999; }
 </style>
 {% endblock %}
@@ -24,9 +35,10 @@
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
 <script>
-  window.__VV_REGISTRY = {{ registry_json|safe }};
   window.__VV_TEMPLATES = {{ templates_json|safe }};
-  window.__VV_QUICK_URLS = {{ quick_urls_json|safe }};
+  window.__VV_SCHOOLS_INIT = {{ schools_init_json|safe }};
+  window.__VV_OVERRIDES = {{ overrides_json|safe }};
+  window.__VV_LOCATIONS = {{ locations_json|safe }};
   window.__VV_CSRF = "{{ csrf_token }}";
 </script>
 {% verbatim %}
@@ -37,72 +49,361 @@
       setTimeout(boot, 50);
       return;
     }
-    const { useState } = React;
+    const { useState, useMemo } = React;
     const html = htm.bind(React.createElement);
 
-    const EMPTY_FORM = (url) => ({
-      url, metaTitle: "", metaDescription: "", canonicalUrl: "", badge: "", title: "", subtitle: "",
-      topSchoolsHeading: "", aboutHeading: "", aboutBody: "", highlights: [], faqs: [],
-    });
+    // ---------- shared helpers (same rules as frontend/src/app/lib/listingTemplates.ts) ----------
+    const TYPES = [
+      { key: "boarding", db: "Boarding School", word: "Boarding", path: "boarding-schools", label: "Boarding" },
+      { key: "day", db: "Day", word: "Day", path: "day-schools", label: "Day" },
+      { key: "play", db: "Play School", word: "Play", path: "play-schools", label: "Play" },
+    ];
+    const BLOCKS = [
+      ["top", "Top schools list"], ["about", "About text"], ["highlights", "Key highlights"],
+      ["reviews", "Parent reviews"], ["faqs", "FAQs"], ["sections", "All category sections (by gender / fees / board / city)"],
+    ];
+    const SECTIONS = [
+      ["gender", "By gender"], ["fees", "By annual fees"], ["board", "By board"],
+      ["region", "By state / region (India hub only)"], ["city", "By city"], ["area", "By area (city pages only)"],
+    ];
+    const YEAR = "2027-28";
+    const slugify = (s) => String(s).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const filled = (v) => (typeof v === "string" ? v.trim() !== "" : Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null);
+    const fill = (tpl, vars) => (typeof tpl !== "string" ? "" : tpl.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined ? m : String(vars[k]))).replace(/\s{2,}/g, " ").trim());
+    const mergeT = (g, t) => {
+      const out = { ...(g || {}) };
+      Object.entries(t || {}).forEach(([k, v]) => {
+        if (v && typeof v === "object" && !Array.isArray(v)) out[k] = { ...(out[k] || {}), ...v };
+        else if (filled(v)) out[k] = v;
+      });
+      return out;
+    };
+
+    function resolve(templates, typeKey, entry, vars0) {
+      const T = TYPES.find((x) => x.key === typeKey) || TYPES[0];
+      const tpl = mergeT(templates.global, templates[typeKey]);
+      const e = entry || {};
+      const typeWord = String(tpl.typeLabel || "").trim() || T.word;
+      const vars = { ...vars0, type: typeWord, year: YEAR };
+      const t = (src, k) => fill((src || {})[k], vars);
+      const tri = (v) => (v === "show" || v === "hide" ? v : "inherit");
+      const vis = (m, b) => (tri(m) === "show" ? true : tri(m) === "hide" ? false : b !== false);
+      const list = (v) => (Array.isArray(v) ? v : []).map((x) => fill(x, vars)).filter(Boolean);
+      const faqs = (v) => (Array.isArray(v) ? v : []).map((f) => ({ q: fill(f && f.q, vars), a: fill(f && f.a, vars) })).filter((f) => f.q && f.a);
+      return {
+        typeWord, plural: typeWord + " Schools",
+        manual: {
+          metaTitle: t(e, "metaTitle"), metaDescription: t(e, "metaDescription"), h1: t(e, "title"), subtitle: t(e, "subtitle"),
+          aboutHeading: t(e, "aboutHeading"), aboutBody: t(e, "aboutBody"), topHeading: t(e, "topHeading"),
+          highlightsHeading: t(e, "highlightsHeading"), faqHeading: t(e, "faqHeading"), reviewsHeading: t(e, "reviewsHeading"),
+          highlights: list(e.highlights), faqs: faqs(e.faqs),
+        },
+        tpl: {
+          metaTitle: t(tpl, "metaTitleTemplate"), metaDescription: t(tpl, "metaDescriptionTemplate"), h1: t(tpl, "h1Template"),
+          aboutHeading: t(tpl, "aboutHeading"), aboutBody: t(tpl, "aboutBody"), topHeading: t(tpl, "topHeading"),
+          highlightsHeading: t(tpl, "highlightsHeading"), faqHeading: t(tpl, "faqHeading"), reviewsHeading: t(tpl, "reviewsHeading"),
+          highlights: list(tpl.highlights), faqs: faqs(tpl.faqs),
+        },
+        block: (id) => vis((e.blocks || {})[id], (tpl.blocks || {})[id]),
+        section: (id) => vis((e.sections || {})[id], (tpl.sections || {})[id]),
+        sectionHeading: (id) => t(e.headings, id) || t(tpl, id + "Heading"),
+        sectionIntro: (id) => t(e.intros, id) || t(tpl, id + "Subtext"),
+      };
+    }
+
+    // an override is saved without the empty parts, so "blank" really means "use the template"
+    function cleanEntry(ov) {
+      const out = {};
+      Object.entries(ov || {}).forEach(([k, v]) => {
+        if (k === "url") return;
+        if (typeof v === "string") { if (v.trim()) out[k] = v.trim(); }
+        else if (Array.isArray(v)) {
+          const arr = v.filter((x) => (typeof x === "string" ? x.trim() : (x && (x.q || "").trim() && (x.a || "").trim())));
+          if (arr.length) out[k] = arr;
+        } else if (v && typeof v === "object") {
+          const o = {};
+          Object.entries(v).forEach(([a, b]) => { if (typeof b === "string" ? b.trim() && b !== "inherit" : false) o[a] = b.trim(); });
+          if (Object.keys(o).length) out[k] = o;
+        }
+      });
+      return out;
+    }
+
+    function placeVars(place, count) {
+      if (!place) return { location: "India", count, state: "", city: "" };
+      return { location: place.name, count, state: place.kind === "state" ? place.name : "", city: place.kind === "city" ? place.name : "" };
+    }
+
+    // ---------- small form pieces ----------
+    function Txt({ label, value, onChange, rows, placeholder }) {
+      return html`<div>
+        <label className="vv-lbl">${label}</label>
+        ${rows
+          ? html`<textarea rows=${rows} className="vv-ta" value=${value || ""} placeholder=${placeholder || ""} onChange=${(e) => onChange(e.target.value)} />`
+          : html`<input className="vv-inp" value=${value || ""} placeholder=${placeholder || ""} onChange=${(e) => onChange(e.target.value)} />`}
+      </div>`;
+    }
+
+    function Vis({ value, onChange, allowInherit }) {
+      return html`<select className="vv-sel" style=${{ width: 120 }} value=${value} onChange=${(e) => onChange(e.target.value)}>
+        ${allowInherit && html`<option value="inherit">Inherit</option>`}
+        <option value="show">Show</option>
+        <option value="hide">Hide</option>
+      </select>`;
+    }
+
+    function ListEdit({ label, items, onChange }) {
+      const arr = Array.isArray(items) ? items : [];
+      return html`<div>
+        <label className="vv-lbl">${label}</label>
+        ${arr.map((x, i) => html`
+          <div key=${i} style=${{ display: "flex", gap: 6, marginBottom: 6 }}>
+            <input className="vv-inp" value=${x} onChange=${(e) => { const a = [...arr]; a[i] = e.target.value; onChange(a); }} />
+            <button type="button" className="vv-btn vv-btn-del" onClick=${() => onChange(arr.filter((_, j) => j !== i))}>Remove</button>
+          </div>`)}
+        <button type="button" className="vv-btn" onClick=${() => onChange([...arr, ""])}>+ Add</button>
+      </div>`;
+    }
+
+    function FaqEdit({ items, onChange }) {
+      const arr = Array.isArray(items) ? items : [];
+      return html`<div>
+        <label className="vv-lbl">FAQs</label>
+        ${arr.map((f, i) => html`
+          <div key=${i} style=${{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, marginBottom: 8, background: "#f8fafc" }}>
+            <input className="vv-inp" style=${{ marginBottom: 6 }} placeholder="Question" value=${f.q || ""} onChange=${(e) => { const a = [...arr]; a[i] = { ...f, q: e.target.value }; onChange(a); }} />
+            <textarea rows="2" className="vv-ta" placeholder="Answer" value=${f.a || ""} onChange=${(e) => { const a = [...arr]; a[i] = { ...f, a: e.target.value }; onChange(a); }} />
+            <div style=${{ marginTop: 6 }}><button type="button" className="vv-btn vv-btn-del" onClick=${() => onChange(arr.filter((_, j) => j !== i))}>Remove FAQ</button></div>
+          </div>`)}
+        <button type="button" className="vv-btn" onClick=${() => onChange([...arr, { q: "", a: "" }])}>+ Add FAQ</button>
+      </div>`;
+    }
+
+    // One editor for both "default template" (kind="tpl") and "override for one state / city" (kind="ov").
+    function ContentEditor({ data, setData, kind, allowInherit }) {
+      const tpl = kind === "tpl";
+      const K = tpl
+        ? { metaTitle: "metaTitleTemplate", metaDesc: "metaDescriptionTemplate", h1: "h1Template" }
+        : { metaTitle: "metaTitle", metaDesc: "metaDescription", h1: "title" };
+      const set = (k, v) => setData({ ...data, [k]: v });
+      const head = (id) => (tpl ? data[id + "Heading"] : (data.headings || {})[id]) || "";
+      const intro = (id) => (tpl ? data[id + "Subtext"] : (data.intros || {})[id]) || "";
+      const setHead = (id, v) => (tpl ? set(id + "Heading", v) : set("headings", { ...(data.headings || {}), [id]: v }));
+      const setIntro = (id, v) => (tpl ? set(id + "Subtext", v) : set("intros", { ...(data.intros || {}), [id]: v }));
+      const visVal = (grp, id) => {
+        const v = (data[grp] || {})[id];
+        if (tpl) return v === false ? "hide" : v === true ? "show" : "inherit";
+        return v === "show" || v === "hide" ? v : "inherit";
+      };
+      const setVis = (grp, id, val) => {
+        const g = { ...(data[grp] || {}) };
+        if (val === "inherit") delete g[id]; else g[id] = tpl ? val === "show" : val;
+        set(grp, g);
+      };
+      const ph = (s) => (tpl ? s : "Blank = use the default template");
+      return html`<div>
+        <div className="vv-grp">Google (SEO)</div>
+        <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
+          <${Txt} label="SEO title" value=${data[K.metaTitle]} onChange=${(v) => set(K.metaTitle, v)} placeholder=${ph("")} />
+          <${Txt} label="Page heading (H1)" value=${data[K.h1]} onChange=${(v) => set(K.h1, v)} placeholder=${ph("")} />
+        </div>
+        <${Txt} label="SEO description" rows="2" value=${data[K.metaDesc]} onChange=${(v) => set(K.metaDesc, v)} placeholder=${ph("")} />
+        ${!tpl && html`<div style=${{ marginTop: 10 }}><${Txt} label="Intro text under the heading" rows="2" value=${data.subtitle} onChange=${(v) => set("subtitle", v)} placeholder=${ph("")} /></div>`}
+
+        <div className="vv-grp">About, highlights and FAQs</div>
+        <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
+          <${Txt} label="About heading" value=${data.aboutHeading} onChange=${(v) => set("aboutHeading", v)} placeholder=${ph("")} />
+          <${Txt} label="Highlights heading" value=${data.highlightsHeading} onChange=${(v) => set("highlightsHeading", v)} placeholder=${ph("")} />
+          <${Txt} label="Top schools heading" value=${data.topHeading} onChange=${(v) => set("topHeading", v)} placeholder=${ph("")} />
+          <${Txt} label="FAQs heading" value=${data.faqHeading} onChange=${(v) => set("faqHeading", v)} placeholder=${ph("")} />
+          <${Txt} label="Reviews heading" value=${data.reviewsHeading} onChange=${(v) => set("reviewsHeading", v)} placeholder=${ph("")} />
+        </div>
+        <${Txt} label="About text" rows="4" value=${data.aboutBody} onChange=${(v) => set("aboutBody", v)} placeholder=${ph("")} />
+        <div className="vv-grid-2" style=${{ marginTop: 10 }}>
+          <${ListEdit} label="Highlights" items=${data.highlights} onChange=${(v) => set("highlights", v)} />
+          <${FaqEdit} items=${data.faqs} onChange=${(v) => set("faqs", v)} />
+        </div>
+
+        <div className="vv-grp">Show or hide a part of the page</div>
+        <div style=${{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 8 }}>
+          ${BLOCKS.map(([id, lbl]) => html`
+            <div key=${id} className="vv-row"><span>${lbl}</span><${Vis} allowInherit=${allowInherit} value=${visVal("blocks", id)} onChange=${(v) => setVis("blocks", id, v)} /></div>`)}
+        </div>
+
+        <div className="vv-grp">Category sections: heading, one-line intro and visibility</div>
+        ${SECTIONS.map(([id, lbl]) => html`
+          <div key=${id} className="vv-sec">
+            <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <strong style=${{ fontSize: 12.5 }}>${lbl}</strong>
+              <${Vis} allowInherit=${allowInherit} value=${visVal("sections", id)} onChange=${(v) => setVis("sections", id, v)} />
+            </div>
+            <div className="vv-grid-2">
+              <input className="vv-inp" placeholder=${tpl ? "Heading, e.g. {type} Schools in {location} by gender" : "Heading (blank = use template)"} value=${head(id)} onChange=${(e) => setHead(id, e.target.value)} />
+              <input className="vv-inp" placeholder="One-line intro (blank = default)" value=${intro(id)} onChange=${(e) => setIntro(id, e.target.value)} />
+            </div>
+          </div>`)}
+      </div>`;
+    }
+
+    function PlaceSelect({ locations, typeDb, value, onChange, withIndia }) {
+      const opt = (kind, x) => {
+        const n = (x.counts || {})[typeDb] || 0;
+        return html`<option key=${kind + x.name} value=${kind + ":" + x.name}>${x.name} (${n})</option>`;
+      };
+      return html`<select className="vv-sel" value=${value} onChange=${(e) => onChange(e.target.value)}>
+        ${withIndia && html`<option value="india:India">All India (boarding hub)</option>`}
+        <optgroup label="States">${(locations.states || []).map((x) => opt("state", x))}</optgroup>
+        <optgroup label="Cities">${(locations.cities || []).map((x) => opt("city", x))}</optgroup>
+      </select>`;
+    }
+
+    function parsePlace(v) {
+      const i = v.indexOf(":");
+      const kind = v.slice(0, i), name = v.slice(i + 1);
+      return kind === "india" ? null : { kind, name };
+    }
+
+    // What the visitor will see, section by section. Hidden parts are greyed out.
+    function Preview({ r, place, count, typeKey }) {
+      const loc = place ? place.name : "India";
+      const heading = r.plural + " in " + loc;
+      const T = TYPES.find((x) => x.key === typeKey);
+      const url = "/" + T.path + "/" + (place ? slugify(place.name) : "india");
+      const Row = ({ on, title, children }) => html`
+        <div className=${"vv-prv " + (on ? "" : "vv-off")}>
+          <div className="vv-prv-h">${title}${!on && html`<span className="vv-tag">HIDDEN</span>`}</div>
+          ${on && children}
+        </div>`;
+      const aboutBody = r.manual.aboutBody || r.tpl.aboutBody;
+      const hl = r.manual.highlights.length ? r.manual.highlights : r.tpl.highlights;
+      const fq = r.manual.faqs.length ? r.manual.faqs : r.tpl.faqs;
+      return html`<div style=${{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, background: "#f8fafc" }}>
+        <div style=${{ fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 6 }}>LIVE PREVIEW: ${r.plural} in ${loc} (${count} schools)</div>
+        <div style=${{ fontSize: 16, fontWeight: 700, color: "#1a0dab" }}>${r.manual.metaTitle || r.tpl.metaTitle || "(built-in default title)"}</div>
+        <div style=${{ fontSize: 12, color: "#006621", margin: "2px 0" }}>https://vidyavista.vercel.app${url}</div>
+        <div style=${{ fontSize: 13, color: "#4d5156", marginBottom: 10 }}>${r.manual.metaDescription || r.tpl.metaDescription || "(built-in default description)"}</div>
+        <div style=${{ fontSize: 20, fontWeight: 800, color: "#0b2a47", marginBottom: 4 }}>${r.manual.h1 || r.tpl.h1 || ("Best " + heading + " " + YEAR + " (built-in)")}</div>
+        ${r.manual.subtitle && html`<div style=${{ fontSize: 13, color: "#41566b", marginBottom: 8 }}>${r.manual.subtitle}</div>`}
+        <${Row} on=${r.block("about")} title=${r.manual.aboutHeading || r.tpl.aboutHeading || "About " + heading}>
+          <div style=${{ fontSize: 12.5, color: "#4e5a68" }}>${aboutBody || "(built-in about text)"}</div>
+        <//>
+        <${Row} on=${r.block("highlights")} title=${r.manual.highlightsHeading || r.tpl.highlightsHeading || "Key highlights of " + heading}>
+          <ul style=${{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>${hl.length ? hl.map((x, i) => html`<li key=${i}>${x}</li>`) : html`<li>(built-in highlights from live data)</li>`}</ul>
+        <//>
+        <${Row} on=${r.block("top")} title=${r.manual.topHeading || r.tpl.topHeading || "Top " + heading}><div style=${{ fontSize: 12, color: "#64748b" }}>Top 10 schools list</div><//>
+        <${Row} on=${r.block("reviews")} title=${r.manual.reviewsHeading || r.tpl.reviewsHeading || "Reviews of " + heading}><div style=${{ fontSize: 12, color: "#64748b" }}>Real parent reviews only (shown when schools have approved reviews)</div><//>
+        <${Row} on=${r.block("faqs")} title=${r.manual.faqHeading || r.tpl.faqHeading || "FAQs about " + heading}>
+          ${fq.length ? fq.map((f, i) => html`<div key=${i} style=${{ fontSize: 12.5, marginBottom: 4 }}><strong>${f.q}</strong><div style=${{ color: "#4e5a68" }}>${f.a}</div></div>`) : html`<div style=${{ fontSize: 12, color: "#64748b" }}>(built-in FAQs from live data)</div>`}
+        <//>
+        <${Row} on=${r.block("sections")} title="Category sections">
+          ${SECTIONS.map(([id, lbl]) => {
+            const on = r.section(id);
+            const h = r.sectionHeading(id) || (heading + " by " + id);
+            return html`<div key=${id} style=${{ opacity: on ? 1 : 0.4, margin: "4px 0", fontSize: 12.5 }}>
+              <strong style=${{ textDecoration: on ? "none" : "line-through" }}>${h}</strong>${!on && html`<span className="vv-tag">HIDDEN</span>`}
+              <div style=${{ color: "#64748b", fontSize: 11.5 }}>${r.sectionIntro(id) || "(built-in intro)"}</div>
+            </div>`;
+          })}
+        <//>
+      </div>`;
+    }
+
 
     function App() {
-      const [mode, setMode] = useState("urls");
-      const [registry, setRegistry] = useState(() => window.__VV_REGISTRY || {});
       const [templates, setTemplates] = useState(() => window.__VV_TEMPLATES || {});
-      const [tKey, setTKey] = useState("boarding");
-      const [quickUrls, setQuickUrls] = useState(() => window.__VV_QUICK_URLS || ["/schools"]);
-      const [urlInput, setUrlInput] = useState(quickUrls[0] || "/schools");
-      const [quickFilter, setQuickFilter] = useState("");
-      const [form, setForm] = useState(() => ({ ...EMPTY_FORM(quickUrls[0] || "/schools"), ...(window.__VV_REGISTRY[quickUrls[0] || "/schools"] || {}) }));
+      const [tKey, setTKey] = useState("global");
+      const [schoolsData, setSchoolsData] = useState(() => window.__VV_SCHOOLS_INIT || { items: [], page: 1, numPages: 1, total: 0 });
+      const [q, setQ] = useState("");
+      const [stype, setStype] = useState("");
+      const [editing, setEditing] = useState(null);
       const [busy, setBusy] = useState(false);
       const [toast, setToast] = useState("");
 
       const showToast = (m) => { setToast(m); setTimeout(() => setToast(""), 3000); };
-      const upd = (patch) => setForm((p) => ({ ...p, ...patch }));
+      const curTpl = templates[tKey] || {};
       const updTpl = (patch) => setTemplates((p) => ({ ...p, [tKey]: { ...(p[tKey] || {}), ...patch } }));
 
-      const loadUrl = (raw) => {
-        const u = (raw || "").trim() || "/schools";
-        setUrlInput(u);
-        setForm({ ...EMPTY_FORM(u), ...(registry[u] || {}) });
+      const [locations] = useState(() => window.__VV_LOCATIONS || { states: [], cities: [] });
+      const [overrides, setOverrides] = useState(() => window.__VV_OVERRIDES || {});
+      const firstPlace = () => {
+        const c = (window.__VV_LOCATIONS || {});
+        const s = (c.states || [])[0];
+        return s ? "state:" + s.name : "india:India";
       };
+      const [pvType, setPvType] = useState("boarding");
+      const [pvPlace, setPvPlace] = useState(firstPlace);
+      const [ovType, setOvType] = useState("boarding");
+      const [ovPlace, setOvPlace] = useState(firstPlace);
+      const [ovData, setOvData] = useState({});
+      const [placeQ, setPlaceQ] = useState("");
 
-      const saveEntry = async () => {
+      const tplType = tKey === "global" ? pvType : tKey;
+      // "All India" only exists for boarding schools
+      const pvPlaceEff = tplType !== "boarding" && pvPlace.startsWith("india:") ? firstPlace() : pvPlace;
+      const pvCount = (placeVal, typeKey) => {
+        const p = parsePlace(placeVal);
+        const db = TYPES.find((x) => x.key === typeKey).db;
+        if (!p) return ((locations.states || []).reduce((n, s) => n + ((s.counts || {})[db] || 0), 0));
+        const list = p.kind === "state" ? locations.states : locations.cities;
+        const hit = (list || []).find((x) => x.name === p.name);
+        return hit ? (hit.counts || {})[db] || 0 : 0;
+      };
+      const urlFor = (typeKey, placeVal) => {
+        const p = parsePlace(placeVal);
+        return "/" + TYPES.find((x) => x.key === typeKey).path + "/" + (p ? slugify(p.name) : "india");
+      };
+      const ovUrl = urlFor(ovType, ovPlace);
+      const tplResolved = resolve(templates, tplType, null, placeVars(parsePlace(pvPlaceEff), pvCount(pvPlaceEff, tplType)));
+      const ovResolved = resolve(templates, ovType, cleanEntry(ovData), placeVars(parsePlace(ovPlace), pvCount(ovPlace, ovType)));
+
+      const pickOverride = (typeKey, placeVal) => {
+        let pv = placeVal;
+        if (typeKey !== "boarding" && pv.startsWith("india:")) pv = firstPlace();
+        setOvType(typeKey); setOvPlace(pv);
+        setOvData(JSON.parse(JSON.stringify(overrides[urlFor(typeKey, pv)] || {})));
+      };
+      const openOverrideUrl = (u) => {
+        const m = u.match(/^\/(boarding|day|play)-schools\/(.+)$/);
+        if (!m) return;
+        const slug = m[2];
+        let pv = slug === "india" ? "india:India" : "";
+        if (!pv) {
+          const st = (locations.states || []).find((x) => slugify(x.name) === slug);
+          const ct = (locations.cities || []).find((x) => slugify(x.name) === slug);
+          pv = st ? "state:" + st.name : ct ? "city:" + ct.name : "";
+        }
+        if (pv) { setOvType(m[1]); setOvPlace(pv); setOvData(JSON.parse(JSON.stringify(overrides[u] || {}))); window.scrollTo({ top: document.body.scrollHeight / 3, behavior: "smooth" }); }
+      };
+      const saveOverride = async () => {
+        const data = cleanEntry(ovData);
+        if (!Object.keys(data).length) { showToast("Nothing to save: every field is blank"); return; }
         setBusy(true);
         try {
           const r = await fetch("/admin/listing-seo-studio/", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRFToken": window.__VV_CSRF },
-            body: JSON.stringify({ action: "save", url: urlInput, data: form }),
+            body: JSON.stringify({ action: "save", url: ovUrl, data }),
           });
           const j = await r.json();
-          if (j.ok) {
-            setRegistry(j.registry || {});
-            if (!quickUrls.includes(urlInput)) setQuickUrls([urlInput, ...quickUrls]);
-            showToast(j.message || "Saved!");
-          } else showToast("Error: " + (j.error || "Failed"));
+          if (j.ok) { setOverrides(j.registry || overrides); showToast(j.message || "Saved!"); } else showToast("Error: " + (j.error || "Failed"));
         } catch (e) { showToast("Network error"); }
         finally { setBusy(false); }
       };
-
-      const deleteEntry = async () => {
-        if (!confirm(`Reset/delete override for "${urlInput}"?`)) return;
+      const deleteOverride = async () => {
+        if (!window.confirm("Remove the override for " + ovUrl + "? The page goes back to the template.")) return;
         setBusy(true);
         try {
           const r = await fetch("/admin/listing-seo-studio/", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRFToken": window.__VV_CSRF },
-            body: JSON.stringify({ action: "delete", url: urlInput }),
+            body: JSON.stringify({ action: "delete", url: ovUrl }),
           });
           const j = await r.json();
-          if (j.ok) {
-            setRegistry(j.registry || {});
-            setForm(EMPTY_FORM(urlInput));
-            showToast(j.message || "Removed");
-          }
+          if (j.ok) { setOverrides(j.registry || {}); setOvData({}); showToast(j.message || "Removed"); } else showToast("Error: " + (j.error || "Failed"));
         } catch (e) { showToast("Network error"); }
         finally { setBusy(false); }
       };
+
 
       const saveTemplate = async () => {
         setBusy(true);
@@ -121,155 +422,280 @@
         finally { setBusy(false); }
       };
 
-      const filteredQuick = quickUrls.filter((u) => !quickFilter.trim() || u.toLowerCase().includes(quickFilter.toLowerCase()));
-      const curTpl = templates[tKey] || {};
+      const fetchSchools = async (nextQ = q, nextType = stype, nextPage = 1) => {
+        try {
+          const r = await fetch(`/admin/listing-seo-studio/?mode=schools&q=${encodeURIComponent(nextQ)}&type=${encodeURIComponent(nextType)}&page=${nextPage}`);
+          const j = await r.json();
+          if (j.ok) setSchoolsData(j);
+        } catch (e) {}
+      };
+
+      const saveSchool = async () => {
+        if (!editing) return;
+        setBusy(true);
+        try {
+          const r = await fetch("/admin/listing-seo-studio/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": window.__VV_CSRF },
+            body: JSON.stringify({ action: "save_school_seo", id: editing.id, data: editing }),
+          });
+          const j = await r.json();
+          if (j.ok) {
+            setSchoolsData((prev) => ({
+              ...prev,
+              items: prev.items.map((it) => (it.id === editing.id ? j.school : it)),
+            }));
+            setEditing(null);
+            showToast(j.message || "School SEO saved!");
+          } else showToast("Error: " + (j.error || "Failed"));
+        } catch (e) { showToast("Network error"); }
+        finally { setBusy(false); }
+      };
 
       return html`
         <div>
           <div className="vv-card" style=${{ background: "linear-gradient(135deg,#091e33,#0a5c91)", color: "#fff", padding: 18 }}>
             <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
               <div>
-                <h1 style=${{ margin: 0, fontSize: 20, fontWeight: 800, color: "#fff" }}>Listing &amp; Below-Listing SEO + "Which School Fits" Templates</h1>
+                <h1 style=${{ margin: 0, fontSize: 20, fontWeight: 800, color: "#fff" }}>Listing SEO Studio</h1>
                 <p style=${{ margin: "4px 0 0", fontSize: 12.5, color: "rgba(255,255,255,0.82)" }}>
-                  Override order: Page-specific URL override → Type template (Boarding / Day / Play) → Global default.
+                  A. One-shot Default SEO Templates • A2. State / City overrides • B. Schools List • C. Individual School SEO, Hero, About, Highlights and FAQs
                 </p>
               </div>
               <div style=${{ display: "flex", gap: 8 }}>
-                <a href="/admin/" className="vv-btn">← Admin Home</a>
-                <a href=${`http://localhost:3000${urlInput}`} target="_blank" className="vv-btn">Preview URL ↗</a>
+                <a href="/admin/" className="vv-btn">← Dashboard</a>
+                <a href="/admin/seo-landing-hub/" className="vv-btn">SEO Landing Pages Hub →</a>
               </div>
-            </div>
-            <div style=${{ display: "flex", gap: 8, marginTop: 14 }}>
-              <button type="button" className="vv-btn" style=${mode === "urls" ? { background: "#ec0e58", color: "#fff", borderColor: "#ec0e58" } : { background: "rgba(255,255,255,0.14)", color: "#fff", borderColor: "rgba(255,255,255,0.3)" }}
-                onClick=${() => setMode("urls")}>URL Overrides (${Object.keys(registry).length})</button>
-              <button type="button" className="vv-btn" style=${mode === "templates" ? { background: "#ec0e58", color: "#fff", borderColor: "#ec0e58" } : { background: "rgba(255,255,255,0.14)", color: "#fff", borderColor: "rgba(255,255,255,0.3)" }}
-                onClick=${() => setMode("templates")}>"Which School Fits" Heading Templates</button>
             </div>
           </div>
 
-          ${mode === "templates" ? html`
-            <div className="vv-card">
-              <div className="vv-body">
-                <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-                  ${[["global", "Global Default"], ["boarding", "Boarding Schools"], ["day", "Day Schools"], ["play", "Play Schools"]].map(([k, lbl]) => html`
-                    <button key=${k} type="button" className=${`vv-btn ${tKey === k ? "vv-btn-pri" : ""}`} onClick=${() => setTKey(k)}>${lbl}</button>
+          <div className="vv-card">
+            <div className="vv-body">
+              <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                <h2 style=${{ margin: 0, fontSize: 16, fontWeight: 800, color: "#0b2a47" }}>A. Default SEO Templates (One-Shot Apply)</h2>
+                <div style=${{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  ${[["global", "Global Default"], ["boarding", "Boarding"], ["day", "Day"], ["play", "Play"]].map(([k, lbl]) => html`
+                    <button key=${k} type="button" className=${`vv-btn ${tKey === k ? "vv-btn-pri" : ""}`} onClick=${() => setTKey(k)}>${lbl}${(templates._saved || []).includes(k) ? " ✓" : ""}</button>
                   `)}
                 </div>
-                <p style=${{ fontSize: 12, color: "#475569", background: "#f1f5f9", padding: "8px 12px", borderRadius: 8, marginBottom: 14 }}>
-                  Placeholders available: <code>{type}</code>, <code>{state}</code>, <code>{city}</code>, <code>{location}</code>, <code>{board}</code>, <code>{count}</code>, <code>{year}</code>
-                </p>
-                <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                  <div><label className="vv-lbl">Pill Label</label><input className="vv-inp" value=${curTpl.pill || ""} onChange=${(e) => updTpl({ pill: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Count Line Template</label><input className="vv-inp" value=${curTpl.countTemplate || ""} onChange=${(e) => updTpl({ countTemplate: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Main H1 Template</label><input className="vv-inp" value=${curTpl.h1Template || ""} onChange=${(e) => updTpl({ h1Template: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${curTpl.buttonText || ""} onChange=${(e) => updTpl({ buttonText: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 1: Gender Heading</label><input className="vv-inp" value=${curTpl.genderHeading || ""} onChange=${(e) => updTpl({ genderHeading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 1: Gender Subtext</label><input className="vv-inp" value=${curTpl.genderSubtext || ""} onChange=${(e) => updTpl({ genderSubtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 2: Fees Heading</label><input className="vv-inp" value=${curTpl.feesHeading || ""} onChange=${(e) => updTpl({ feesHeading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 2: Fees Subtext</label><input className="vv-inp" value=${curTpl.feesSubtext || ""} onChange=${(e) => updTpl({ feesSubtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 3: Board Heading</label><input className="vv-inp" value=${curTpl.boardHeading || ""} onChange=${(e) => updTpl({ boardHeading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 3: Board Subtext</label><input className="vv-inp" value=${curTpl.boardSubtext || ""} onChange=${(e) => updTpl({ boardSubtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 4: City/Area Heading</label><input className="vv-inp" value=${curTpl.placeHeading || ""} onChange=${(e) => updTpl({ placeHeading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Section 4: City/Area Subtext</label><input className="vv-inp" value=${curTpl.placeSubtext || ""} onChange=${(e) => updTpl({ placeSubtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">SEO Meta Title Template</label><input className="vv-inp" value=${curTpl.metaTitleTemplate || ""} onChange=${(e) => updTpl({ metaTitleTemplate: e.target.value })} /></div>
-                  <div><label className="vv-lbl">SEO Meta Description Template</label><input className="vv-inp" value=${curTpl.metaDescriptionTemplate || ""} onChange=${(e) => updTpl({ metaDescriptionTemplate: e.target.value })} /></div>
+              </div>
+              <p style=${{ fontSize: 12, color: "#475569", background: "#f1f5f9", padding: "8px 12px", borderRadius: 8, marginBottom: 6 }}>
+                Placeholders: <code>{type}</code>, <code>{state}</code>, <code>{city}</code>, <code>{location}</code>, <code>{board}</code>, <code>{count}</code>, <code>{year}</code>, <code>{school_name}</code>, <code>{area}</code>
+              </p>
+              <p style=${{ fontSize: 12, margin: "0 0 12px", color: (templates._saved || []).includes(tKey) ? "#047857" : "#b45309" }}>
+                ${(templates._saved || []).includes(tKey)
+                  ? `"${tKey}" template is applied on the website.`
+                  : `"${tKey}" template is NOT applied yet. The website keeps its built-in text until you press the save button below.`}
+                ${tKey !== "global" && " Blank fields here fall back to the Global Default."}
+              </p>
+
+              <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
+                <${Txt} label=${'Word used for {type}' + (tKey === "global" ? " (all types)" : "")} value=${curTpl.typeLabel} onChange=${(v) => updTpl({ typeLabel: v })}
+                  placeholder=${tKey === "boarding" ? "e.g. Residential (blank = Boarding)" : tKey === "day" ? "blank = Day" : tKey === "play" ? "blank = Play" : "Blank = Boarding / Day / Play"} />
+                <div>
+                  <label className="vv-lbl">Pill / Count Template</label>
+                  <div style=${{ display: "flex", gap: 8 }}>
+                    <input className="vv-inp" value=${curTpl.pill || ""} placeholder="Pill" onChange=${(e) => updTpl({ pill: e.target.value })} />
+                    <input className="vv-inp" value=${curTpl.countTemplate || ""} placeholder="{count} schools" onChange=${(e) => updTpl({ countTemplate: e.target.value })} />
+                  </div>
                 </div>
-                <div style=${{ display: "flex", justifyContent: "flex-end" }}>
-                  <button type="button" className="vv-btn vv-btn-save" disabled=${busy} onClick=${saveTemplate}>Save "${tKey}" Template</button>
+                <${Txt} label="Default School SEO Title Template" value=${curTpl.schoolSeoTitleTemplate} onChange=${(v) => updTpl({ schoolSeoTitleTemplate: v })} />
+                <${Txt} label="Default School Meta Description Template" value=${curTpl.schoolSeoDescTemplate} onChange=${(v) => updTpl({ schoolSeoDescTemplate: v })} />
+              </div>
+
+              <${ContentEditor} kind="tpl" data=${curTpl} setData=${(d) => setTemplates((p) => ({ ...p, [tKey]: d }))} allowInherit=${tKey !== "global"} />
+
+              <div className="vv-grp">Preview</div>
+              <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                ${tKey === "global" && html`<select className="vv-sel" style=${{ width: 150 }} value=${pvType} onChange=${(e) => setPvType(e.target.value)}>
+                  ${TYPES.map((x) => html`<option key=${x.key} value=${x.key}>${x.label} schools</option>`)}
+                </select>`}
+                <${PlaceSelect} locations=${locations} typeDb=${TYPES.find((x) => x.key === tplType).db} value=${pvPlaceEff} onChange=${setPvPlace} withIndia=${tplType === "boarding"} />
+              </div>
+              <${Preview} r=${tplResolved} place=${parsePlace(pvPlaceEff)} count=${pvCount(pvPlaceEff, tplType)} typeKey=${tplType} />
+
+              <div style=${{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+                <button type="button" className="vv-btn vv-btn-save" disabled=${busy} onClick=${saveTemplate}>Save "${tKey}" Template (Apply One-Shot)</button>
+              </div>
+            </div>
+          </div>
+
+          <div className="vv-card">
+            <div className="vv-body">
+              <h2 style=${{ margin: "0 0 4px", fontSize: 16, fontWeight: 800, color: "#0b2a47" }}>A2. State / City wise manual override</h2>
+              <p style=${{ fontSize: 12, color: "#475569", margin: "0 0 12px" }}>
+                Pick a page and change only what you want. Anything left blank follows the template above. This beats the template, and it beats content already typed in Locations or Curated Rankings.
+              </p>
+              <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                <select className="vv-sel" style=${{ width: 150 }} value=${ovType} onChange=${(e) => pickOverride(e.target.value, ovPlace)}>
+                  ${TYPES.map((x) => html`<option key=${x.key} value=${x.key}>${x.label} schools</option>`)}
+                </select>
+                <${PlaceSelect} locations=${locations} typeDb=${TYPES.find((x) => x.key === ovType).db} value=${ovPlace} onChange=${(v) => pickOverride(ovType, v)} withIndia=${ovType === "boarding"} />
+                <a className="vv-btn" href=${ovUrl} target="_blank" rel="noreferrer">Open live page ↗</a>
+              </div>
+              <div style=${{ fontSize: 12, color: "#475569", marginBottom: 10 }}>
+                Page: <code>${ovUrl}</code> • ${overrides[ovUrl] ? "has a saved override" : "no override yet (using template)"}
+              </div>
+              <${ContentEditor} kind="ov" data=${ovData} setData=${setOvData} allowInherit=${true} />
+              <div className="vv-grp">Preview with this override</div>
+              <${Preview} r=${ovResolved} place=${parsePlace(ovPlace)} count=${pvCount(ovPlace, ovType)} typeKey=${ovType} />
+              <div style=${{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+                ${overrides[ovUrl] && html`<button type="button" className="vv-btn vv-btn-del" disabled=${busy} onClick=${deleteOverride}>Remove override</button>`}
+                <button type="button" className="vv-btn vv-btn-save" disabled=${busy} onClick=${saveOverride}>Save override for this page</button>
+              </div>
+
+
+              <div className="vv-grp">All states and cities (${TYPES.find((x) => x.key === ovType).label} schools)</div>
+              <input className="vv-inp" style=${{ maxWidth: 280, marginBottom: 8 }} placeholder="Search state or city..." value=${placeQ} onChange=${(e) => setPlaceQ(e.target.value)} />
+              <div style=${{ maxHeight: 320, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+                <table className="vv-tbl">
+                  <thead><tr><th>Place</th><th>Type</th><th>Schools</th><th>Override</th><th>Action</th></tr></thead>
+                  <tbody>
+                    ${[...(locations.states || []).map((x) => ({ kind: "state", ...x })), ...(locations.cities || []).map((x) => ({ kind: "city", ...x }))]
+                      .filter((x) => ((x.counts || {})[TYPES.find((t) => t.key === ovType).db] || 0) > 0 && x.name.toLowerCase().includes(placeQ.toLowerCase()))
+                      .slice(0, 400)
+                      .map((x) => html`
+                        <tr key=${x.kind + x.name}>
+                          <td><strong>${x.name}</strong></td>
+                          <td>${x.kind === "state" ? "State" : "City"}</td>
+                          <td>${(x.counts || {})[TYPES.find((t) => t.key === ovType).db]}</td>
+                          <td style=${{ color: overrides[urlFor(ovType, x.kind + ":" + x.name)] ? "#059669" : "#94a3b8" }}>${overrides[urlFor(ovType, x.kind + ":" + x.name)] ? "Saved" : "Using template"}</td>
+                          <td><button type="button" className="vv-btn vv-btn-pri" onClick=${() => pickOverride(ovType, x.kind + ":" + x.name)}>Edit</button></td>
+                        </tr>`)}
+                  </tbody>
+                </table>
+              </div>
+
+              ${Object.keys(overrides).filter((u) => /^\/(boarding|day|play)-schools\//.test(u)).length > 0 && html`
+                <div className="vv-grp">Pages with an override</div>
+                <div style=${{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  ${Object.keys(overrides).filter((u) => /^\/(boarding|day|play)-schools\//.test(u)).sort().map((u) => html`
+                    <button key=${u} type="button" className="vv-btn" onClick=${() => openOverrideUrl(u)}>${u}</button>`)}
+                </div>`}
+            </div>
+          </div>
+
+          <div className="vv-card">
+            <div className="vv-body">
+              <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                <h2 style=${{ margin: 0, fontSize: 16, fontWeight: 800, color: "#0b2a47" }}>B. Schools List (${schoolsData.total} schools)</h2>
+                <div style=${{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <select className="vv-sel" style=${{ width: 160 }} value=${stype}
+                    onChange=${(e) => { setStype(e.target.value); fetchSchools(q, e.target.value, 1); }}>
+                    <option value="">All Categories</option>
+                    <option value="Boarding School">Boarding School</option>
+                    <option value="Day">Day School</option>
+                    <option value="Play School">Play School</option>
+                  </select>
+                  <input className="vv-inp" style=${{ width: 240 }} value=${q} placeholder="Search school, city, state..."
+                    onChange=${(e) => setQ(e.target.value)}
+                    onKeyDown=${(e) => { if (e.key === "Enter") fetchSchools(q, stype, 1); }} />
+                  <button type="button" className="vv-btn vv-btn-pri" onClick=${() => fetchSchools(q, stype, 1)}>Search</button>
+                </div>
+              </div>
+
+              <div style=${{ overflowX: "auto" }}>
+                <table className="vv-tbl">
+                  <thead>
+                    <tr>
+                      <th>School</th>
+                      <th>Category / Board</th>
+                      <th>City / State</th>
+                      <th>SEO Title</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${(schoolsData.items || []).map((s) => html`
+                      <tr key=${s.id}>
+                        <td><strong>${s.name}</strong></td>
+                        <td>${s.type === "Day" ? "Day School" : s.type} • ${s.board}</td>
+                        <td>${s.city}${s.state ? `, ${s.state}` : ""}</td>
+                        <td style=${{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: s.seoTitle ? "#059669" : "#94a3b8" }}>
+                          ${s.seoTitle || "(Using default template)"}
+                        </td>
+                        <td>
+                          <button type="button" className="vv-btn vv-btn-pri" onClick=${() => setEditing(JSON.parse(JSON.stringify(s)))}>
+                            Edit SEO and Content
+                          </button>
+                        </td>
+                      </tr>
+                    `)}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
+                <span style=${{ fontSize: 12, color: "#64748b" }}>Page ${schoolsData.page} of ${schoolsData.numPages}</span>
+                <div style=${{ display: "flex", gap: 6 }}>
+                  <button type="button" className="vv-btn" disabled=${schoolsData.page <= 1} onClick=${() => fetchSchools(q, stype, schoolsData.page - 1)}>← Prev</button>
+                  <button type="button" className="vv-btn" disabled=${schoolsData.page >= schoolsData.numPages} onClick=${() => fetchSchools(q, stype, schoolsData.page + 1)}>Next →</button>
                 </div>
               </div>
             </div>
-          ` : html`
-            <div className="vv-card">
-              <div className="vv-body">
+          </div>
+
+          ${editing && html`
+            <div className="vv-modal-bg" onClick=${() => setEditing(null)}>
+              <div className="vv-modal" onClick=${(e) => e.stopPropagation()}>
+                <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                  <div>
+                    <h3 style=${{ margin: 0, fontSize: 18, fontWeight: 800, color: "#0b2a47" }}>C. Edit School: ${editing.name}</h3>
+                    <p style=${{ margin: "2px 0 0", fontSize: 12, color: "#64748b" }}>${editing.city}${editing.state ? `, ${editing.state}` : ""} • ${editing.board}</p>
+                  </div>
+                  <button type="button" className="vv-btn" onClick=${() => setEditing(null)}>✕ Close</button>
+                </div>
+
                 <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                  <div>
-                    <label className="vv-lbl">Enter or Search Listing URL</label>
-                    <div style=${{ display: "flex", gap: 8 }}>
-                      <input className="vv-inp" value=${urlInput} placeholder="/schools?type=Boarding+School&state=Maharashtra"
-                        onChange=${(e) => setUrlInput(e.target.value)}
-                        onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); loadUrl(urlInput); } }} />
-                      <button type="button" className="vv-btn vv-btn-pri" onClick=${() => loadUrl(urlInput)}>Load URL</button>
+                  <div><label className="vv-lbl">SEO Title</label><input className="vv-inp" value=${editing.seoTitle || ""} onChange=${(e) => setEditing({ ...editing, seoTitle: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Hero Title</label><input className="vv-inp" value=${editing.heroTitle || ""} onChange=${(e) => setEditing({ ...editing, heroTitle: e.target.value })} /></div>
+                </div>
+                <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
+                  <div><label className="vv-lbl">SEO Description</label><textarea rows="2" className="vv-ta" value=${editing.seoDescription || ""} onChange=${(e) => setEditing({ ...editing, seoDescription: e.target.value })} /></div>
+                  <div><label className="vv-lbl">Hero Description</label><textarea rows="2" className="vv-ta" value=${editing.heroDescription || ""} onChange=${(e) => setEditing({ ...editing, heroDescription: e.target.value })} /></div>
+                </div>
+                <div style=${{ marginBottom: 12 }}>
+                  <label className="vv-lbl">About School</label>
+                  <textarea rows="4" className="vv-ta" value=${editing.about || ""} onChange=${(e) => setEditing({ ...editing, about: e.target.value })} />
+                </div>
+
+                <div style=${{ marginBottom: 14 }}>
+                  <label className="vv-lbl">Highlights</label>
+                  ${(editing.highlights || []).map((hl, idx) => html`
+                    <div key=${idx} style=${{ display: "flex", gap: 6, marginBottom: 6 }}>
+                      <input className="vv-inp" value=${hl} onChange=${(e) => {
+                        const arr = [...editing.highlights]; arr[idx] = e.target.value; setEditing({ ...editing, highlights: arr });
+                      }} />
+                      <button type="button" className="vv-btn vv-btn-del" onClick=${() => setEditing({ ...editing, highlights: editing.highlights.filter((_, i) => i !== idx) })}>Remove</button>
                     </div>
-                  </div>
-                  <div>
-                    <label className="vv-lbl">Quick Select URL (Filter & Pick)</label>
-                    <div style=${{ display: "flex", gap: 8 }}>
-                      <input className="vv-inp" style=${{ width: 150 }} value=${quickFilter} placeholder="Filter URLs..."
-                        onChange=${(e) => setQuickFilter(e.target.value)} />
-                      <select className="vv-sel" style=${{ flex: 1 }} value=${quickUrls.includes(urlInput) ? urlInput : ""}
-                        onChange=${(e) => { if (e.target.value) loadUrl(e.target.value); }}>
-                        <option value="">-- Select a URL --</option>
-                        ${filteredQuick.map((u) => html`<option key=${u} value=${u}>${registry[u] ? "★ " : ""}${u}</option>`)}
-                      </select>
+                  `)}
+                  <button type="button" className="vv-btn" onClick=${() => setEditing({ ...editing, highlights: [...(editing.highlights || []), ""] })}>+ Add Highlight</button>
+                </div>
+
+                <div style=${{ marginBottom: 16 }}>
+                  <label className="vv-lbl">FAQs</label>
+                  ${(editing.faqs || []).map((f, idx) => html`
+                    <div key=${idx} style=${{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, marginBottom: 8, background: "#f8fafc" }}>
+                      <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                        <strong style=${{ fontSize: 12 }}>FAQ #${idx + 1}</strong>
+                        <button type="button" className="vv-btn vv-btn-del" onClick=${() => setEditing({ ...editing, faqs: editing.faqs.filter((_, i) => i !== idx) })}>Remove</button>
+                      </div>
+                      <input className="vv-inp" style=${{ marginBottom: 6 }} placeholder="Question" value=${f.q || ""} onChange=${(e) => {
+                        const arr = [...editing.faqs]; arr[idx] = { ...f, q: e.target.value }; setEditing({ ...editing, faqs: arr });
+                      }} />
+                      <textarea rows="2" className="vv-ta" placeholder="Answer" value=${f.a || ""} onChange=${(e) => {
+                        const arr = [...editing.faqs]; arr[idx] = { ...f, a: e.target.value }; setEditing({ ...editing, faqs: arr });
+                      }} />
                     </div>
-                  </div>
+                  `)}
+                  <button type="button" className="vv-btn" onClick=${() => setEditing({ ...editing, faqs: [...(editing.faqs || []), { q: "", a: "" }] })}>+ Add FAQ</button>
                 </div>
-                <div style=${{ fontSize: 12, color: registry[urlInput] ? "#059669" : "#64748b", fontWeight: 700 }}>
-                  ${registry[urlInput] ? `✓ Custom SEO & content active for: ${urlInput}` : `Editing new/default URL: ${urlInput}`}
+
+                <div style=${{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  <button type="button" className="vv-btn" onClick=${() => setEditing(null)}>Cancel</button>
+                  <button type="button" className="vv-btn vv-btn-save" disabled=${busy} onClick=${saveSchool}>${busy ? "Saving..." : "Save School SEO & Content"}</button>
                 </div>
               </div>
-            </div>
-
-            <div className="vv-card"><div className="vv-body">
-              <h3 style=${{ margin: "0 0 12px", fontSize: 15, fontWeight: 800, color: "#0b2a47" }}>1. SEO Meta Tags</h3>
-              <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
-                <div><label className="vv-lbl">SEO Meta Title</label><input className="vv-inp" value=${form.metaTitle || ""} onChange=${(e) => upd({ metaTitle: e.target.value })} /></div>
-                <div><label className="vv-lbl">Canonical URL (optional)</label><input className="vv-inp" value=${form.canonicalUrl || ""} placeholder=${urlInput} onChange=${(e) => upd({ canonicalUrl: e.target.value })} /></div>
-              </div>
-              <div><label className="vv-lbl">SEO Meta Description</label><textarea rows="2" className="vv-ta" value=${form.metaDescription || ""} onChange=${(e) => upd({ metaDescription: e.target.value })} /></div>
-            </div></div>
-
-            <div className="vv-card"><div className="vv-body">
-              <h3 style=${{ margin: "0 0 12px", fontSize: 15, fontWeight: 800, color: "#0b2a47" }}>2. Listing Hero & Top Schools Heading</h3>
-              <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
-                <div><label className="vv-lbl">Hero Badge / Tag</label><input className="vv-inp" value=${form.badge || ""} onChange=${(e) => upd({ badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Top Schools Section Heading</label><input className="vv-inp" value=${form.topSchoolsHeading || ""} onChange=${(e) => upd({ topSchoolsHeading: e.target.value })} /></div>
-              </div>
-              <div style=${{ marginBottom: 10 }}><label className="vv-lbl">Listing Title (H1)</label><input className="vv-inp" value=${form.title || ""} onChange=${(e) => upd({ title: e.target.value })} /></div>
-              <div><label className="vv-lbl">Listing Subtitle / Description</label><textarea rows="3" className="vv-ta" value=${form.subtitle || ""} onChange=${(e) => upd({ subtitle: e.target.value })} /></div>
-            </div></div>
-
-            <div className="vv-card"><div className="vv-body">
-              <h3 style=${{ margin: "0 0 12px", fontSize: 15, fontWeight: 800, color: "#0b2a47" }}>3. Below-Listing About & Highlights</h3>
-              <div style=${{ marginBottom: 10 }}><label className="vv-lbl">About Heading</label><input className="vv-inp" value=${form.aboutHeading || ""} onChange=${(e) => upd({ aboutHeading: e.target.value })} /></div>
-              <div style=${{ marginBottom: 14 }}><label className="vv-lbl">About Description / Body</label><textarea rows="4" className="vv-ta" value=${form.aboutBody || ""} onChange=${(e) => upd({ aboutBody: e.target.value })} /></div>
-              <label className="vv-lbl">Key Highlights</label>
-              ${(form.highlights || []).map((hl, idx) => html`
-                <div key=${idx} style=${{ display: "flex", gap: 8, marginBottom: 6 }}>
-                  <input className="vv-inp" value=${hl} placeholder="Highlight point..." onChange=${(e) => {
-                    const arr = [...(form.highlights || [])]; arr[idx] = e.target.value; upd({ highlights: arr });
-                  }} />
-                  <button type="button" className="vv-btn vv-btn-del" onClick=${() => upd({ highlights: (form.highlights || []).filter((_, i) => i !== idx) })}>Remove</button>
-                </div>
-              `)}
-              <button type="button" className="vv-btn" onClick=${() => upd({ highlights: [...(form.highlights || []), ""] })}>+ Add Highlight</button>
-            </div></div>
-
-            <div className="vv-card"><div className="vv-body">
-              <h3 style=${{ margin: "0 0 12px", fontSize: 15, fontWeight: 800, color: "#0b2a47" }}>4. Below-Listing FAQs</h3>
-              ${(form.faqs || []).map((f, idx) => html`
-                <div key=${idx} className="vv-row">
-                  <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                    <strong style=${{ fontSize: 12 }}>FAQ #${idx + 1}</strong>
-                    <button type="button" className="vv-btn vv-btn-del" onClick=${() => upd({ faqs: (form.faqs || []).filter((_, i) => i !== idx) })}>Remove</button>
-                  </div>
-                  <input className="vv-inp" style=${{ marginBottom: 6 }} placeholder="Question" value=${f.q || ""} onChange=${(e) => {
-                    const arr = [...(form.faqs || [])]; arr[idx] = { ...f, q: e.target.value }; upd({ faqs: arr });
-                  }} />
-                  <textarea rows="2" className="vv-ta" placeholder="Answer" value=${f.a || ""} onChange=${(e) => {
-                    const arr = [...(form.faqs || [])]; arr[idx] = { ...f, a: e.target.value }; upd({ faqs: arr });
-                  }} />
-                </div>
-              `)}
-              <button type="button" className="vv-btn" onClick=${() => upd({ faqs: [...(form.faqs || []), { q: "", a: "" }] })}>+ Add FAQ</button>
-            </div></div>
-
-            <div style=${{ display: "flex", gap: 10, justifyContent: "flex-end", marginBottom: 30 }}>
-              ${registry[urlInput] && html`<button type="button" className="vv-btn vv-btn-del" disabled=${busy} onClick=${deleteEntry}>Reset / Delete URL Override</button>`}
-              <button type="button" className="vv-btn vv-btn-save" style=${{ padding: "10px 22px", fontSize: 14 }} disabled=${busy} onClick=${saveEntry}>
-                ${busy ? "Saving..." : "Save Listing SEO & Content"}
-              </button>
             </div>
           `}
 

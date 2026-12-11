@@ -29,6 +29,10 @@
   .vv-toast { position: fixed; bottom: 24px; right: 24px; z-index: 9999; background: #0b2a47; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 13px; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
   .vv-color-wrap { display: flex; align-items: center; gap: 6px; }
   .vv-color-pick { width: 34px; height: 34px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; background: #fff; flex-shrink: 0; }
+  .vv-def-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; flex-wrap: wrap; }
+  .vv-def-hint { font-size: 11px; color: #64748b; line-height: 1.3; word-break: break-word; }
+  .vv-reset-btn { border: none; background: transparent; color: #0a5c91; font-size: 11px; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; flex-shrink: 0; }
+  .vv-reset-btn:hover { color: #ec0e58; }
 </style>
 
 <div id="vv-hp-studio">
@@ -79,6 +83,7 @@
       { key: "heroStats", num: 3, title: "Hero Stats", desc: "Schools listed, States covered, Happy parents" },
       { key: "searchCard", num: 4, title: "Hero Search Card", desc: "Card title, tabs, state/city & direct search placeholder" },
       { key: "ticker", num: 5, title: "Scrolling Ticker", desc: "Boards, types & highlights strip (add/remove/reorder)" },
+      { key: "featuredTicker", num: "5b", title: "Featured Schools Ticker", desc: "Scrolling featured schools strip: 3 styles, speed, hover pause" },
       { key: "findYourFit", num: 6, title: "Find Your Fit (Explore Schools Your Way)", desc: "Heading, subtext & 3 format cards" },
       { key: "cityPicker", num: 7, title: "Which City Are You Looking In?", desc: "Heading, description & number of cities shown" },
       { key: "featuredSchools", num: 8, title: "Featured Schools (Text, Style & School Picker)", desc: "Category + Search + Add + Drag-reorder" },
@@ -100,6 +105,38 @@
     ];
 
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+    function getDef(path) {
+      let cur = window.__VV_DEFAULTS;
+      for (const p of path) {
+        if (cur == null) return "";
+        cur = cur[p];
+      }
+      return cur == null ? "" : cur;
+    }
+
+    function DefaultField({ label, value, defaultValue, onChange, multiline = false, rows = 2, maxLength, type = "text", disabled = false, style = {} }) {
+      const defStr = defaultValue === undefined || defaultValue === null ? "" : String(defaultValue);
+      const curStr = value === undefined || value === null ? "" : String(value);
+      const hasDef = defStr !== "";
+      const isDiff = hasDef && curStr !== defStr;
+      const ph = hasDef ? `Default: ${defStr}` : "";
+      const handle = (val) => onChange(maxLength ? val.slice(0, Number(maxLength)) : val);
+      return html`
+        <div style=${style}>
+          ${label && html`<label className="vv-lbl">${label}</label>`}
+          ${multiline
+            ? html`<textarea rows=${rows} className="vv-ta" maxLength=${maxLength} value=${curStr} placeholder=${ph} disabled=${disabled} onChange=${(e) => handle(e.target.value)} />`
+            : html`<input type=${type} className="vv-inp" maxLength=${maxLength} value=${curStr} placeholder=${ph} disabled=${disabled} onChange=${(e) => handle(e.target.value)} />`}
+          ${hasDef && html`
+            <div className="vv-def-row">
+              <span className="vv-def-hint">Default: ${defStr}</span>
+              ${isDiff && html`<button type="button" className="vv-reset-btn" onClick=${() => onChange(defaultValue)}>Reset to default</button>`}
+            </div>
+          `}
+        </div>
+      `;
+    }
 
     function ColorField({ label, value, onChange }) {
       return html`
@@ -392,6 +429,16 @@
       `;
     }
 
+    // Find Your Fit: card kis school type ka hai (title/link se, warna default order se)
+    const fitCardType = (c, idx) => {
+      const t = ((c && c.title) || "") + " " + ((c && c.link) || "");
+      if (/boarding/i.test(t)) return "Boarding School";
+      if (/play/i.test(t)) return "Play School";
+      if (/\bday\b/i.test(t)) return "Day School";
+      const d = (((window.__VV_DEFAULTS || {}).findYourFit || {}).cards || [])[idx];
+      return d ? d.title.replace(/s$/, "") : "";
+    };
+
     function App() {
       const [cfg, setCfg] = useState(() => clone(window.__VV_INIT_CONFIG));
       const [schoolMap, setSchoolMap] = useState(() => window.__VV_SCHOOL_MAP || {});
@@ -472,17 +519,17 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-4" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Logo (URL or File)</label><${ImageInput} value=${s.logo || ""} placeholder="/logo.png" onChange=${(v) => updateSec("navbar", { logo: v })} /></div>
-                <div><label className="vv-lbl">Counselling Pill Text</label><input className="vv-inp" value=${s.ctaText || ""} onChange=${(e) => updateSec("navbar", { ctaText: e.target.value })} /></div>
-                <div><label className="vv-lbl">Login Text</label><input className="vv-inp" value=${s.loginText || ""} onChange=${(e) => updateSec("navbar", { loginText: e.target.value })} /></div>
-                <div><label className="vv-lbl">Sign Up Text</label><input className="vv-inp" value=${s.signupText || ""} onChange=${(e) => updateSec("navbar", { signupText: e.target.value })} /></div>
+                <div><label className="vv-lbl">Logo (URL or File)</label><${ImageInput} value=${s.logo || ""} placeholder=${getDef(["navbar","logo"]) ? `Default: ${getDef(["navbar","logo"])}` : "/logo.png"} onChange=${(v) => updateSec("navbar", { logo: v })} /></div>
+                <${DefaultField} label="Counselling Pill Text" value=${s.ctaText} defaultValue=${getDef(["navbar","ctaText"])} onChange=${(v) => updateSec("navbar", { ctaText: v })} />
+                <${DefaultField} label="Login Text" value=${s.loginText} defaultValue=${getDef(["navbar","loginText"])} onChange=${(v) => updateSec("navbar", { loginText: v })} />
+                <${DefaultField} label="Sign Up Text" value=${s.signupText} defaultValue=${getDef(["navbar","signupText"])} onChange=${(v) => updateSec("navbar", { signupText: v })} />
               </div>
               <label className="vv-lbl">Menu Links (Drag to Reorder)</label>
               <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("navbar", { items })}
                 renderItem=${(item, idx) => html`
                   <div className="vv-grid-3" style=${{ alignItems: "center" }}>
-                    <input className="vv-inp" value=${item.label} placeholder="Label" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, label: e.target.value }; updateSec("navbar", { items: arr }); }} />
-                    <input className="vv-inp" value=${item.link} placeholder="/path" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, link: e.target.value }; updateSec("navbar", { items: arr }); }} />
+                    <${DefaultField} value=${item.label} defaultValue=${getDef(["navbar","items",idx,"label"])} onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...item, label: v }; updateSec("navbar", { items: arr }); }} />
+                    <${DefaultField} value=${item.link} defaultValue=${getDef(["navbar","items",idx,"link"])} onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...item, link: v }; updateSec("navbar", { items: arr }); }} />
                     <div style=${{ display: "flex", gap: 8, alignItems: "center" }}>
                       <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${item.visible !== false} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, visible: e.target.checked }; updateSec("navbar", { items: arr }); }} /> Show</label>
                       <button type="button" className="vv-btn vv-btn-del" onClick=${() => updateSec("navbar", { items: s.items.filter((_, i) => i !== idx) })}>Remove</button>
@@ -496,11 +543,57 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Pill Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("hero", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Title Line 1</label><input className="vv-inp" value=${s.titleLine1 || ""} onChange=${(e) => updateSec("hero", { titleLine1: e.target.value })} /></div>
-                <div><label className="vv-lbl">Title Line 2 (Highlight)</label><input className="vv-inp" value=${s.titleLine2 || ""} onChange=${(e) => updateSec("hero", { titleLine2: e.target.value })} /></div>
+                <${DefaultField} label=${`Pill Badge (${(s.badge || "").length}/35 chars)`} maxLength="35" value=${s.badge} defaultValue=${getDef(["hero","badge"])} onChange=${(v) => updateSec("hero", { badge: v })} />
+                <${DefaultField} label=${`Title Line 1 (${(s.titleLine1 || "").length}/45 chars)`} maxLength="45" value=${s.titleLine1} defaultValue=${getDef(["hero","titleLine1"])} onChange=${(v) => updateSec("hero", { titleLine1: v })} />
+                <${DefaultField} label=${`Title Line 2 (${(s.titleLine2 || "").length}/45 chars)`} maxLength="45" value=${s.titleLine2} defaultValue=${getDef(["hero","titleLine2"])} onChange=${(v) => updateSec("hero", { titleLine2: v })} />
               </div>
-              <div><label className="vv-lbl">Subtitle</label><textarea rows="2" className="vv-ta" value=${s.subtitle || ""} onChange=${(e) => updateSec("hero", { subtitle: e.target.value })} /></div>
+              <${DefaultField} multiline=${true} rows="2" maxLength="180" label=${`Subtitle (${(s.subtitle || "").length}/180 chars)`} value=${s.subtitle} defaultValue=${getDef(["hero","subtitle"])} onChange=${(v) => updateSec("hero", { subtitle: v })} />
+              <div style=${{ marginTop: 16, padding: 14, border: "1px solid #e2e8f0", borderRadius: 12, background: "#f8fafc" }}>
+                <p style=${{ margin: "0 0 10px", fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Hero Background & Animations</p>
+                <div className="vv-grid-2">
+                  <div>
+                    <label className="vv-lbl">Background Animation (stars, doodles, circles, glow)</label>
+                    <select className="vv-sel" value=${s.bgAnimation || "auto"} onChange=${(e) => updateSec("hero", { bgAnimation: e.target.value })}>
+                      <option value="auto">Auto (hide when image/video is added)</option>
+                      <option value="on">Always show</option>
+                      <option value="off">Always hide</option>
+                    </select>
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Auto</p>
+                  </div>
+                  <div>
+                    <label className="vv-lbl">Paper Airplane</label>
+                    <label style=${{ fontSize: 12.5, display: "block", padding: "8px 0" }}><input type="checkbox" checked=${s.showAirplane !== false} onChange=${(e) => updateSec("hero", { showAirplane: e.target.checked })} /> Show the flying airplane</label>
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: On. Airplane shows only while the background animation is visible.</p>
+                  </div>
+                  <div>
+                    <label className="vv-lbl">Background Media</label>
+                    <select className="vv-sel" value=${s.bgMediaType || "none"} onChange=${(e) => updateSec("hero", { bgMediaType: e.target.value })}>
+                      <option value="none">None</option>
+                      <option value="image">Image</option>
+                      <option value="video">Video</option>
+                    </select>
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: None</p>
+                  </div>
+                  <div>
+                    <label className="vv-lbl">Media Opacity / Transparency (${s.bgMediaOpacity ?? 100}%)</label>
+                    <input type="range" min="0" max="100" step="5" style=${{ width: "100%" }} value=${s.bgMediaOpacity ?? 100} onChange=${(e) => updateSec("hero", { bgMediaOpacity: Number(e.target.value) })} />
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: 100% (fully visible). Lower = more transparent.</p>
+                  </div>
+                </div>
+                ${s.bgMediaType === "image" ? html`
+                  <div style=${{ marginTop: 10 }}>
+                    <label className="vv-lbl">Background Image (URL or upload)</label>
+                    <${ImageInput} value=${s.bgMediaUrl || ""} placeholder="https://..." onChange=${(v) => updateSec("hero", { bgMediaUrl: v })} />
+                  </div>
+                ` : null}
+                ${s.bgMediaType === "video" ? html`
+                  <div style=${{ marginTop: 10 }}>
+                    <label className="vv-lbl">Background Video (direct .mp4 / .webm link)</label>
+                    <input className="vv-inp" value=${s.bgMediaUrl || ""} placeholder="https://.../video.mp4" onChange=${(e) => updateSec("hero", { bgMediaUrl: e.target.value })} />
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Video plays muted and on loop. Use a short, compressed video (under ~5 MB) so the page stays fast.</p>
+                  </div>
+                ` : null}
+              </div>
             `;
 
           case "heroStats":
@@ -510,8 +603,8 @@
               <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("heroStats", { items })}
                 renderItem=${(item, idx) => html`
                   <div className="vv-grid-3" style=${{ alignItems: "center" }}>
-                    <input className="vv-inp" value=${item.label} placeholder="Label" onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, label: e.target.value }; updateSec("heroStats", { items: arr }); }} />
-                    <input className="vv-inp" value=${item.value} placeholder="Value (e.g. 50,000)" disabled=${Boolean(item.auto)} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, value: e.target.value }; updateSec("heroStats", { items: arr }); }} />
+                    <${DefaultField} value=${item.label} defaultValue=${getDef(["heroStats","items",idx,"label"])} onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...item, label: v }; updateSec("heroStats", { items: arr }); }} />
+                    <${DefaultField} value=${item.value} defaultValue=${getDef(["heroStats","items",idx,"value"])} disabled=${Boolean(item.auto)} onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...item, value: v }; updateSec("heroStats", { items: arr }); }} />
                     <label style=${{ fontSize: 12, fontWeight: 700 }}><input type="checkbox" checked=${Boolean(item.auto)} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, auto: e.target.checked }; updateSec("heroStats", { items: arr }); }} /> Auto from DB</label>
                   </div>
                 `} />
@@ -521,19 +614,18 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Card Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("searchCard", { title: e.target.value })} /></div>
-                <div><label className="vv-lbl">Card Subtitle</label><input className="vv-inp" value=${s.subtitle || ""} onChange=${(e) => updateSec("searchCard", { subtitle: e.target.value })} /></div>
-                <div><label className="vv-lbl">State Placeholder</label><input className="vv-inp" value=${s.statePlaceholder || ""} onChange=${(e) => updateSec("searchCard", { statePlaceholder: e.target.value })} /></div>
-                <div><label className="vv-lbl">City Placeholder</label><input className="vv-inp" value=${s.cityPlaceholder || ""} onChange=${(e) => updateSec("searchCard", { cityPlaceholder: e.target.value })} /></div>
-                <div><label className="vv-lbl">Direct Search Label</label><input className="vv-inp" value=${s.directSearchLabel || ""} onChange=${(e) => updateSec("searchCard", { directSearchLabel: e.target.value })} /></div>
-                <div><label className="vv-lbl">Search Placeholder</label><input className="vv-inp" value=${s.searchPlaceholder || ""} onChange=${(e) => updateSec("searchCard", { searchPlaceholder: e.target.value })} /></div>
+                <${DefaultField} label="Card Title" value=${s.title} defaultValue=${getDef(["searchCard","title"])} onChange=${(v) => updateSec("searchCard", { title: v })} />
+                <${DefaultField} label="Card Subtitle" value=${s.subtitle} defaultValue=${getDef(["searchCard","subtitle"])} onChange=${(v) => updateSec("searchCard", { subtitle: v })} />
+                <${DefaultField} label="State Placeholder" value=${s.statePlaceholder} defaultValue=${getDef(["searchCard","statePlaceholder"])} onChange=${(v) => updateSec("searchCard", { statePlaceholder: v })} />
+                <${DefaultField} label="City Placeholder" value=${s.cityPlaceholder} defaultValue=${getDef(["searchCard","cityPlaceholder"])} onChange=${(v) => updateSec("searchCard", { cityPlaceholder: v })} />
+                <${DefaultField} label="Direct Search Label" value=${s.directSearchLabel} defaultValue=${getDef(["searchCard","directSearchLabel"])} onChange=${(v) => updateSec("searchCard", { directSearchLabel: v })} />
+                <${DefaultField} label="Search Placeholder" value=${s.searchPlaceholder} defaultValue=${getDef(["searchCard","searchPlaceholder"])} onChange=${(v) => updateSec("searchCard", { searchPlaceholder: v })} />
               </div>
               <label className="vv-lbl">School Type Tabs</label>
               <div className="vv-grid-3">
                 ${(s.tabs || []).map((t, idx) => html`
                   <div key=${idx} className="vv-row-box">
-                    <label className="vv-lbl">Tab Label (${t.type})</label>
-                    <input className="vv-inp" value=${t.shortLabel} onChange=${(e) => { const arr = [...s.tabs]; arr[idx] = { ...t, shortLabel: e.target.value }; updateSec("searchCard", { tabs: arr }); }} />
+                    <${DefaultField} label=${`Tab Label (${t.type})`} value=${t.shortLabel} defaultValue=${getDef(["searchCard","tabs",idx,"shortLabel"])} onChange=${(v) => { const arr = [...s.tabs]; arr[idx] = { ...t, shortLabel: v }; updateSec("searchCard", { tabs: arr }); }} />
                   </div>
                 `)}
               </div>
@@ -545,7 +637,7 @@
               <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("ticker", { items })}
                 renderItem=${(item, idx) => html`
                   <div className="vv-grid-3" style=${{ alignItems: "center" }}>
-                    <input className="vv-inp" value=${item.label} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, label: e.target.value }; updateSec("ticker", { items: arr }); }} />
+                    <${DefaultField} value=${item.label} defaultValue=${getDef(["ticker","items",idx,"label"])} onChange=${(v) => { const arr = [...s.items]; arr[idx] = { ...item, label: v }; updateSec("ticker", { items: arr }); }} />
                     <select className="vv-sel" value=${item.icon} onChange=${(e) => { const arr = [...s.items]; arr[idx] = { ...item, icon: e.target.value }; updateSec("ticker", { items: arr }); }}>
                       ${["book", "cap", "school", "globe", "sun", "blocks", "bulb", "pencil", "atom", "star", "pin"].map((ic) => html`<option key=${ic} value=${ic}>${ic}</option>`)}
                     </select>
@@ -558,20 +650,74 @@
               <button type="button" className="vv-btn" onClick=${() => updateSec("ticker", { items: [...(s.items || []), { icon: "star", label: "New Item" }] })}>+ Add Ticker Item</button>
             `;
 
+          case "featuredTicker":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+                <div>
+                  <label className="vv-lbl">Display Style</label>
+                  <select className="vv-sel" value=${s.displayStyle || "bar"} onChange=${(e) => updateSec("featuredTicker", { displayStyle: e.target.value })}>
+                    <option value="bar">Clean Logo Bar</option>
+                    <option value="pill">Crest Pill Glow</option>
+                    <option value="card">Elevated Crest Cards</option>
+                  </select>
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Clean Logo Bar</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Scroll Speed</label>
+                  <select className="vv-sel" value=${s.speed || "normal"} onChange=${(e) => updateSec("featuredTicker", { speed: e.target.value })}>
+                    <option value="slow">Slow</option>
+                    <option value="normal">Normal</option>
+                    <option value="fast">Fast</option>
+                  </select>
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Normal</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Strip Title</label>
+                  <input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("featuredTicker", { title: e.target.value })} />
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Featured Schools</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Hint Text (right side, desktop)</label>
+                  <input className="vv-inp" value=${s.hint || ""} onChange=${(e) => updateSec("featuredTicker", { hint: e.target.value })} />
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Hover to pause \u00b7 Click any school to preview</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Which Schools</label>
+                  <select className="vv-sel" value=${s.source || "featured"} onChange=${(e) => updateSec("featuredTicker", { source: e.target.value })}>
+                    <option value="featured">All schools marked Featured</option>
+                    <option value="section">Same schools as Featured Schools section (School Picker)</option>
+                  </select>
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: All schools marked Featured</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Max Schools in Ticker</label>
+                  <input className="vv-inp" type="number" min="1" max="40" value=${s.maxSchools ?? 12} onChange=${(e) => updateSec("featuredTicker", { maxSchools: Math.max(1, Math.min(40, Number(e.target.value) || 12)) })} />
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: 12</p>
+                </div>
+              </div>
+              <div style=${{ display: "flex", gap: 22, flexWrap: "wrap", marginBottom: 10 }}>
+                <label style=${{ fontSize: 12.5 }}><input type="checkbox" checked=${s.pauseOnHover !== false} onChange=${(e) => updateSec("featuredTicker", { pauseOnHover: e.target.checked })} /> Pause when hovering</label>
+                <label style=${{ fontSize: 12.5 }}><input type="checkbox" checked=${s.edgeFade !== false} onChange=${(e) => updateSec("featuredTicker", { edgeFade: e.target.checked })} /> Fade at left/right edges</label>
+              </div>
+              <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Click on a school opens a quick preview. "View Full Profile" opens that school's page.</p>
+            `;
+
           case "findYourFit":
             return html`
               ${tabBar()}
               <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("findYourFit", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("findYourFit", { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("findYourFit", { subtext: e.target.value })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["findYourFit","badge"])} onChange=${(v) => updateSec("findYourFit", { badge: v })} />
+                <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["findYourFit","heading"])} onChange=${(v) => updateSec("findYourFit", { heading: v })} />
+                <${DefaultField} label="Subtext" value=${s.subtext} defaultValue=${getDef(["findYourFit","subtext"])} onChange=${(v) => updateSec("findYourFit", { subtext: v })} />
               </div>
               <${DragList} items=${s.cards || []} onReorder=${(cards) => updateSec("findYourFit", { cards })}
                 renderItem=${(c, idx) => html`
                   <div className="vv-grid-2">
-                    <div><label className="vv-lbl">Card Title</label><input className="vv-inp" value=${c.title} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, title: e.target.value }; updateSec("findYourFit", { cards: arr }); }} /></div>
-                    <div><label className="vv-lbl">Link</label><input className="vv-inp" value=${c.link} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, link: e.target.value }; updateSec("findYourFit", { cards: arr }); }} /></div>
-                    <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${c.description} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, description: e.target.value }; updateSec("findYourFit", { cards: arr }); }} /></div>
+                    ${fitCardType(c, idx) && html`<p className="vv-fit-note" style=${{ gridColumn: "1 / -1", margin: 0, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, color: "#dc2626", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8 }}>This card is for "${fitCardType(c, idx)}" - write only ${fitCardType(c, idx)} related content in the title, description and link.</p>`}
+                    <${DefaultField} label="Card Title" value=${c.title} defaultValue=${getDef(["findYourFit","cards",idx,"title"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, title: v }; updateSec("findYourFit", { cards: arr }); }} />
+                    <${DefaultField} label="Link" value=${c.link} defaultValue=${getDef(["findYourFit","cards",idx,"link"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, link: v }; updateSec("findYourFit", { cards: arr }); }} />
+                    <${DefaultField} label="Description" value=${c.description} defaultValue=${getDef(["findYourFit","cards",idx,"description"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, description: v }; updateSec("findYourFit", { cards: arr }); }} />
                     <div><label className="vv-lbl">Optional Card Image (URL or File)</label><${ImageInput} value=${c.image || ""} placeholder="https://..." onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, image: v }; updateSec("findYourFit", { cards: arr }); }} /></div>
                   </div>
                 `} />
@@ -581,10 +727,10 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("cityPicker", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("cityPicker", { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${s.description || ""} onChange=${(e) => updateSec("cityPicker", { description: e.target.value })} /></div>
-                <div><label className="vv-lbl">Max Cities to Show</label><input type="number" className="vv-inp" value=${s.maxCities || 18} onChange=${(e) => updateSec("cityPicker", { maxCities: Number(e.target.value) || 18 })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["cityPicker","badge"])} onChange=${(v) => updateSec("cityPicker", { badge: v })} />
+                <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["cityPicker","heading"])} onChange=${(v) => updateSec("cityPicker", { heading: v })} />
+                <${DefaultField} label="Description" value=${s.description} defaultValue=${getDef(["cityPicker","description"])} onChange=${(v) => updateSec("cityPicker", { description: v })} />
+                <${DefaultField} type="number" label="Max Cities to Show" value=${s.maxCities ?? 18} defaultValue=${getDef(["cityPicker","maxCities"])} onChange=${(v) => updateSec("cityPicker", { maxCities: Number(v) || 18 })} />
               </div>
               <div>
                 <label className="vv-lbl">Filter / Pin Specific Cities (optional, comma-separated, e.g. Mumbai, Pune, Bengaluru — leave blank for auto top cities from DB)</label>
@@ -611,11 +757,11 @@
                 />
               ` : html`
                 <div className="vv-grid-2">
-                  <div><label className="vv-lbl">Eyebrow Label</label><input className="vv-inp" value=${s.eyebrow || ""} onChange=${(e) => updateSec(key, { eyebrow: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec(key, { heading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec(key, { subtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec(key, { badge: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec(key, { buttonText: e.target.value })} /></div>
+                  <${DefaultField} label="Eyebrow Label" value=${s.eyebrow} defaultValue=${getDef([key,"eyebrow"])} onChange=${(v) => updateSec(key, { eyebrow: v })} />
+                  <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef([key,"heading"])} onChange=${(v) => updateSec(key, { heading: v })} />
+                  <${DefaultField} label="Subtext" value=${s.subtext} defaultValue=${getDef([key,"subtext"])} onChange=${(v) => updateSec(key, { subtext: v })} />
+                  <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef([key,"badge"])} onChange=${(v) => updateSec(key, { badge: v })} />
+                  <${DefaultField} label="Button Text" value=${s.buttonText} defaultValue=${getDef([key,"buttonText"])} onChange=${(v) => updateSec(key, { buttonText: v })} />
                 </div>
               `}
             `;
@@ -651,12 +797,12 @@
                 <button type="button" className="vv-btn" onClick=${() => updateSec("parentDesk", { checklist: [...(s.checklist || []), "New checklist point"] })}>+ Add Checklist Point</button>
               ` : html`
                 <div className="vv-grid-2">
-                  <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("parentDesk", { badge: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("parentDesk", { heading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Checklist Heading</label><input className="vv-inp" value=${s.checklistHeading || ""} onChange=${(e) => updateSec("parentDesk", { checklistHeading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Checklist Subtext</label><input className="vv-inp" value=${s.checklistSubtext || ""} onChange=${(e) => updateSec("parentDesk", { checklistSubtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("parentDesk", { buttonText: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Button Link</label><input className="vv-inp" value=${s.buttonLink || ""} onChange=${(e) => updateSec("parentDesk", { buttonLink: e.target.value })} /></div>
+                  <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["parentDesk","badge"])} onChange=${(v) => updateSec("parentDesk", { badge: v })} />
+                  <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["parentDesk","heading"])} onChange=${(v) => updateSec("parentDesk", { heading: v })} />
+                  <${DefaultField} label="Checklist Heading" value=${s.checklistHeading} defaultValue=${getDef(["parentDesk","checklistHeading"])} onChange=${(v) => updateSec("parentDesk", { checklistHeading: v })} />
+                  <${DefaultField} label="Checklist Subtext" value=${s.checklistSubtext} defaultValue=${getDef(["parentDesk","checklistSubtext"])} onChange=${(v) => updateSec("parentDesk", { checklistSubtext: v })} />
+                  <${DefaultField} label="Button Text" value=${s.buttonText} defaultValue=${getDef(["parentDesk","buttonText"])} onChange=${(v) => updateSec("parentDesk", { buttonText: v })} />
+                  <${DefaultField} label="Button Link" value=${s.buttonLink} defaultValue=${getDef(["parentDesk","buttonLink"])} onChange=${(v) => updateSec("parentDesk", { buttonLink: v })} />
                 </div>
               `}
             `;
@@ -665,11 +811,11 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2">
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("highestRated", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("highestRated", { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("highestRated", { subtext: e.target.value })} /></div>
-                <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("highestRated", { buttonText: e.target.value })} /></div>
-                <div><label className="vv-lbl">Number of Schools to Show</label><input type="number" className="vv-inp" value=${s.limit || 10} onChange=${(e) => updateSec("highestRated", { limit: Number(e.target.value) || 10 })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["highestRated","badge"])} onChange=${(v) => updateSec("highestRated", { badge: v })} />
+                <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["highestRated","heading"])} onChange=${(v) => updateSec("highestRated", { heading: v })} />
+                <${DefaultField} label="Subtext" value=${s.subtext} defaultValue=${getDef(["highestRated","subtext"])} onChange=${(v) => updateSec("highestRated", { subtext: v })} />
+                <${DefaultField} label="Button Text" value=${s.buttonText} defaultValue=${getDef(["highestRated","buttonText"])} onChange=${(v) => updateSec("highestRated", { buttonText: v })} />
+                <${DefaultField} type="number" label="Number of Schools to Show" value=${s.limit ?? 10} defaultValue=${getDef(["highestRated","limit"])} onChange=${(v) => updateSec("highestRated", { limit: Number(v) || 10 })} />
               </div>
             `;
 
@@ -679,10 +825,10 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec(key, { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec(key, { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec(key, { subtext: e.target.value })} /></div>
-                <div><label className="vv-lbl">Card Hover Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec(key, { buttonText: e.target.value })} /></div>
+                <${DefaultField} label=${`Badge (${(s.badge || "").length}/35)`} maxLength="35" value=${s.badge} defaultValue=${getDef([key,"badge"])} onChange=${(v) => updateSec(key, { badge: v })} />
+                <${DefaultField} label=${`Heading (${(s.heading || "").length}/60)`} maxLength="60" value=${s.heading} defaultValue=${getDef([key,"heading"])} onChange=${(v) => updateSec(key, { heading: v })} />
+                <${DefaultField} label=${`Subtext (${(s.subtext || "").length}/160)`} maxLength="160" value=${s.subtext} defaultValue=${getDef([key,"subtext"])} onChange=${(v) => updateSec(key, { subtext: v })} />
+                <${DefaultField} label=${`Card Hover Button Text (${(s.buttonText || "").length}/28)`} maxLength="28" value=${s.buttonText} defaultValue=${getDef([key,"buttonText"])} onChange=${(v) => updateSec(key, { buttonText: v })} />
               </div>
               <label className="vv-lbl">${label} Cards (Drag to Reorder)</label>
               <${DragList} items=${s.items || []} onReorder=${(items) => updateSec(key, { items })}
@@ -704,15 +850,15 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("howFamiliesDecide", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Section Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("howFamiliesDecide", { title: e.target.value })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["howFamiliesDecide","badge"])} onChange=${(v) => updateSec("howFamiliesDecide", { badge: v })} />
+                <${DefaultField} label="Section Title" value=${s.title} defaultValue=${getDef(["howFamiliesDecide","title"])} onChange=${(v) => updateSec("howFamiliesDecide", { title: v })} />
               </div>
               <${DragList} items=${s.steps || []} onReorder=${(steps) => updateSec("howFamiliesDecide", { steps })}
                 renderItem=${(st, idx) => html`
                   <div className="vv-grid-3">
-                    <input className="vv-inp" value=${st.number || `0${idx+1}`} placeholder="01" onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, number: e.target.value }; updateSec("howFamiliesDecide", { steps: arr }); }} />
-                    <input className="vv-inp" value=${st.title} placeholder="Step Title" onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, title: e.target.value }; updateSec("howFamiliesDecide", { steps: arr }); }} />
-                    <input className="vv-inp" value=${st.description} placeholder="Description" onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, description: e.target.value }; updateSec("howFamiliesDecide", { steps: arr }); }} />
+                    <${DefaultField} value=${st.number || `0${idx+1}`} defaultValue=${getDef(["howFamiliesDecide","steps",idx,"number"])} onChange=${(v) => { const arr = [...s.steps]; arr[idx] = { ...st, number: v }; updateSec("howFamiliesDecide", { steps: arr }); }} />
+                    <${DefaultField} value=${st.title} defaultValue=${getDef(["howFamiliesDecide","steps",idx,"title"])} onChange=${(v) => { const arr = [...s.steps]; arr[idx] = { ...st, title: v }; updateSec("howFamiliesDecide", { steps: arr }); }} />
+                    <${DefaultField} value=${st.description} defaultValue=${getDef(["howFamiliesDecide","steps",idx,"description"])} onChange=${(v) => { const arr = [...s.steps]; arr[idx] = { ...st, description: v }; updateSec("howFamiliesDecide", { steps: arr }); }} />
                   </div>
                 `} />
             `;
@@ -721,9 +867,9 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("boards", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("boards", { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("boards", { subtext: e.target.value })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["boards","badge"])} onChange=${(v) => updateSec("boards", { badge: v })} />
+                <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["boards","heading"])} onChange=${(v) => updateSec("boards", { heading: v })} />
+                <${DefaultField} label="Subtext" value=${s.subtext} defaultValue=${getDef(["boards","subtext"])} onChange=${(v) => updateSec("boards", { subtext: v })} />
               </div>
               <${DragList} items=${s.items || []} onReorder=${(items) => updateSec("boards", { items })}
                 renderItem=${(b, idx) => html`
@@ -743,16 +889,16 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-3" style=${{ marginBottom: 14 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("admissionJourney", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("admissionJourney", { title: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtitle</label><input className="vv-inp" value=${s.subtitle || ""} onChange=${(e) => updateSec("admissionJourney", { subtitle: e.target.value })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["admissionJourney","badge"])} onChange=${(v) => updateSec("admissionJourney", { badge: v })} />
+                <${DefaultField} label="Title" value=${s.title} defaultValue=${getDef(["admissionJourney","title"])} onChange=${(v) => updateSec("admissionJourney", { title: v })} />
+                <${DefaultField} label="Subtitle" value=${s.subtitle} defaultValue=${getDef(["admissionJourney","subtitle"])} onChange=${(v) => updateSec("admissionJourney", { subtitle: v })} />
               </div>
               <${DragList} items=${s.steps || []} onReorder=${(steps) => updateSec("admissionJourney", { steps })}
                 renderItem=${(st, idx) => html`
                   <div className="vv-grid-3">
-                    <input className="vv-inp" value=${st.number || `0${idx+1}`} onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, number: e.target.value }; updateSec("admissionJourney", { steps: arr }); }} />
-                    <input className="vv-inp" value=${st.title} onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, title: e.target.value }; updateSec("admissionJourney", { steps: arr }); }} />
-                    <input className="vv-inp" value=${st.description} onChange=${(e) => { const arr = [...s.steps]; arr[idx] = { ...st, description: e.target.value }; updateSec("admissionJourney", { steps: arr }); }} />
+                    <${DefaultField} value=${st.number || `0${idx+1}`} defaultValue=${getDef(["admissionJourney","steps",idx,"number"])} onChange=${(v) => { const arr = [...s.steps]; arr[idx] = { ...st, number: v }; updateSec("admissionJourney", { steps: arr }); }} />
+                    <${DefaultField} value=${st.title} defaultValue=${getDef(["admissionJourney","steps",idx,"title"])} onChange=${(v) => { const arr = [...s.steps]; arr[idx] = { ...st, title: v }; updateSec("admissionJourney", { steps: arr }); }} />
+                    <${DefaultField} value=${st.description} defaultValue=${getDef(["admissionJourney","steps",idx,"description"])} onChange=${(v) => { const arr = [...s.steps]; arr[idx] = { ...st, description: v }; updateSec("admissionJourney", { steps: arr }); }} />
                   </div>
                 `} />
             `;
@@ -761,12 +907,12 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2">
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("counsellingForm", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("counsellingForm", { title: e.target.value })} /></div>
-                <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${s.description || ""} onChange=${(e) => updateSec("counsellingForm", { description: e.target.value })} /></div>
-                <div><label className="vv-lbl">Input Placeholder</label><input className="vv-inp" value=${s.placeholder || ""} onChange=${(e) => updateSec("counsellingForm", { placeholder: e.target.value })} /></div>
-                <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("counsellingForm", { buttonText: e.target.value })} /></div>
-                <div><label className="vv-lbl">Footnote</label><input className="vv-inp" value=${s.footnote || ""} onChange=${(e) => updateSec("counsellingForm", { footnote: e.target.value })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["counsellingForm","badge"])} onChange=${(v) => updateSec("counsellingForm", { badge: v })} />
+                <${DefaultField} label="Title" value=${s.title} defaultValue=${getDef(["counsellingForm","title"])} onChange=${(v) => updateSec("counsellingForm", { title: v })} />
+                <${DefaultField} label="Description" value=${s.description} defaultValue=${getDef(["counsellingForm","description"])} onChange=${(v) => updateSec("counsellingForm", { description: v })} />
+                <${DefaultField} label="Input Placeholder" value=${s.placeholder} defaultValue=${getDef(["counsellingForm","placeholder"])} onChange=${(v) => updateSec("counsellingForm", { placeholder: v })} />
+                <${DefaultField} label="Button Text" value=${s.buttonText} defaultValue=${getDef(["counsellingForm","buttonText"])} onChange=${(v) => updateSec("counsellingForm", { buttonText: v })} />
+                <${DefaultField} label="Footnote" value=${s.footnote} defaultValue=${getDef(["counsellingForm","footnote"])} onChange=${(v) => updateSec("counsellingForm", { footnote: v })} />
               </div>
             `;
 
@@ -774,10 +920,10 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2">
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("parentGuides", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("parentGuides", { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("parentGuides", { subtext: e.target.value })} /></div>
-                <div><label className="vv-lbl">Button Text</label><input className="vv-inp" value=${s.buttonText || ""} onChange=${(e) => updateSec("parentGuides", { buttonText: e.target.value })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["parentGuides","badge"])} onChange=${(v) => updateSec("parentGuides", { badge: v })} />
+                <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["parentGuides","heading"])} onChange=${(v) => updateSec("parentGuides", { heading: v })} />
+                <${DefaultField} label="Subtext" value=${s.subtext} defaultValue=${getDef(["parentGuides","subtext"])} onChange=${(v) => updateSec("parentGuides", { subtext: v })} />
+                <${DefaultField} label="Button Text" value=${s.buttonText} defaultValue=${getDef(["parentGuides","buttonText"])} onChange=${(v) => updateSec("parentGuides", { buttonText: v })} />
               </div>
             `;
 
@@ -785,14 +931,14 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("forSchoolsCta", { badge: e.target.value })} /></div>
-                <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("forSchoolsCta", { heading: e.target.value })} /></div>
-                <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${s.description || ""} onChange=${(e) => updateSec("forSchoolsCta", { description: e.target.value })} /></div>
-                <div><label className="vv-lbl">Bullet / Highlight Text</label><input className="vv-inp" value=${s.bullet || ""} onChange=${(e) => updateSec("forSchoolsCta", { bullet: e.target.value })} /></div>
-                <div><label className="vv-lbl">Button 1 Text</label><input className="vv-inp" value=${s.button1?.text || ""} onChange=${(e) => updateSec("forSchoolsCta", { button1: { ...s.button1, text: e.target.value } })} /></div>
-                <div><label className="vv-lbl">Button 1 Link</label><input className="vv-inp" value=${s.button1?.link || ""} onChange=${(e) => updateSec("forSchoolsCta", { button1: { ...s.button1, link: e.target.value } })} /></div>
-                <div><label className="vv-lbl">Button 2 Text</label><input className="vv-inp" value=${s.button2?.text || ""} onChange=${(e) => updateSec("forSchoolsCta", { button2: { ...s.button2, text: e.target.value } })} /></div>
-                <div><label className="vv-lbl">Button 2 Link</label><input className="vv-inp" value=${s.button2?.link || ""} onChange=${(e) => updateSec("forSchoolsCta", { button2: { ...s.button2, link: e.target.value } })} /></div>
+                <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["forSchoolsCta","badge"])} onChange=${(v) => updateSec("forSchoolsCta", { badge: v })} />
+                <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["forSchoolsCta","heading"])} onChange=${(v) => updateSec("forSchoolsCta", { heading: v })} />
+                <${DefaultField} label="Description" value=${s.description} defaultValue=${getDef(["forSchoolsCta","description"])} onChange=${(v) => updateSec("forSchoolsCta", { description: v })} />
+                <${DefaultField} label="Bullet / Highlight Text" value=${s.bullet} defaultValue=${getDef(["forSchoolsCta","bullet"])} onChange=${(v) => updateSec("forSchoolsCta", { bullet: v })} />
+                <${DefaultField} label="Button 1 Text" value=${s.button1?.text} defaultValue=${getDef(["forSchoolsCta","button1","text"])} onChange=${(v) => updateSec("forSchoolsCta", { button1: { ...s.button1, text: v } })} />
+                <${DefaultField} label="Button 1 Link" value=${s.button1?.link} defaultValue=${getDef(["forSchoolsCta","button1","link"])} onChange=${(v) => updateSec("forSchoolsCta", { button1: { ...s.button1, link: v } })} />
+                <${DefaultField} label="Button 2 Text" value=${s.button2?.text} defaultValue=${getDef(["forSchoolsCta","button2","text"])} onChange=${(v) => updateSec("forSchoolsCta", { button2: { ...s.button2, text: v } })} />
+                <${DefaultField} label="Button 2 Link" value=${s.button2?.link} defaultValue=${getDef(["forSchoolsCta","button2","link"])} onChange=${(v) => updateSec("forSchoolsCta", { button2: { ...s.button2, link: v } })} />
               </div>
             `;
 
@@ -817,12 +963,12 @@
                 </div>
               ` : html`
                 <div className="vv-grid-2">
-                  <div><label className="vv-lbl">Badge</label><input className="vv-inp" value=${s.badge || ""} onChange=${(e) => updateSec("faqSection", { badge: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Heading</label><input className="vv-inp" value=${s.heading || ""} onChange=${(e) => updateSec("faqSection", { heading: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Subtext</label><input className="vv-inp" value=${s.subtext || ""} onChange=${(e) => updateSec("faqSection", { subtext: e.target.value })} /></div>
-                  <div><label className="vv-lbl">Side Card Title</label><input className="vv-inp" value=${s.cardTitle || ""} onChange=${(e) => updateSec("faqSection", { cardTitle: e.target.value })} /></div>
-                  <div><label className="vv-lbl">CTA Button Text</label><input className="vv-inp" value=${s.ctaText || ""} onChange=${(e) => updateSec("faqSection", { ctaText: e.target.value })} /></div>
-                  <div><label className="vv-lbl">CTA Link</label><input className="vv-inp" value=${s.ctaLink || ""} onChange=${(e) => updateSec("faqSection", { ctaLink: e.target.value })} /></div>
+                  <${DefaultField} label="Badge" value=${s.badge} defaultValue=${getDef(["faqSection","badge"])} onChange=${(v) => updateSec("faqSection", { badge: v })} />
+                  <${DefaultField} label="Heading" value=${s.heading} defaultValue=${getDef(["faqSection","heading"])} onChange=${(v) => updateSec("faqSection", { heading: v })} />
+                  <${DefaultField} label="Subtext" value=${s.subtext} defaultValue=${getDef(["faqSection","subtext"])} onChange=${(v) => updateSec("faqSection", { subtext: v })} />
+                  <${DefaultField} label="Side Card Title" value=${s.cardTitle} defaultValue=${getDef(["faqSection","cardTitle"])} onChange=${(v) => updateSec("faqSection", { cardTitle: v })} />
+                  <${DefaultField} label="CTA Button Text" value=${s.ctaText} defaultValue=${getDef(["faqSection","ctaText"])} onChange=${(v) => updateSec("faqSection", { ctaText: v })} />
+                  <${DefaultField} label="CTA Link" value=${s.ctaLink} defaultValue=${getDef(["faqSection","ctaLink"])} onChange=${(v) => updateSec("faqSection", { ctaLink: v })} />
                 </div>
               `}
             `;
@@ -830,16 +976,13 @@
           case "featuresStrip":
             return html`
               ${tabBar()}
-              <div style=${{ marginBottom: 12 }}>
-                <label className="vv-lbl">CTA Link Text</label>
-                <input className="vv-inp" value=${s.ctaText || ""} onChange=${(e) => updateSec("featuresStrip", { ctaText: e.target.value })} />
-              </div>
+              <${DefaultField} style=${{ marginBottom: 12 }} label="CTA Link Text" value=${s.ctaText} defaultValue=${getDef(["featuresStrip","ctaText"])} onChange=${(v) => updateSec("featuresStrip", { ctaText: v })} />
               <${DragList} items=${s.cards || []} onReorder=${(cards) => updateSec("featuresStrip", { cards })}
                 renderItem=${(c, idx) => html`
                   <div className="vv-grid-3">
                     <${IconPicker} value=${c.icon} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, icon: v }; updateSec("featuresStrip", { cards: arr }); }} />
-                    <div><label className="vv-lbl">Title</label><input className="vv-inp" value=${c.title} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, title: e.target.value }; updateSec("featuresStrip", { cards: arr }); }} /></div>
-                    <div><label className="vv-lbl">Description</label><input className="vv-inp" value=${c.description} onChange=${(e) => { const arr = [...s.cards]; arr[idx] = { ...c, description: e.target.value }; updateSec("featuresStrip", { cards: arr }); }} /></div>
+                    <${DefaultField} label="Title" value=${c.title} defaultValue=${getDef(["featuresStrip","cards",idx,"title"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, title: v }; updateSec("featuresStrip", { cards: arr }); }} />
+                    <${DefaultField} label="Description" value=${c.description} defaultValue=${getDef(["featuresStrip","cards",idx,"description"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, description: v }; updateSec("featuresStrip", { cards: arr }); }} />
                   </div>
                 `} />
             `;
@@ -848,20 +991,17 @@
             return html`
               ${tabBar()}
               <div className="vv-grid-3" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Support Email</label><input className="vv-inp" value=${s.email || ""} onChange=${(e) => updateSec("footer", { email: e.target.value })} /></div>
-                <div><label className="vv-lbl">Support Phone</label><input className="vv-inp" value=${s.phone || ""} onChange=${(e) => updateSec("footer", { phone: e.target.value })} /></div>
-                <div><label className="vv-lbl">WhatsApp Number (digits)</label><input className="vv-inp" value=${s.whatsapp || ""} onChange=${(e) => updateSec("footer", { whatsapp: e.target.value })} /></div>
+                <${DefaultField} label="Support Email" value=${s.email} defaultValue=${getDef(["footer","email"])} onChange=${(v) => updateSec("footer", { email: v })} />
+                <${DefaultField} label="Support Phone" value=${s.phone} defaultValue=${getDef(["footer","phone"])} onChange=${(v) => updateSec("footer", { phone: v })} />
+                <${DefaultField} label="WhatsApp Number (digits)" value=${s.whatsapp} defaultValue=${getDef(["footer","whatsapp"])} onChange=${(v) => updateSec("footer", { whatsapp: v })} />
               </div>
               <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">Tagline</label><input className="vv-inp" value=${s.tagline || ""} onChange=${(e) => updateSec("footer", { tagline: e.target.value })} /></div>
-                <div><label className="vv-lbl">Sub Tagline</label><input className="vv-inp" value=${s.subTagline || ""} onChange=${(e) => updateSec("footer", { subTagline: e.target.value })} /></div>
-                <div><label className="vv-lbl">Newsletter Label</label><input className="vv-inp" value=${s.newsletterLabel || ""} onChange=${(e) => updateSec("footer", { newsletterLabel: e.target.value })} /></div>
-                <div><label className="vv-lbl">Copyright Text</label><input className="vv-inp" value=${s.copyright || ""} onChange=${(e) => updateSec("footer", { copyright: e.target.value })} /></div>
+                <${DefaultField} label="Tagline" value=${s.tagline} defaultValue=${getDef(["footer","tagline"])} onChange=${(v) => updateSec("footer", { tagline: v })} />
+                <${DefaultField} label="Sub Tagline" value=${s.subTagline} defaultValue=${getDef(["footer","subTagline"])} onChange=${(v) => updateSec("footer", { subTagline: v })} />
+                <${DefaultField} label="Newsletter Label" value=${s.newsletterLabel} defaultValue=${getDef(["footer","newsletterLabel"])} onChange=${(v) => updateSec("footer", { newsletterLabel: v })} />
+                <${DefaultField} label="Copyright Text" value=${s.copyright} defaultValue=${getDef(["footer","copyright"])} onChange=${(v) => updateSec("footer", { copyright: v })} />
               </div>
-              <div style=${{ marginBottom: 12 }}>
-                <label className="vv-lbl">Disclaimer</label>
-                <textarea rows="2" className="vv-ta" value=${s.disclaimer || ""} onChange=${(e) => updateSec("footer", { disclaimer: e.target.value })} />
-              </div>
+              <${DefaultField} style=${{ marginBottom: 12 }} multiline=${true} rows="2" label="Disclaimer" value=${s.disclaimer} defaultValue=${getDef(["footer","disclaimer"])} onChange=${(v) => updateSec("footer", { disclaimer: v })} />
               <label className="vv-lbl">Social Links</label>
               <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
                 ${(s.social || []).map((soc, idx) => html`
@@ -905,10 +1045,10 @@
           case "seo":
             return html`
               <div className="vv-grid-2" style=${{ marginBottom: 12 }}>
-                <div><label className="vv-lbl">SEO Page Title (${(s.title || "").length} chars)</label><input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("seo", { title: e.target.value })} /></div>
-                <div><label className="vv-lbl">OG Image (URL or File)</label><${ImageInput} value=${s.ogImage || ""} placeholder="https://..." onChange=${(v) => updateSec("seo", { ogImage: v })} /></div>
+                <${DefaultField} label=${`SEO Page Title (${(s.title || "").length} chars)`} value=${s.title} defaultValue=${getDef(["seo","title"])} onChange=${(v) => updateSec("seo", { title: v })} />
+                <div><label className="vv-lbl">OG Image (URL or File)</label><${ImageInput} value=${s.ogImage || ""} placeholder=${getDef(["seo","ogImage"]) ? `Default: ${getDef(["seo","ogImage"])}` : "https://..."} onChange=${(v) => updateSec("seo", { ogImage: v })} /></div>
               </div>
-              <div><label className="vv-lbl">Meta Description (${(s.description || "").length} chars)</label><textarea rows="3" className="vv-ta" value=${s.description || ""} onChange=${(e) => updateSec("seo", { description: e.target.value })} /></div>
+              <${DefaultField} multiline=${true} rows="3" label=${`Meta Description (${(s.description || "").length} chars)`} value=${s.description} defaultValue=${getDef(["seo","description"])} onChange=${(v) => updateSec("seo", { description: v })} />
             `;
         }
       };

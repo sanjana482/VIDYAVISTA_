@@ -15,6 +15,7 @@ import { useActiveLocation, useLocationContent } from "../lib/useActiveLocation"
 import { useListingParams, type ListingInitial } from "../lib/useListingParams";
 import { useListingSeo } from "../lib/useListingSeo";
 import { listingHref } from "../lib/links";
+import FeaturedSpotlight from "./FeaturedSpotlight";
 
 export default function SchoolsHero({
   schools,
@@ -39,6 +40,13 @@ export default function SchoolsHero({
   const [board, setBoard] = useState("");
   // "city:Mumbai" or "state:Maharashtra" (empty = all locations)
   const [loc, setLoc] = useState("");
+
+  // Saved cookie preference is read AFTER mount, so server and browser render the same first HTML.
+  const [prefType, setPrefType] = useState("");
+  useEffect(() => {
+    const p = readPreference();
+    if (p?.type) setPrefType(toHeroType(p.type));
+  }, []);
 
   // Pre-select the search bar from the URL, or from the saved cookie when the URL has no filters.
   const urlKey = params.toString();
@@ -83,7 +91,7 @@ export default function SchoolsHero({
     (params.get("type") ? normalizeType(params.get("type")!) : "") ||
     normalizeType(initial?.type ?? "") ||
     (heading?.includes("Boarding") ? "Boarding School" : heading?.includes("Day") ? "Day School" : heading?.includes("Play") ? "Play School" : "") ||
-    (readPreference()?.type ? toHeroType(readPreference()!.type) : "");
+    prefType;
 
   const activeBoard = applied?.board || params.get("board") || "";
 
@@ -104,6 +112,17 @@ export default function SchoolsHero({
     const boardMatch = !activeBoard || s.board === activeBoard;
     return locMatch && typeMatch && boardMatch;
   });
+
+  // Featured schools for the spotlight card: this page's featured schools first,
+  // then the other featured schools, so the card shows on every listing page.
+  const localFeatured = placeSchools.filter((s) => s.isFeatured);
+  const localIds = new Set(localFeatured.map((s) => s.id));
+  const featuredHere = [
+    ...localFeatured,
+    ...schools.filter((s) => s.isFeatured && !localIds.has(s.id)),
+  ].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+
+  const minFee = Math.min(...placeSchools.map((x) => x.fee).filter((f) => f > 0), Infinity);
 
   const typeNoun = activeType
     ? activeType === "Boarding School"
@@ -254,16 +273,47 @@ export default function SchoolsHero({
             </div>
           </div>
 
-          <HeroVisual
-            place={activePlace?.name ?? ""}
-            typeLabel={typeNoun}
-            count={placeSchools.length}
-            boards={cleanBoards}
-            rating={Math.round(summary.avg * 10) / 10}
-            reviews={summary.total}
-            minFee={Math.min(...placeSchools.map((x) => x.fee).filter((f) => f > 0), Infinity) === Infinity ? 0 : Math.min(...placeSchools.map((x) => x.fee).filter((f) => f > 0))}
-            photos={adminPhotos.slice(0, 3)}
-          />
+          {featuredHere.length > 0 ? (
+            <div className="flex flex-col items-center gap-3 lg:items-end">
+              <FeaturedSpotlight schools={featuredHere} />
+
+              {/* small count strip under the card */}
+              <div className="grid w-full max-w-[460px] grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-[#D6DDE5] bg-white/90 px-2 py-2 shadow-sm">
+                  <div className="text-base font-extrabold text-[#0A5C91]">{placeSchools.length}</div>
+                  <div className="text-[11px] leading-tight text-[#5C6A7B]">
+                    {typeNoun}
+                    {activePlace ? ` in ${activePlace.name}` : ""}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#D6DDE5] bg-white/90 px-2 py-2 shadow-sm">
+                  <div className="text-base font-extrabold text-[#D97706]">
+                    {summary.avg > 0 ? `${(Math.round(summary.avg * 10) / 10).toFixed(1)} ★` : "–"}
+                  </div>
+                  <div className="text-[11px] leading-tight text-[#5C6A7B]">
+                    {summary.total > 0 ? `${summary.total} reviews` : "no reviews yet"}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#D6DDE5] bg-white/90 px-2 py-2 shadow-sm">
+                  <div className="text-base font-extrabold text-[#0F2742]">
+                    {minFee === Infinity ? "–" : `₹${minFee.toLocaleString("en-IN")}`}
+                  </div>
+                  <div className="text-[11px] leading-tight text-[#5C6A7B]">fees from</div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <HeroVisual
+              place={activePlace?.name ?? ""}
+              typeLabel={typeNoun}
+              count={placeSchools.length}
+              boards={cleanBoards}
+              rating={Math.round(summary.avg * 10) / 10}
+              reviews={summary.total}
+              minFee={minFee === Infinity ? 0 : minFee}
+              photos={adminPhotos.slice(0, 3)}
+            />
+          )}
         </div>
 
         {/* Prominent Search bar matching Ezyschooling */}
