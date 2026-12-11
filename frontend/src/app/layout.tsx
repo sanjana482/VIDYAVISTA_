@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { SITE_NAME, SITE_URL, abs, jsonLd } from "./lib/seo";
 import CounsellorModal from "./components/CounsellorModal";
+import DynamicPalette from "./components/DynamicPalette";
 import RouteLoader from "./components/RouteLoader";
 import { fetchCMSPage } from "./lib/cmsApi";
 import { resolveSiteSettings } from "./lib/siteSettings";
@@ -137,6 +138,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd(siteSchema) }}
         />
+        <DynamicPalette />
         <RouteLoader />
         {children}
         <CounsellorModal />

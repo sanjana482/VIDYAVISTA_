@@ -264,8 +264,8 @@ export default function Footer({
           <div>
             <Link href="/" className="inline-flex items-center rounded-2xl bg-white px-5 py-3 shadow-lg" aria-label="VidyaVista home">
               <img
-                src="/logo.png"
-                alt="VidyaVista - Discover | Learn | Grow"
+                src={siteSettings.siteIdentity?.footerLogo || "/logo.png"}
+                alt={siteSettings.siteIdentity?.siteName || "VidyaVista - Discover | Learn | Grow"}
                 className="h-10 w-auto object-contain"
               />
             </Link>
@@ -279,7 +279,15 @@ export default function Footer({
             </p>
 
             <div className="mt-6 flex gap-3">
-              {(footerConfig?.social && footerConfig.social.length > 0
+              {(siteSettings.socialMedia && (siteSettings.socialMedia.facebook || siteSettings.socialMedia.instagram || siteSettings.socialMedia.youtube || siteSettings.socialMedia.linkedin || siteSettings.socialMedia.x)
+                ? [
+                    { label: "Facebook", text: "fb", url: siteSettings.socialMedia.facebook },
+                    { label: "Instagram", text: "ig", url: siteSettings.socialMedia.instagram },
+                    { label: "LinkedIn", text: "in", url: siteSettings.socialMedia.linkedin },
+                    { label: "YouTube", text: "▶", url: siteSettings.socialMedia.youtube },
+                    { label: "X", text: "X", url: siteSettings.socialMedia.x },
+                  ].filter((s) => Boolean(s.url))
+                : footerConfig?.social && footerConfig.social.length > 0
                 ? footerConfig.social
                 : [
                     { label: "Instagram", text: "ig", url: "#" },
@@ -528,7 +536,7 @@ export default function Footer({
 
         {/* Bottom links */}
         <div className="flex flex-col gap-5 py-7 text-sm text-[#B6BFCA] lg:flex-row lg:items-center lg:justify-between">
-          <p>{footerConfig?.copyright || `© ${new Date().getFullYear()} VidyaVista. All rights reserved.`}</p>
+          <p>{footerConfig?.copyright || `© ${new Date().getFullYear()} ${siteSettings.basicSettings?.domainName || "VidyaVista"}. All rights reserved.`}</p>
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>

@@ -10,15 +10,24 @@ import { maskPhoneNumber } from "../../lib/siteSettings";
 type Props = {
   schoolName: string;
   schoolId?: number;
+  schoolType?: string;
   feeRange: string;
   phone: string;
   phoneHref: string;
   classes: string[];
 };
 
-export default function EnquirySidebar({ schoolName, schoolId, feeRange, phone, phoneHref, classes }: Props) {
-  const { profile } = useSiteSettings();
+export default function EnquirySidebar({ schoolName, schoolId, schoolType, feeRange, phone, phoneHref, classes }: Props) {
+  const { profile, basicSettings } = useSiteSettings();
   const [showPhone, setShowPhone] = useState(false);
+
+  const catPhone =
+    schoolType === "Boarding School"
+      ? basicSettings?.boardingPhone
+      : schoolType === "Play School"
+        ? basicSettings?.playPhone
+        : basicSettings?.dayPhone;
+  const waNum = (basicSettings?.listingWhatsappNumber || "").replace(/\D/g, "");
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [cls, setCls] = useState("");
@@ -113,6 +122,22 @@ export default function EnquirySidebar({ schoolName, schoolId, feeRange, phone, 
           <a href={`tel:${phoneHref}`} className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] transition hover:bg-[#D7EEFA]">
             <Icon name="phone" className="h-4 w-4" /> Or call the school: {phone.split(" / ")[0]}
           </a>
+        )}
+
+        {catPhone && (
+          <div className="mt-3 rounded-xl border border-[#DCE8F3] bg-[#F8FBFE] p-3 text-xs">
+            <p className="font-bold text-[#0B2A47]">Admission Help ({schoolType || "School"})</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <a href={`tel:${catPhone.replace(/[^+\d]/g, "")}`} className="font-bold text-[#0A5C91] hover:underline">
+                📞 {catPhone}
+              </a>
+              {waNum && (
+                <a href={`https://wa.me/${waNum}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#15803D] hover:underline">
+                  💬 WhatsApp
+                </a>
+              )}
+            </div>
+          </div>
         )}
 
         <div className="mt-5 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-center">
