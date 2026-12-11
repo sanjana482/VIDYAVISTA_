@@ -166,6 +166,7 @@ def sa_listing_seo(request):
         t_key = d.get("templateKey") or "global"
         templates = _get_templates(registry)
         templates[t_key] = d.get("data") or {}
+        templates["_saved"] = sorted(set(templates.get("_saved", [])) | {t_key})
         registry["__templates__"] = templates
         page.sections = registry
         page.save()

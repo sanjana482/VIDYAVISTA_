@@ -48,6 +48,10 @@ def _admission(obj):
 
 class SchoolSerializer(serializers.ModelSerializer):
     schoolId = serializers.IntegerField(source='school_id', read_only=True)
+    views = serializers.SerializerMethodField()
+
+    def get_views(self, obj):
+        return (obj.views or 0) + (obj.manual_views_boost or 0)
 
     class Meta:
         model = School
@@ -157,11 +161,13 @@ class SchoolSerializer(serializers.ModelSerializer):
 class SchoolListSerializer(serializers.ModelSerializer):
     """Light version for listing pages: no about / FAQs / gallery / fee slabs / owner."""
     schoolId = serializers.IntegerField(source='school_id', read_only=True)
+    views = serializers.SerializerMethodField()
+    def get_views(self, obj): return (obj.views or 0) + (obj.manual_views_boost or 0)
 
     class Meta:
         model = School
         fields = ('schoolId', 'slug', 'name', 'area', 'city', 'state', 'board', 'grades', 'type', 'gender',
-                  'rating', 'reviews', 'fee', 'feeMin', 'feeMax', 'facilities', 'photos',
+                  'rating', 'reviews','views', 'fee', 'feeMin', 'feeMax', 'facilities', 'photos',
                   'topRated', 'isFeatured', 'isRecommended', 'phone', 'landline', 'verified')
 
     def to_representation(self, obj):

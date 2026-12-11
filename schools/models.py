@@ -103,6 +103,32 @@ class School(models.Model):
     rating = models.DecimalField(max_digits=2, decimal_places=1, default=0, editable=False)
     reviews = models.PositiveIntegerField(default=0, editable=False)
 
+    # Admin manual boost (real reviews ke saath merge hoga)
+    manual_reviews_boost = models.PositiveIntegerField(
+        'Extra reviews (Admin boost)',
+        default=0,
+        help_text='Admin se kitne extra reviews add karne hain (e.g. 10). Approved reviews mein jud jayega.'
+    )
+    manual_rating = models.DecimalField(
+        'Manual rating (Admin)',
+        max_digits=2,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('1.0')), MaxValueValidator(Decimal('5.0'))],
+        help_text='Optional (1.0 - 5.0, e.g. 4.8). Khali chhodo toh real average use hoga.'
+    )
+    views = models.PositiveIntegerField(default=0, editable=False)
+    manual_views_boost = models.PositiveIntegerField(
+        'Extra views (Admin boost)',
+        default=0,
+        help_text='Admin se kitne extra views add karne hain (e.g. 500). Real views mein jud jayega.'
+    )
+
+    @property
+    def total_views(self):
+        return (self.views or 0) + (self.manual_views_boost or 0)
+    
     fee = models.PositiveIntegerField(default=0)
     feeMin = models.PositiveIntegerField('Minimum yearly fee (₹)', default=0, help_text='Lowest yearly fee, for example 80000')
     feeMax = models.PositiveIntegerField('Maximum yearly fee (₹)', default=0, help_text='Highest yearly fee, for example 150000')
@@ -201,11 +227,24 @@ class School(models.Model):
                 raise ValidationError('"Grades to" cannot be earlier than "Grades from".')
 
     def refresh_rating(self):
-        """Calculates the average rating + count from approved parent reviews."""
+        """Calculates the average rating + count from approved parent reviews + admin boost."""
         agg = self.review_items.filter(is_approved=True).aggregate(a=Avg('rating'), c=Count('id'))
-        c = agg['c'] or 0
-        avg = Decimal(str(round(agg['a'], 1))) if (agg['a'] is not None and c > 0) else Decimal('0.0')
-        School.objects.filter(pk=self.pk).update(rating=avg, reviews=c)
+        real_c = agg['c'] or 0
+        boost = self.manual_reviews_boost or 0
+        total_c = real_c + boost
+
+        if self.manual_rating is not None:
+            avg = Decimal(str(round(float(self.manual_rating), 1)))
+        elif agg['a'] is not None and real_c > 0:
+            avg = Decimal(str(round(float(agg['a']), 1)))
+        elif boost > 0:
+            avg = Decimal('4.5')  # default rating jab real review 0 ho aur sirf boost diya ho
+        else:
+            avg = Decimal('0.0')
+
+        School.objects.filter(pk=self.pk).update(rating=avg, reviews=total_c)
+        self.rating = avg
+        self.reviews = total_c
 
     def save(self, *args, **kwargs):
         if self.feeMin:
@@ -224,6 +263,7 @@ class School(models.Model):
                 n += 1
             self.slug = candidate
         super().save(*args, **kwargs)
+        self.refresh_rating()
         self.ensure_locations()
 
     def ensure_locations(self):

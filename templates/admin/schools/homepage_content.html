@@ -83,6 +83,7 @@
       { key: "heroStats", num: 3, title: "Hero Stats", desc: "Schools listed, States covered, Happy parents" },
       { key: "searchCard", num: 4, title: "Hero Search Card", desc: "Card title, tabs, state/city & direct search placeholder" },
       { key: "ticker", num: 5, title: "Scrolling Ticker", desc: "Boards, types & highlights strip (add/remove/reorder)" },
+      { key: "featuredTicker", num: "5b", title: "Featured Schools Ticker", desc: "Scrolling featured schools strip: 3 styles, speed, hover pause" },
       { key: "findYourFit", num: 6, title: "Find Your Fit (Explore Schools Your Way)", desc: "Heading, subtext & 3 format cards" },
       { key: "cityPicker", num: 7, title: "Which City Are You Looking In?", desc: "Heading, description & number of cities shown" },
       { key: "featuredSchools", num: 8, title: "Featured Schools (Text, Style & School Picker)", desc: "Category + Search + Add + Drag-reorder" },
@@ -428,6 +429,16 @@
       `;
     }
 
+    // Find Your Fit: card kis school type ka hai (title/link se, warna default order se)
+    const fitCardType = (c, idx) => {
+      const t = ((c && c.title) || "") + " " + ((c && c.link) || "");
+      if (/boarding/i.test(t)) return "Boarding School";
+      if (/play/i.test(t)) return "Play School";
+      if (/\bday\b/i.test(t)) return "Day School";
+      const d = (((window.__VV_DEFAULTS || {}).findYourFit || {}).cards || [])[idx];
+      return d ? d.title.replace(/s$/, "") : "";
+    };
+
     function App() {
       const [cfg, setCfg] = useState(() => clone(window.__VV_INIT_CONFIG));
       const [schoolMap, setSchoolMap] = useState(() => window.__VV_SCHOOL_MAP || {});
@@ -537,6 +548,52 @@
                 <${DefaultField} label=${`Title Line 2 (${(s.titleLine2 || "").length}/45 chars)`} maxLength="45" value=${s.titleLine2} defaultValue=${getDef(["hero","titleLine2"])} onChange=${(v) => updateSec("hero", { titleLine2: v })} />
               </div>
               <${DefaultField} multiline=${true} rows="2" maxLength="180" label=${`Subtitle (${(s.subtitle || "").length}/180 chars)`} value=${s.subtitle} defaultValue=${getDef(["hero","subtitle"])} onChange=${(v) => updateSec("hero", { subtitle: v })} />
+              <div style=${{ marginTop: 16, padding: 14, border: "1px solid #e2e8f0", borderRadius: 12, background: "#f8fafc" }}>
+                <p style=${{ margin: "0 0 10px", fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Hero Background & Animations</p>
+                <div className="vv-grid-2">
+                  <div>
+                    <label className="vv-lbl">Background Animation (stars, doodles, circles, glow)</label>
+                    <select className="vv-sel" value=${s.bgAnimation || "auto"} onChange=${(e) => updateSec("hero", { bgAnimation: e.target.value })}>
+                      <option value="auto">Auto (hide when image/video is added)</option>
+                      <option value="on">Always show</option>
+                      <option value="off">Always hide</option>
+                    </select>
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Auto</p>
+                  </div>
+                  <div>
+                    <label className="vv-lbl">Paper Airplane</label>
+                    <label style=${{ fontSize: 12.5, display: "block", padding: "8px 0" }}><input type="checkbox" checked=${s.showAirplane !== false} onChange=${(e) => updateSec("hero", { showAirplane: e.target.checked })} /> Show the flying airplane</label>
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: On. Airplane shows only while the background animation is visible.</p>
+                  </div>
+                  <div>
+                    <label className="vv-lbl">Background Media</label>
+                    <select className="vv-sel" value=${s.bgMediaType || "none"} onChange=${(e) => updateSec("hero", { bgMediaType: e.target.value })}>
+                      <option value="none">None</option>
+                      <option value="image">Image</option>
+                      <option value="video">Video</option>
+                    </select>
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: None</p>
+                  </div>
+                  <div>
+                    <label className="vv-lbl">Media Opacity / Transparency (${s.bgMediaOpacity ?? 100}%)</label>
+                    <input type="range" min="0" max="100" step="5" style=${{ width: "100%" }} value=${s.bgMediaOpacity ?? 100} onChange=${(e) => updateSec("hero", { bgMediaOpacity: Number(e.target.value) })} />
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: 100% (fully visible). Lower = more transparent.</p>
+                  </div>
+                </div>
+                ${s.bgMediaType === "image" ? html`
+                  <div style=${{ marginTop: 10 }}>
+                    <label className="vv-lbl">Background Image (URL or upload)</label>
+                    <${ImageInput} value=${s.bgMediaUrl || ""} placeholder="https://..." onChange=${(v) => updateSec("hero", { bgMediaUrl: v })} />
+                  </div>
+                ` : null}
+                ${s.bgMediaType === "video" ? html`
+                  <div style=${{ marginTop: 10 }}>
+                    <label className="vv-lbl">Background Video (direct .mp4 / .webm link)</label>
+                    <input className="vv-inp" value=${s.bgMediaUrl || ""} placeholder="https://.../video.mp4" onChange=${(e) => updateSec("hero", { bgMediaUrl: e.target.value })} />
+                    <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Video plays muted and on loop. Use a short, compressed video (under ~5 MB) so the page stays fast.</p>
+                  </div>
+                ` : null}
+              </div>
             `;
 
           case "heroStats":
@@ -593,6 +650,59 @@
               <button type="button" className="vv-btn" onClick=${() => updateSec("ticker", { items: [...(s.items || []), { icon: "star", label: "New Item" }] })}>+ Add Ticker Item</button>
             `;
 
+          case "featuredTicker":
+            return html`
+              ${tabBar()}
+              <div className="vv-grid-2" style=${{ marginBottom: 14 }}>
+                <div>
+                  <label className="vv-lbl">Display Style</label>
+                  <select className="vv-sel" value=${s.displayStyle || "bar"} onChange=${(e) => updateSec("featuredTicker", { displayStyle: e.target.value })}>
+                    <option value="bar">Clean Logo Bar</option>
+                    <option value="pill">Crest Pill Glow</option>
+                    <option value="card">Elevated Crest Cards</option>
+                  </select>
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Clean Logo Bar</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Scroll Speed</label>
+                  <select className="vv-sel" value=${s.speed || "normal"} onChange=${(e) => updateSec("featuredTicker", { speed: e.target.value })}>
+                    <option value="slow">Slow</option>
+                    <option value="normal">Normal</option>
+                    <option value="fast">Fast</option>
+                  </select>
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Normal</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Strip Title</label>
+                  <input className="vv-inp" value=${s.title || ""} onChange=${(e) => updateSec("featuredTicker", { title: e.target.value })} />
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Featured Schools</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Hint Text (right side, desktop)</label>
+                  <input className="vv-inp" value=${s.hint || ""} onChange=${(e) => updateSec("featuredTicker", { hint: e.target.value })} />
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: Hover to pause \u00b7 Click any school to preview</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Which Schools</label>
+                  <select className="vv-sel" value=${s.source || "featured"} onChange=${(e) => updateSec("featuredTicker", { source: e.target.value })}>
+                    <option value="featured">All schools marked Featured</option>
+                    <option value="section">Same schools as Featured Schools section (School Picker)</option>
+                  </select>
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: All schools marked Featured</p>
+                </div>
+                <div>
+                  <label className="vv-lbl">Max Schools in Ticker</label>
+                  <input className="vv-inp" type="number" min="1" max="40" value=${s.maxSchools ?? 12} onChange=${(e) => updateSec("featuredTicker", { maxSchools: Math.max(1, Math.min(40, Number(e.target.value) || 12)) })} />
+                  <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Default: 12</p>
+                </div>
+              </div>
+              <div style=${{ display: "flex", gap: 22, flexWrap: "wrap", marginBottom: 10 }}>
+                <label style=${{ fontSize: 12.5 }}><input type="checkbox" checked=${s.pauseOnHover !== false} onChange=${(e) => updateSec("featuredTicker", { pauseOnHover: e.target.checked })} /> Pause when hovering</label>
+                <label style=${{ fontSize: 12.5 }}><input type="checkbox" checked=${s.edgeFade !== false} onChange=${(e) => updateSec("featuredTicker", { edgeFade: e.target.checked })} /> Fade at left/right edges</label>
+              </div>
+              <p style=${{ margin: "4px 0 0", fontSize: 11, color: "#64748b" }}>Click on a school opens a quick preview. "View Full Profile" opens that school's page.</p>
+            `;
+
           case "findYourFit":
             return html`
               ${tabBar()}
@@ -604,6 +714,7 @@
               <${DragList} items=${s.cards || []} onReorder=${(cards) => updateSec("findYourFit", { cards })}
                 renderItem=${(c, idx) => html`
                   <div className="vv-grid-2">
+                    ${fitCardType(c, idx) && html`<p className="vv-fit-note" style=${{ gridColumn: "1 / -1", margin: 0, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, color: "#dc2626", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8 }}>This card is for "${fitCardType(c, idx)}" - write only ${fitCardType(c, idx)} related content in the title, description and link.</p>`}
                     <${DefaultField} label="Card Title" value=${c.title} defaultValue=${getDef(["findYourFit","cards",idx,"title"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, title: v }; updateSec("findYourFit", { cards: arr }); }} />
                     <${DefaultField} label="Link" value=${c.link} defaultValue=${getDef(["findYourFit","cards",idx,"link"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, link: v }; updateSec("findYourFit", { cards: arr }); }} />
                     <${DefaultField} label="Description" value=${c.description} defaultValue=${getDef(["findYourFit","cards",idx,"description"])} onChange=${(v) => { const arr = [...s.cards]; arr[idx] = { ...c, description: v }; updateSec("findYourFit", { cards: arr }); }} />

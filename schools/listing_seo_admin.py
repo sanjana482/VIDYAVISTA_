@@ -17,7 +17,7 @@ DEFAULT_LISTING_TEMPLATES = {
     "global": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "{type} Schools in {location}",
+        "h1Template": "Best {type} Schools in {location} {year}",
         "buttonText": "Open the full list →",
         "buttonLink": "",
         "jumpLabel": "Jump to",
@@ -34,30 +34,41 @@ DEFAULT_LISTING_TEMPLATES = {
         "schoolSeoTitleTemplate": "{school_name}, {city} – Fees, Admission {year} & Reviews",
         "schoolSeoDescTemplate": "{school_name} is a {board} {type} in {area}, {city}. Compare fees, facilities, admission process and parent reviews.",
         "extraSections": [],
+        # ---- listing page content blocks (state / city landing pages) ----
+        # {type} is replaced by "typeLabel" when it is filled, else by Boarding / Day / Play.
+        "typeLabel": "",
+        "topHeading": "Top {type} Schools in {location}",
+        "aboutHeading": "About {type} Schools in {location}",
+        "aboutBody": "",
+        "highlightsHeading": "Key highlights of {type} Schools in {location}",
+        "highlights": [],
+        "faqHeading": "FAQs about {type} Schools in {location}",
+        "faqs": [],
+        "reviewsHeading": "Reviews of {type} Schools in {location}",
+        "regionHeading": "{type} Schools in {location} by state or region",
+        "regionSubtext": "Pick a state to see its schools.",
+        "cityHeading": "{type} Schools in {location} by city",
+        "citySubtext": "Schools grouped by the city they are in.",
+        "areaHeading": "{type} Schools in {location} by area",
+        "areaSubtext": "Neighbourhoods and localities in this city.",
+        # show / hide: true = shown. A per-URL override can say "show", "hide" or "inherit".
+        "blocks": {"top": True, "about": True, "highlights": True, "reviews": True, "faqs": True, "sections": True},
+        "sections": {"gender": True, "fees": True, "board": True, "region": True, "city": True, "area": True},
     },
     "boarding": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "Boarding Schools in {location}",
         "buttonText": "Open the full list →",
-        "placeHeading": "Boarding Schools in {location} by city",
-        "placeSubtext": "Popular boarding school hubs.",
     },
     "day": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "Day Schools in {location}",
         "buttonText": "Open the full list →",
-        "placeHeading": "Day Schools in {location} by area",
-        "placeSubtext": "Find campuses near your neighbourhood.",
     },
     "play": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
-        "h1Template": "Play Schools in {location}",
         "buttonText": "Open the full list →",
-        "placeHeading": "Play Schools in {location} by area",
-        "placeSubtext": "Early learning centres near your home.",
     },
 }
 
@@ -94,13 +105,50 @@ def _get_registry_page():
     return page
 
 
+def _merge(base, extra):
+    """Shallow update, but the nested show/hide dicts ("blocks", "sections") are merged key by key."""
+    for key, val in (extra or {}).items():
+        if isinstance(val, dict) and isinstance(base.get(key), dict):
+            base[key] = {**base[key], **val}
+        else:
+            base[key] = val
+    return base
+
+
 def _get_templates(registry):
     raw_t = registry.get("__templates__") if isinstance(registry.get("__templates__"), dict) else {}
     out = copy.deepcopy(DEFAULT_LISTING_TEMPLATES)
     for k in ("global", "boarding", "day", "play"):
         if isinstance(raw_t.get(k), dict):
-            out[k].update(raw_t[k])
+            _merge(out[k], raw_t[k])
+    # which templates the admin has really saved with "Apply". The website uses a template only after that,
+    # so opening the studio never changes live SEO by itself.
+    out["_saved"] = [k for k in raw_t.get("_saved", []) if k in ("global", "boarding", "day", "play")] if isinstance(raw_t.get("_saved"), list) else []
     return out
+
+
+# Page types the studio can preview, in the same words the website uses.
+PREVIEW_TYPES = [("Boarding School", "boarding"), ("Day", "day"), ("Play School", "play")]
+
+
+def _locations_json():
+    """States and cities that actually have active schools, with a count per school type (for the preview picker)."""
+    from django.db.models import Count
+
+    def build(field):
+        rows = (
+            School.objects.filter(isActive=True)
+            .exclude(**{field: ""})
+            .values(field, "type")
+            .annotate(n=Count("id"))
+        )
+        out = {}
+        for r in rows:
+            item = out.setdefault(r[field], {"name": r[field], "counts": {}})
+            item["counts"][r["type"]] = r["n"]
+        return sorted(out.values(), key=lambda x: x["name"])
+
+    return {"states": build("state"), "cities": build("city")}
 
 
 def _school_row_json(s):
@@ -150,6 +198,9 @@ def listing_seo_studio_view(request):
     page = _get_registry_page()
     registry = dict(page.sections or {})
 
+    if request.method == "GET" and request.GET.get("mode") == "locations":
+        return JsonResponse({"ok": True, **_locations_json()})
+
     # AJAX schools list search/pagination
     if request.method == "GET" and request.GET.get("mode") == "schools":
         q = (request.GET.get("q") or "").strip()
@@ -174,6 +225,7 @@ def listing_seo_studio_view(request):
                 return JsonResponse({"ok": False, "error": "Unknown templateKey"}, status=400)
             templates = _get_templates(registry)
             templates[t_key] = payload.get("data") or {}
+            templates["_saved"] = sorted(set(templates.get("_saved", [])) | {t_key})
             registry["__templates__"] = templates
             page.sections = registry
             page.is_published = True
@@ -242,6 +294,8 @@ def listing_seo_studio_view(request):
         "title": "Listing SEO Studio (Default Templates + Per-School SEO & Content)",
         "templates_json": json.dumps(templates),
         "schools_init_json": json.dumps(schools_init),
+        "overrides_json": json.dumps({k: v for k, v in registry.items() if k != "__templates__"}),
+        "locations_json": json.dumps(_locations_json()),
     }
     return render(request, "admin/schools/listing_seo_studio.html", context)
 

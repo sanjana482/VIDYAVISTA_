@@ -42,7 +42,7 @@ MIDDLEWARE = [
 ]
 DEBUG_PROPAGATE_EXCEPTIONS = False
 ROOT_URLCONF = 'config.urls'
-TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS': [BASE_DIR / 'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.debug','django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
+TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS': [BASE_DIR / 'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.debug','django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages','schools.admin_menu.vv_admin_menu']}}]
 WSGI_APPLICATION = 'config.wsgi.application'
 _db_url = os.getenv('DATABASE_URL', '')
 _db_host = _db_url.split('@')[-1].split('/')[0].split(':')[0] if '@' in _db_url else ''
