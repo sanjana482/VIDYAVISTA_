@@ -6,8 +6,9 @@ GET /api/blog/<slug>/     -> {data: {...full post...}}
 import math
 import re
 
+from django.db.models import F
 from django.utils import timezone
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -47,6 +48,9 @@ def _card(p, request):
         'cover': file_or_url(request, p.cover_image, '') or '',
         'coverAlt': p.cover_alt or p.title,
         'readingMinutes': _minutes(p.body),
+        'views': p.total_views,
+        'realViews': int(p.views or 0),
+        'extraViews': int(p.manual_views_boost or 0),
     }
 
 
@@ -70,6 +74,9 @@ def blog_detail(request, slug):
     p = _live().filter(slug=slug).first()
     if not p:
         return Response({'detail': 'not found'}, status=404)
+    if request.query_params.get('track') == '1':
+        BlogPost.objects.filter(pk=p.pk).update(views=F('views') + 1)
+        p.refresh_from_db(fields=['views', 'manual_views_boost'])
     d = _card(p, request)
     d.update({
         'bodyHtml': clean_html(p.body),
@@ -81,3 +88,19 @@ def blog_detail(request, slug):
     related = _live().filter(category=p.category).exclude(pk=p.pk)[:3]
     d['related'] = [_card(r, request) for r in related]
     return Response({'data': d})
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def blog_track_view(request, slug):
+    p = BlogPost.objects.filter(slug=slug, is_published=True).first()
+    if not p:
+        return Response({'detail': 'not found'}, status=404)
+    BlogPost.objects.filter(pk=p.pk).update(views=F('views') + 1)
+    p.refresh_from_db(fields=['views', 'manual_views_boost'])
+    return Response({
+        'views': p.total_views,
+        'realViews': int(p.views or 0),
+        'extraViews': int(p.manual_views_boost or 0),
+    })

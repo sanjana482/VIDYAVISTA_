@@ -1216,6 +1216,12 @@ class BlogPost(models.Model):
                                     help_text='Shown on the website. You can change it (past date, or a future date to schedule the post).')
     is_published = models.BooleanField('Published', default=True,
                                        help_text='Untick to keep it as a draft (not visible on the website).')
+    views = models.PositiveIntegerField(default=0, editable=False)
+    manual_views_boost = models.PositiveIntegerField(
+        'Extra views (Admin boost)',
+        default=0,
+        help_text='Admin se kitne extra views add karne hain (e.g. 500). Real views mein jud jayega.'
+    )
     meta_title = models.CharField('SEO title', max_length=70, blank=True, default='',
                                   help_text='Optional. Google title (about 60 characters). Empty = post title.')
     meta_description = models.CharField('SEO description', max_length=170, blank=True, default='',
@@ -1240,6 +1246,10 @@ class BlogPost(models.Model):
                 slug, n = f'{base}-{n}', n + 1
             self.slug = slug
         super().save(*args, **kwargs)
+
+    @property
+    def total_views(self):
+        return (self.views or 0) + (self.manual_views_boost or 0)
 
     @property
     def is_live(self):

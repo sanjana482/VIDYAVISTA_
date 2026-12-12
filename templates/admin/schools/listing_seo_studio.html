@@ -99,7 +99,7 @@
           highlights: list(e.highlights), faqs: faqs(e.faqs),
         },
         tpl: {
-          metaTitle: t(tpl, "metaTitleTemplate"), metaDescription: t(tpl, "metaDescriptionTemplate"), h1: t(tpl, "h1Template"),
+          metaTitle: t(tpl, "metaTitleTemplate"), metaDescription: t(tpl, "metaDescriptionTemplate"), h1: t(tpl, "h1Template"), subtitle: t(tpl, "heroDescriptionTemplate") || t(tpl, "subtitleTemplate"),
           aboutHeading: t(tpl, "aboutHeading"), aboutBody: t(tpl, "aboutBody"), topHeading: t(tpl, "topHeading"),
           highlightsHeading: t(tpl, "highlightsHeading"), faqHeading: t(tpl, "faqHeading"), reviewsHeading: t(tpl, "reviewsHeading"),
           highlights: list(tpl.highlights), faqs: faqs(tpl.faqs),
@@ -135,12 +135,15 @@
     }
 
     // ---------- small form pieces ----------
-    function Txt({ label, value, onChange, rows, placeholder }) {
+    function Txt({ label, value, onChange, rows, placeholder, defaultHint }) {
       return html`<div>
         <label className="vv-lbl">${label}</label>
         ${rows
           ? html`<textarea rows=${rows} className="vv-ta" value=${value || ""} placeholder=${placeholder || ""} onChange=${(e) => onChange(e.target.value)} />`
           : html`<input className="vv-inp" value=${value || ""} placeholder=${placeholder || ""} onChange=${(e) => onChange(e.target.value)} />`}
+        ${defaultHint && html`<div style=${{ marginTop: 4, fontSize: 11.5, color: "#475569", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: 6, padding: "5px 8px", lineHeight: 1.4 }}>
+          <strong style=${{ color: "#0a5c91" }}>Default:</strong> ${defaultHint}
+        </div>`}
       </div>`;
     }
 
@@ -169,6 +172,7 @@
       const arr = Array.isArray(items) ? items : [];
       return html`<div>
         <label className="vv-lbl">FAQs</label>
+        <div style=${{ fontSize: 11, color: "#0A5C91", background: "#F0F7FF", border: "1px solid #BAE6FD", borderRadius: 6, padding: "6px 8px", marginBottom: 8 }}>Placeholders work automatically in One-Shot &amp; State/City FAQs: <code>{location}</code>, <code>{state}</code>, <code>{city}</code>, <code>{type}</code>, <code>{count}</code>, <code>{year}</code></div>
         ${arr.map((f, i) => html`
           <div key=${i} style=${{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, marginBottom: 8, background: "#f8fafc" }}>
             <input className="vv-inp" style=${{ marginBottom: 6 }} placeholder="Question" value=${f.q || ""} onChange=${(e) => { const a = [...arr]; a[i] = { ...f, q: e.target.value }; onChange(a); }} />
@@ -180,11 +184,12 @@
     }
 
     // One editor for both "default template" (kind="tpl") and "override for one state / city" (kind="ov").
-    function ContentEditor({ data, setData, kind, allowInherit }) {
+    function ContentEditor({ data, setData, kind, allowInherit, defaults }) {
       const tpl = kind === "tpl";
       const K = tpl
-        ? { metaTitle: "metaTitleTemplate", metaDesc: "metaDescriptionTemplate", h1: "h1Template" }
-        : { metaTitle: "metaTitle", metaDesc: "metaDescription", h1: "title" };
+        ? { metaTitle: "metaTitleTemplate", metaDesc: "metaDescriptionTemplate", h1: "h1Template", heroDesc: "heroDescriptionTemplate" }
+        : { metaTitle: "metaTitle", metaDesc: "metaDescription", h1: "title", heroDesc: "subtitle" };
+      const defs = defaults || {};
       const set = (k, v) => setData({ ...data, [k]: v });
       const head = (id) => (tpl ? data[id + "Heading"] : (data.headings || {})[id]) || "";
       const intro = (id) => (tpl ? data[id + "Subtext"] : (data.intros || {})[id]) || "";
@@ -204,17 +209,40 @@
       return html`<div>
         <div className="vv-grp">Google (SEO)</div>
         <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
-          <${Txt} label="SEO title" value=${data[K.metaTitle]} onChange=${(v) => set(K.metaTitle, v)} placeholder=${ph("")} />
-          <${Txt} label="Page heading (H1)" value=${data[K.h1]} onChange=${(v) => set(K.h1, v)} placeholder=${ph("")} />
+          <${Txt} label="SEO title" value=${data[K.metaTitle]} onChange=${(v) => set(K.metaTitle, v)} placeholder=${defs.metaTitle || ph("")} defaultHint=${defs.metaTitle || ""} />
+          <${Txt} label="SEO description" rows="2" value=${data[K.metaDesc]} onChange=${(v) => set(K.metaDesc, v)} placeholder=${defs.metaDesc || ph("")} defaultHint=${defs.metaDesc || ""} />
         </div>
-        <${Txt} label="SEO description" rows="2" value=${data[K.metaDesc]} onChange=${(v) => set(K.metaDesc, v)} placeholder=${ph("")} />
-        ${!tpl && html`<div style=${{ marginTop: 10 }}><${Txt} label="Intro text under the heading" rows="2" value=${data.subtitle} onChange=${(v) => set("subtitle", v)} placeholder=${ph("")} /></div>`}
+
+        <div className="vv-grp">Listing Page Hero (Heading Title & Description)</div>
+        <div style=${{ marginBottom: 10 }}>
+          <${Txt}
+            label="Hero Heading Title"
+            value=${data[K.h1]}
+            onChange=${(v) => set(K.h1, v)}
+            placeholder=${defs.h1 || ph("Best {type} Schools in {location} {year}")}
+            defaultHint=${defs.h1 || ""}
+          />
+        </div>
+        <div style=${{ marginBottom: 10 }}>
+          <${Txt}
+            label="Hero Description"
+            rows="3"
+            value=${data[K.heroDesc]}
+            onChange=${(v) => set(K.heroDesc, v)}
+            placeholder=${defs.heroDesc || ph("Looking for the best {type} schools in {location}? Compare boards, annual fees, facilities and parent reviews.")}
+            defaultHint=${defs.heroDesc || ""}
+          />
+        </div>
 
         <div className="vv-grp">About, highlights and FAQs</div>
         <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
           <${Txt} label="About heading" value=${data.aboutHeading} onChange=${(v) => set("aboutHeading", v)} placeholder=${ph("")} />
           <${Txt} label="Highlights heading" value=${data.highlightsHeading} onChange=${(v) => set("highlightsHeading", v)} placeholder=${ph("")} />
           <${Txt} label="Top schools heading" value=${data.topHeading} onChange=${(v) => set("topHeading", v)} placeholder=${ph("")} />
+          <div>
+            <label className="vv-lbl">Top schools list count (e.g. 5, 10, 15, 20)</label>
+            <input type="number" min="1" max="50" className="vv-inp" value=${data.topCount ?? ""} placeholder=${tpl ? "10" : "Blank = inherit default (10)"} onChange=${(e) => set("topCount", e.target.value ? Math.max(1, Math.min(50, Number(e.target.value))) : "")} />
+          </div>
           <${Txt} label="FAQs heading" value=${data.faqHeading} onChange=${(v) => set("faqHeading", v)} placeholder=${ph("")} />
           <${Txt} label="Reviews heading" value=${data.reviewsHeading} onChange=${(v) => set("reviewsHeading", v)} placeholder=${ph("")} />
         </div>
@@ -283,7 +311,7 @@
         <div style=${{ fontSize: 12, color: "#006621", margin: "2px 0" }}>https://vidyavista.vercel.app${url}</div>
         <div style=${{ fontSize: 13, color: "#4d5156", marginBottom: 10 }}>${r.manual.metaDescription || r.tpl.metaDescription || "(built-in default description)"}</div>
         <div style=${{ fontSize: 20, fontWeight: 800, color: "#0b2a47", marginBottom: 4 }}>${r.manual.h1 || r.tpl.h1 || ("Best " + heading + " " + YEAR + " (built-in)")}</div>
-        ${r.manual.subtitle && html`<div style=${{ fontSize: 13, color: "#41566b", marginBottom: 8 }}>${r.manual.subtitle}</div>`}
+        <div style=${{ fontSize: 13, color: "#41566b", marginBottom: 8 }}>${r.manual.subtitle || r.tpl.subtitle || "(built-in default hero description)"}</div>
         <${Row} on=${r.block("about")} title=${r.manual.aboutHeading || r.tpl.aboutHeading || "About " + heading}>
           <div style=${{ fontSize: 12.5, color: "#4e5a68" }}>${aboutBody || "(built-in about text)"}</div>
         <//>
@@ -503,7 +531,27 @@
                 <${Txt} label="Default School Meta Description Template" value=${curTpl.schoolSeoDescTemplate} onChange=${(v) => updTpl({ schoolSeoDescTemplate: v })} />
               </div>
 
-              <${ContentEditor} kind="tpl" data=${curTpl} setData=${(d) => setTemplates((p) => ({ ...p, [tKey]: d }))} allowInherit=${tKey !== "global"} />
+              ${(() => {
+                const gTpl = templates.global || {};
+                const BUILTIN_H1 = "Best {type} Schools in {location} {year}";
+                const BUILTIN_HERO_DESC = "Looking for the best {type} schools in {location}? VidyaVista lists {count}+ {type} schools in {location}. Compare boards, annual fees, facilities, parent reviews and enquire directly for {year} admission.";
+                const BUILTIN_META_TITLE = "Best {type} Schools in {location} {year} | VidyaVista";
+                const BUILTIN_META_DESC = "Compare {count}+ {type} schools in {location} by fees, board, gender and facilities.";
+                const tplDefaults = tKey === "global"
+                  ? {
+                      metaTitle: BUILTIN_META_TITLE,
+                      metaDesc: BUILTIN_META_DESC,
+                      h1: BUILTIN_H1,
+                      heroDesc: BUILTIN_HERO_DESC,
+                    }
+                  : {
+                      metaTitle: gTpl.metaTitleTemplate || BUILTIN_META_TITLE,
+                      metaDesc: gTpl.metaDescriptionTemplate || BUILTIN_META_DESC,
+                      h1: gTpl.h1Template || BUILTIN_H1,
+                      heroDesc: gTpl.heroDescriptionTemplate || BUILTIN_HERO_DESC,
+                    };
+                return html`<${ContentEditor} kind="tpl" data=${curTpl} setData=${(d) => setTemplates((p) => ({ ...p, [tKey]: d }))} allowInherit=${tKey !== "global"} defaults=${tplDefaults} />`;
+              })()}
 
               <div className="vv-grp">Preview</div>
               <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
@@ -536,7 +584,20 @@
               <div style=${{ fontSize: 12, color: "#475569", marginBottom: 10 }}>
                 Page: <code>${ovUrl}</code> • ${overrides[ovUrl] ? "has a saved override" : "no override yet (using template)"}
               </div>
-              <${ContentEditor} kind="ov" data=${ovData} setData=${setOvData} allowInherit=${true} />
+              ${(() => {
+                const ovP = parsePlace(ovPlace);
+                const ovLoc = ovP ? ovP.name : "India";
+                const ovCnt = pvCount(ovPlace, ovType);
+                const ovHeading = ovResolved.plural + " in " + ovLoc;
+                const ovBuiltInDesc = "Looking for the best " + ovResolved.plural.toLowerCase() + " in " + ovLoc + "? VidyaVista lists " + ovCnt + " " + ovResolved.plural.toLowerCase() + " in " + ovLoc + ". Compare curriculum, annual fees, facilities, parent reviews and enquire directly for " + YEAR + " admission.";
+                const ovDefaults = {
+                  metaTitle: ovResolved.tpl.metaTitle || ("Best " + ovHeading + " " + YEAR + " – Fees, Reviews & Admission"),
+                  metaDesc: ovResolved.tpl.metaDescription || ("Compare " + ovCnt + " " + ovResolved.plural.toLowerCase() + " in " + ovLoc + " by fees, board, facilities and parent reviews on VidyaVista."),
+                  h1: ovResolved.tpl.h1 || ("Best " + ovHeading + " " + YEAR),
+                  heroDesc: ovResolved.tpl.subtitle || ovBuiltInDesc,
+                };
+                return html`<${ContentEditor} kind="ov" data=${ovData} setData=${setOvData} allowInherit=${true} defaults=${ovDefaults} />`;
+              })()}
               <div className="vv-grp">Preview with this override</div>
               <${Preview} r=${ovResolved} place=${parsePlace(ovPlace)} count=${pvCount(ovPlace, ovType)} typeKey=${ovType} />
               <div style=${{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>

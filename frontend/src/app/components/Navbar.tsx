@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import LocationPicker from "./LocationPicker";
 import { openLocationPicker } from "../lib/places";
-import { normalizeType, readPreference } from "../lib/preferences";
+import { normalizeType, PREF_EVENT, preferredSchoolsHref, readPreference } from "../lib/preferences";
 import { typePath } from "../lib/links";
 import { clearPortalSession, getStoredPortalUser, type PortalUser } from "../lib/portalApi";
 import { openCounsellorModal } from "../lib/counsellor";
@@ -30,16 +30,48 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
     };
   }, [pathname]);
 
+  const [schoolsHref, setSchoolsHref] = useState("/schools");
+
+  useEffect(() => {
+    const syncSchoolsHref = () => {
+      setSchoolsHref(preferredSchoolsHref(readPreference()));
+    };
+    syncSchoolsHref();
+    window.addEventListener(PREF_EVENT, syncSchoolsHref);
+    window.addEventListener("popstate", syncSchoolsHref);
+    return () => {
+      window.removeEventListener(PREF_EVENT, syncSchoolsHref);
+      window.removeEventListener("popstate", syncSchoolsHref);
+    };
+  }, [pathname]);
+
   const goSchools = () => {
-    router.push("/schools");
+    const target = preferredSchoolsHref(readPreference());
+    setSchoolsHref(target);
+    router.push(target);
   };
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const isActive = (href: string, name?: string) => {
+    if (name === "Schools") {
+      return (
+        pathname.startsWith("/schools") ||
+        pathname.startsWith("/boarding-schools") ||
+        pathname.startsWith("/day-schools") ||
+        pathname.startsWith("/play-schools")
+      );
+    }
+    return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  };
 
   const mainLinks = (config?.items && config.items.length > 0
-    ? config.items.filter((it) => it.visible !== false && it.label.toLowerCase() !== "for schools").map((it) => ({ name: it.label, href: it.link }))
+    ? config.items
+        .filter((it) => it.visible !== false && it.label.toLowerCase() !== "for schools")
+        .map((it) => ({
+          name: it.label,
+          href: it.label === "Schools" ? schoolsHref : it.link,
+        }))
     : [
         { name: "Home", href: "/" },
-        { name: "Schools", href: "/schools" },
+        { name: "Schools", href: schoolsHref },
         { name: "Compare", href: "/compare" },
         { name: "Blog", href: "/blog" },
       ]
@@ -100,7 +132,7 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
                     : undefined
                 }
                 className={`border-b-2 pb-0.5 text-xs sm:text-[13.5px] font-semibold transition hover:text-[#0A7BBF] ${
-                  isActive(link.href) ? "border-[#EC0E58] text-[#0B2A47]" : "border-transparent text-[#4E5A68]"
+                  isActive(link.href, link.name) ? "border-[#EC0E58] text-[#0B2A47]" : "border-transparent text-[#4E5A68]"
                 }`}
               >
                 {link.name}

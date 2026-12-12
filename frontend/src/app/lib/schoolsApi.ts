@@ -14,6 +14,7 @@ type ApiSchool = Partial<School> & {
   brochureUrl?: string;
   brochure_url?: string;
   verified?: boolean;
+  views?: number;
 };
 
 const FALLBACK_IMAGE = "/images/school-placeholder.svg";
@@ -61,9 +62,11 @@ export const mapSchool = (d: ApiSchool): School => ({
   admissionLabel: d.admissionLabel || undefined,
   admissionSession: d.admissionSession || undefined,
   admissionLastDate: d.admissionLastDate || undefined,
+  views: Number(d.views ?? 0),
 });
 
-const REVALIDATE = process.env.NODE_ENV === "development" ? 60 : 300;
+const IS_DEV = process.env.NODE_ENV === "development";
+const REVALIDATE = IS_DEV ? 0 : 300;
 const PAGE = 300; // schools per request
 
 let cachedSchools: School[] | null = null;
@@ -78,7 +81,7 @@ async function get(path: string, customRevalidate?: number) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 25000);
       const res = await fetch(`${API_URL}${path}`, {
-        next: { revalidate: reval },
+        ...(reval === 0 ? { cache: "no-store" as const } : { next: { revalidate: reval } }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
@@ -95,7 +98,7 @@ async function get(path: string, customRevalidate?: number) {
 /** every active school (cached in-memory for instant page loads) */
 export async function fetchAllSchools(): Promise<School[]> {
   const now = Date.now();
-  if (cachedSchools && cachedSchools.length > 0 && now - lastFetchTime < 1800000) {
+  if (!IS_DEV && cachedSchools && cachedSchools.length > 0 && now - lastFetchTime < 1800000) {
     return cachedSchools;
   }
   if (fetchPromise) {
@@ -156,16 +159,16 @@ export async function fetchAllSchoolsSafe(): Promise<School[]> {
 }
 
 /** one school by its numeric id (old links like /schools/9) */
-export async function fetchSchool(id: number): Promise<School | undefined> {
-  const res = await get(`/schools/${id}/`, 0);
+export async function fetchSchool(id: number, track = false): Promise<School | undefined> {
+  const res = await get(`/schools/${id}/${track ? "?track=1" : ""}`, 0);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`School API failed (${res.status})`);
   return mapSchool((await res.json()).data);
 }
 
 /** one school by its slug: a single request, this is what the school page uses */
-export async function fetchSchoolBySlug(slug: string): Promise<School | undefined> {
-  const res = await get(`/schools/by-slug/${encodeURIComponent(slug)}/`, 0);
+export async function fetchSchoolBySlug(slug: string, track = false): Promise<School | undefined> {
+  const res = await get(`/schools/by-slug/${encodeURIComponent(slug)}/${track ? "?track=1" : ""}`, 0);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`School API failed (${res.status})`);
   return mapSchool((await res.json()).data);

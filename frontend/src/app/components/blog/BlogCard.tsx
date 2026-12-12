@@ -1,14 +1,35 @@
 import Link from "next/link";
 import { formatPostDate, type BlogCardData } from "../../lib/blogApi";
+import { formatViews } from "../../lib/formatViews";
 
 /** variant "feature" = lead card, "row" = small thumbnail + text, default = normal card.
  *  Image dimensions are bounded to keep them crisp, elegant and not excessively large. */
 export default function BlogCard({ post, variant = "card" }: { post: BlogCardData; variant?: "card" | "feature" | "row" }) {
   const href = `/blog/${post.slug}`;
+  const viewsCount = Number(post.views ?? 0);
   const meta = (
-    <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-[#5F7389]">
+    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5F7389]">
       <time dateTime={post.date}>{formatPostDate(post.date)}</time>
       <span>{post.readingMinutes} min read</span>
+              <span
+          className="inline-flex items-center gap-1 font-semibold text-[#0A5C91]"
+          title={`${viewsCount.toLocaleString("en-IN")} views`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-3.5 w-3.5 text-[#0795DC]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          <span>{viewsCount === 1 ? "1 view" : `${formatViews(viewsCount)} views`}</span>
+        </span>
     </p>
   );
 

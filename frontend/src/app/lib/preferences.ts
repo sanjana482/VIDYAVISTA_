@@ -87,3 +87,27 @@ export function typeRank(t: string): number {
   if (boarding && day) return 1;
   return 2;
 }
+
+/** Build the clean SEO listing URL from the saved vv_pref cookie (e.g. /boarding-schools/maharashtra). */
+export function preferredSchoolsHref(pref?: Preference | null): string {
+  const p = pref !== undefined ? pref : readPreference();
+  if (!p) return "/schools";
+  const norm = normalizeType(p.type);
+  const typeSlug =
+    norm === "Boarding School"
+      ? "boarding-schools"
+      : norm === "Play School"
+      ? "play-schools"
+      : norm === "Day School"
+      ? "day-schools"
+      : "";
+  if (!typeSlug) return "/schools";
+  const loc = (p.location || "").trim();
+  if (!loc) return `/${typeSlug}`;
+  const locSlug = loc
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return locSlug ? `/${typeSlug}/${locSlug}` : `/${typeSlug}`;
+}

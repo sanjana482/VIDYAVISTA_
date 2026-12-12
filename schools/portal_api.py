@@ -519,24 +519,17 @@ def send_email_otp(request):
     </div>
     """
 
-    smtp_user = getattr(settings, "EMAIL_HOST_USER", "")
-    smtp_pass = getattr(settings, "EMAIL_HOST_PASSWORD", "")
     email_sent = False
     smtp_error = ""
-
-    if smtp_user and smtp_pass and "your-" not in smtp_user and "example" not in smtp_user:
-        try:
-            send_mail(
-                subject=subject,
-                message=text_body,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[email],
-                html_message=html_body,
-                fail_silently=False,
-            )
-            email_sent = True
-        except Exception as exc:
-            smtp_error = str(exc)
+    try:
+        from .email_studio import get_email_templates, _render_str, send_vidyavista_email
+        _, _tpls = get_email_templates()
+        _otp_tpl = _tpls.get("otp") or {}
+        _otp_subj = _render_str(_otp_tpl.get("subject") or subject, {"otp_code": otp_code, "email": email})
+        _otp_html = _render_str(_otp_tpl.get("body") or html_body, {"otp_code": otp_code, "email": email})
+        email_sent, smtp_error = send_vidyavista_email(email, _otp_subj, _otp_html, text_body)
+    except Exception as exc:
+        smtp_error = str(exc)
 
     if email_sent:
         return Response({
@@ -755,6 +748,16 @@ def register_school(request):
             status="pending",  # Stage 1: Pending Admin Approval for Owner Profile
         )
 
+    try:
+        from .email_studio import send_templated_email
+        if email:
+            send_templated_email(
+                "school_registration",
+                email,
+                {"name": contact_person or "School Partner", "school_name": final_inst_name},
+            )
+    except Exception:
+        pass
     return Response({
         "ok": True,
         "token": _token_for(user),
@@ -938,11 +941,11 @@ def approve_owner_profile(sa: SchoolAccount, admin_user=None):
         from .email_studio import send_templated_email
         if sa.user and sa.user.email:
             send_templated_email(
-                "school_approval",
+                "owner_approval",
                 sa.user.email,
                 {
-                    "name": getattr(sa, "owner_name", "") or sa.user.get_full_name() or "School Partner",
-                    "school_name": (sa.school.name if sa.school else "") or getattr(sa, "requested_school_name", "") or "Your School",
+                    "name": getattr(sa, "contact_person", "") or getattr(sa, "owner_name", "") or sa.user.get_full_name() or "School Partner",
+                    "school_name": (sa.school.name if sa.school else "") or getattr(sa, "institution_name", "") or "Your School",
                 },
             )
     except Exception:
@@ -1010,6 +1013,20 @@ def approve_school_link(sa: SchoolAccount, admin_user=None):
                 Q(schoolId=sa.school.school_id) | Q(schoolName__iexact=sa.school.name),
                 school__isnull=True,
             ).update(school=sa.school, schoolId=sa.school.school_id)
+    try:
+        from .email_studio import send_templated_email
+        recipient_email = (sa.email or (sa.user.email if sa.user else "") or "").strip()
+        if recipient_email:
+            send_templated_email(
+                "school_approval",
+                recipient_email,
+                {
+                    "name": getattr(sa, "contact_person", "") or (sa.user.get_full_name() if sa.user else "") or "School Partner",
+                    "school_name": (sa.school.name if sa.school else "") or sa.institution_name or "Your School",
+                },
+            )
+    except Exception:
+        pass
     return sa
 
 
@@ -2040,6 +2057,21 @@ def parent_toggle_shortlist(request):
         existing.delete()
         return Response({"ok": True, "shortlisted": False, "message": "Removed from shortlist."})
     Shortlist.objects.create(parent_user=request.user, school=school)
+    try:
+        from .email_studio import send_templated_email
+        p_email = (getattr(request.user, "email", "") or "").strip()
+        if p_email:
+            send_templated_email(
+                "shortlist_added",
+                p_email,
+                {
+                    "name": request.user.get_full_name() or request.user.username or "Parent",
+                    "school_name": school.name,
+                    "city": f"{school.city}, {school.state}".strip(", "),
+                },
+            )
+    except Exception:
+        pass
     return Response({"ok": True, "shortlisted": True, "message": "Added to shortlist!"})
 
 

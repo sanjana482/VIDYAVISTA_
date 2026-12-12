@@ -18,6 +18,7 @@ DEFAULT_LISTING_TEMPLATES = {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
         "h1Template": "Best {type} Schools in {location} {year}",
+        "heroDescriptionTemplate": "Looking for the best {type} schools in {location}? VidyaVista lists {count}+ {type} schools in {location}. Compare boards, annual fees, facilities, parent reviews and enquire directly for {year} admission.",
         "buttonText": "Open the full list →",
         "buttonLink": "",
         "jumpLabel": "Jump to",
@@ -38,6 +39,7 @@ DEFAULT_LISTING_TEMPLATES = {
         # {type} is replaced by "typeLabel" when it is filled, else by Boarding / Day / Play.
         "typeLabel": "",
         "topHeading": "Top {type} Schools in {location}",
+        "topCount": 10,
         "aboutHeading": "About {type} Schools in {location}",
         "aboutBody": "",
         "highlightsHeading": "Key highlights of {type} Schools in {location}",

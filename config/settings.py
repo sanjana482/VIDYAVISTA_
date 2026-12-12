@@ -59,6 +59,8 @@ STATIC_URL='static/'; STATIC_ROOT=BASE_DIR/'staticfiles'; DEFAULT_AUTO_FIELD='dj
 LOGIN_REDIRECT_URL = '/admin/'
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
     "https://vidyavista.vercel.app",
 ]
 _extra_cors = os.getenv("CORS_ALLOWED_ORIGINS")

@@ -16,6 +16,7 @@ type Props = {
   intro: string;
   phoneHref: string;
   stats: { label: string; value: string }[];
+  viewsAlreadyTracked?: boolean;
 };
 
 function resolveMediaUrl(url?: string): string {
@@ -34,7 +35,7 @@ function resolveMediaUrl(url?: string): string {
   return `${BACKEND_ORIGIN}${cleanPath}`;
 }
 
-export default function ProfileHero({ school: s, intro, phoneHref, stats }: Props) {
+export default function ProfileHero({ school: s, intro, phoneHref, stats, viewsAlreadyTracked = false }: Props) {
   const router = useRouter();
   const [saved, setSaved] = useState(false);
   const [toast, setToast] = useState("");
