@@ -160,12 +160,11 @@ export default function SchoolsHero({
   })();
 
   const heroDescription = (() => {
+    if (resolvedTplSeo?.manual.subtitle) return resolvedTplSeo.manual.subtitle;
     if (listingSeo?.subtitle) return listingSeo.subtitle;
+    if (resolvedTplSeo?.tpl.subtitle) return resolvedTplSeo.tpl.subtitle;
     if (sameAsInitial && initialDescription) {
       return initialDescription;
-    }
-    if (resolvedTplSeo?.tpl.subtitle) {
-      return resolvedTplSeo.tpl.subtitle;
     }
     if (content?.description) {
       return content.description;
@@ -185,19 +184,23 @@ export default function SchoolsHero({
     return view.description;
   })();
 
-  const titleText = listingSeo?.title
+  const liveSeoTitle = resolvedTplSeo?.manual.h1 || resolvedTplSeo?.tpl.h1 || "";
+  const titleText = liveSeoTitle
+    ? liveSeoTitle
+    : listingSeo?.title
     ? listingSeo.title
     : heading
     ? applied && applied.place && !sameAsInitial
-      ? resolvedTplSeo?.tpl.h1 || `Best ${headingFor(applied)} 2027-28`
+      ? `Best ${headingFor(applied)} 2027-28`
       : heading
-    : resolvedTplSeo?.tpl.h1
-    ? resolvedTplSeo.tpl.h1
     : picked
     ? pickedTitle
     : view.title;
   const Title = heading ? "h2" : "h1"; // on /day-schools/pune the real <h1> is rendered by the server page
-  const titleParts = titleText.match(/^(.*?)\s*(20\d\d-\d\d)$/);
+  const titleParts =
+    titleText.match(/^(.*?\bin\s+)(.+)$/i) ||
+    titleText.match(/^(.*?)\s+(20\d\d-\d\d)$/) ||
+    titleText.match(/^(.*\S)\s+(\S+)$/);
   const originalTitle = useRef("");
   useEffect(() => {
     if (!originalTitle.current) originalTitle.current = document.title;
@@ -271,7 +274,7 @@ export default function SchoolsHero({
             <Title className="mt-5 text-4xl font-extrabold tracking-tight text-[#0B2A47] sm:text-5xl">
               {titleParts ? (
                 <>
-                  {titleParts[1]}{" "}
+                  {titleParts[1].trimEnd()}{" "}
                   <span className="bg-gradient-to-r from-[#0795DC] to-[#EC0E58] bg-clip-text text-transparent">{titleParts[2]}</span>
                 </>
               ) : (
