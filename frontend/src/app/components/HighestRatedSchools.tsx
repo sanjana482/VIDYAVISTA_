@@ -12,6 +12,7 @@ import type { School } from "../data/schools";
 import { schoolPath } from "../lib/seo";
 import { feeRange, lakh } from "../data/profile";
 import Icon, { Stars } from "./Icon";
+import { formatViews } from "../lib/formatViews";
 import { badgeStyle, buttonStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const feeText = (s: School) => {
@@ -25,6 +26,7 @@ const toCard = (s: School) => ({
   name: s.name,
   rating: s.rating,
   reviews: s.reviews,
+  views: Number(s.views ?? 0),
   board: BOARD_LABEL[s.board] ?? s.board,
   type: s.type,
   gender: s.gender,
@@ -258,10 +260,33 @@ export default function HighestRatedSchools({
                       <span className="truncate">{school.location}</span>
                     </p>
 
-                    {/* Stars bar */}
-                    <div className="mt-3 flex items-center gap-2 text-xs">
-                      <Stars value={school.rating} className="h-3.5 w-3.5" />
-                      <span className="font-bold text-[#0B2A47]">{school.rating.toFixed(1)}/5</span>
+                    {/* Stars bar & views */}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <Stars value={school.rating} className="h-3.5 w-3.5" />
+                        <span className="font-bold text-[#0B2A47]">{school.rating.toFixed(1)}/5</span>
+                      </div>
+                      {school.views > 0 && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-md border border-[#CBE7F8] bg-[#EEF6FC] px-2 py-0.5 text-[11px] font-bold text-[#0A5C91]"
+                          title={`${school.views.toLocaleString("en-IN")} views`}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="h-3 w-3 text-[#0795DC]"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                          <span>{formatViews(school.views)} views</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Annual Tuition Fees Box */}

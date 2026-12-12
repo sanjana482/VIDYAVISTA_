@@ -29,12 +29,12 @@ import SchoolPreferenceSaver from "../../components/profile/SchoolPreferenceSave
 
 type SchoolWithViews = School & { views?: number };
 
-export const findSchool = async (param: string) => {
-  const bySlug = await fetchSchoolBySlug(param);
+export const findSchool = async (param: string, track = false) => {
+  const bySlug = await fetchSchoolBySlug(param, track);
   if (bySlug) return bySlug;
   // old links (/schools/9 or /schools/name-9) -> found by id, and the page redirects to the new URL
   const id = Number(idFromParam(param));
-  return Number.isFinite(id) && id > 0 ? fetchSchool(id) : undefined;
+  return Number.isFinite(id) && id > 0 ? fetchSchool(id, track) : undefined;
 };
 
 /** title / description / canonical for every tab page */
@@ -104,7 +104,8 @@ function Section({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export default async function SchoolProfileView({ param, section }: { param: string; section?: Section }) {
-  const s = (await findSchool(param)) as SchoolWithViews | undefined;
+  const shouldTrack = !/^\d+$/.test(param);
+  const s = (await findSchool(param, shouldTrack)) as SchoolWithViews | undefined;
   if (!s) notFound();
   // one URL per page: /schools/9/fees -> /schools/<slug>-9/fees (permanent redirect)
   if (param !== schoolSlug(s)) permanentRedirect(schoolSectionPath(s, section));
@@ -199,7 +200,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
       {/* Auto-save school city+type to cookie for next visit */}
       <SchoolPreferenceSaver schoolType={s.type} city={s.city} state={stateFor(s)} />
 
-      <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} />
+      <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} viewsAlreadyTracked={shouldTrack} />
       <ProfileTabs basePath={basePath} active={show} sections={sectionIds} />
 
       <div className="mx-auto grid max-w-[1720px] gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_380px] xl:grid-cols-[1fr_420px] lg:px-8 xl:px-12">

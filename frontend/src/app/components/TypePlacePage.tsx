@@ -66,14 +66,14 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
   const seo = resolveListing(data.listingSeo, typeKey, placeVars(data.place, P, data.list.length));
   if (!data.list.length) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
   const f = facts(typeKey, P, data.list);
-  const title = seo.manual.metaTitle || data.curated?.meta_title || data.curated?.title || data.content?.metaTitle || data.content?.title || seo.tpl.metaTitle || `Best ${seo.plural} in ${P} 2027-28 – Fees, Reviews & Admission`;
+  const title = seo.manual.metaTitle || seo.tpl.metaTitle || data.curated?.meta_title || data.curated?.title || data.content?.metaTitle || data.content?.title || `Best ${seo.plural} in ${P} 2027-28 – Fees, Reviews & Admission`;
   const description =
     seo.manual.metaDescription ||
+    seo.tpl.metaDescription ||
     data.curated?.meta_description ||
     data.curated?.intro_summary ||
     data.curated?.detailed_description ||
     data.content?.description ||
-    seo.tpl.metaDescription ||
     `Compare ${data.list.length} ${f.label}${data.list.length === 1 ? "" : "s"} in ${P}: ${f.boards.join(", ")}${
       f.min ? `, annual fees from ${formatFee(f.min)}` : ""
     }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;
@@ -97,11 +97,13 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
   const kindKey = place.kind === "city" ? "city" : "state";
   const seo = resolveListing(listingSeo, typeKey, placeVars(place, P, list.length));
   const heading = `${seo.plural} in ${P}`;
-  const pageTitle = seo.manual.h1 || seo.tpl.h1 || `Best ${heading} 2027-28`;
+  const pageTitle = seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`;
 
-  // Top Hero Banner Description
+  // Top Hero Banner Description (category template applies across all states/cities)
+  const tplHeroDesc = (seo.tpl as { subtitle?: string }).subtitle || seo.tpl.metaDescription;
   const heroDescription =
     seo.manual.subtitle ||
+    tplHeroDesc ||
     curated?.intro_summary ||
     content?.description ||
     `Looking for the best ${f.label}s in ${P}? VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
@@ -116,9 +118,9 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
     curated?.intro_summary ||
     content?.description ||
     seo.tpl.aboutBody ||
-    `Looking for the best ${f.label}s in ${P}? VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
-      f.min ? `, annual fees starting from ${formatFee(f.min)}` : ""
-    }. Compare facilities, read parent reviews and enquire directly for 2027-28 admission.`;
+    `Looking for the best ${f.label}s in ${P}? VidyaVista currently features ${list.length} verified ${f.label}${list.length === 1 ? "" : "s"} in ${P} offering ${f.boards.join(", ")} curricula${
+      f.min ? `, with annual tuition fees ranging from ${formatFee(f.min)}${f.max > f.min ? ` up to ${formatFee(f.max)}` : ""}` : ""
+    }. Parents exploring ${P} can compare campus infrastructure, hostel & pastoral care standards, student-teacher ratios, extracurricular sports programmes, and authentic verified parent reviews side-by-side. Shortlist your preferred schools on VidyaVista, check exact 2027-28 admission timelines, and submit direct admission enquiries with zero brokerage or hidden charges.`;
 
   const highlights: string[] = (seo.manual.highlights.length ? seo.manual.highlights : null) || (curated?.highlights?.length ? curated.highlights.map((h: { text: string }) => h.text) : null) || (content?.highlights?.length
     ? content.highlights
@@ -145,15 +147,17 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
     .map((it: { school: School }) => it.school)
     .filter(Boolean);
 
-  // Sirf Top 10 highest-rated schools dikhenge
+  // Sirf 4.0 se 5.0 rating wale schools dikhenge (highest to lowest)
   const top: School[] = [...list]
-    .filter((s) => Number(s.rating || 0) > 0)
+    .filter((s) => {
+      const r = Number(s.rating || 0);
+      return r >= 4 && r <= 5;
+    })
     .sort(
       (a, b) =>
         Number(b.rating || 0) - Number(a.rating || 0) ||
         Number(b.reviews || 0) - Number(a.reviews || 0)
-    )
-    .slice(0, 10);
+    );
 
   const orderedSchools = curatedSchools.length > 0
     ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c: School) => c.id === s.id))]

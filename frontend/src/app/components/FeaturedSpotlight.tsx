@@ -13,6 +13,7 @@ import Link from "next/link";
 import type { School } from "../data/schools";
 import { BOARD_LABEL, stateFor } from "../data/schools";
 import { schoolPath } from "../lib/seo";
+import { formatViews } from "../lib/formatViews";
 
 const GRADIENTS = [
   ["#0F766E", "#0E9AA7"],
@@ -79,6 +80,7 @@ export default function FeaturedSpotlight({
   const [c1, c2] = GRADIENTS[s.id % GRADIENTS.length];
   const logo = logoOf(s);
   const fee = feeOf(s);
+  const viewsCount = Number(s.views ?? 0);
   const where = [s.city, stateFor(s) || ""].filter(Boolean).join(", ");
 
   return (
@@ -140,6 +142,7 @@ export default function FeaturedSpotlight({
         .vvsp-tags { display: flex; flex-wrap: wrap; gap: 8px; }
         .vvsp-tag { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 8px; background: #F1F5F9; color: #334155; }
         .vvsp-tag[data-k="board"] { background: #E7F3FB; color: #0A69A8; }
+        .vvsp-tag[data-k="views"] { display: inline-flex; align-items: center; gap: 4px; background: #EEF6FC; color: #0A5C91; border: 1px solid #CBE7F8; }
         .vvsp-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 16px; }
         .vvsp-fee small { display: block; font-size: 12px; color: #64748B; }
         .vvsp-fee b { font-size: 22px; color: #0F2742; font-weight: 800; }
@@ -199,6 +202,26 @@ export default function FeaturedSpotlight({
             <div className="vvsp-tags">
               <span className="vvsp-tag" data-k="board">{boardOf(s)}</span>
               {s.type ? <span className="vvsp-tag">{s.type}</span> : null}
+              {viewsCount > 0 ? (
+                <span className="vvsp-tag" data-k="views" title={`${viewsCount.toLocaleString("en-IN")} views`}>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="13"
+                    height="13"
+                    style={{ color: "#0795DC", flexShrink: 0 }}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <span>{formatViews(viewsCount)} views</span>
+                </span>
+              ) : null}
             </div>
             <div className="vvsp-row">
               {fee ? (

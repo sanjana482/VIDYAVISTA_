@@ -13,7 +13,8 @@ import SchoolSearchBar from "./SchoolSearchBar";
 import { APPLIED_EVENT, headingFor, type AppliedInfo } from "./PlaceHeading";
 import { useActiveLocation, useLocationContent } from "../lib/useActiveLocation";
 import { useListingParams, type ListingInitial } from "../lib/useListingParams";
-import { useListingSeo } from "../lib/useListingSeo";
+import { useListingSeo, useListingSeoPayload } from "../lib/useListingSeo";
+import { resolveListing, type TypeKey } from "../lib/listingTemplates";
 import { listingHref } from "../lib/links";
 import FeaturedSpotlight from "./FeaturedSpotlight";
 
@@ -33,6 +34,7 @@ export default function SchoolsHero({
   const CITIES = citiesOf(schools);
   const STATES = statesOf(schools);
   const listingSeo = useListingSeo();
+  const listingSeoPayload = useListingSeoPayload();
   const router = useRouter();
   const params = useListingParams(initial);
   const [q, setQ] = useState("");
@@ -142,10 +144,28 @@ export default function SchoolsHero({
   const picked = !heading && applied && (applied.type || applied.board) ? applied : null;
   const pickedTitle = picked ? `Best ${headingFor(picked)} 2027-28` : "";
 
+  const resolvedTplSeo = (() => {
+    if (!listingSeoPayload?.templates) return null;
+    const tk: TypeKey =
+      activeType === "Boarding School" || activeType === "Day School" || activeType === "Play School"
+        ? activeType
+        : "Boarding School";
+    return resolveListing(listingSeoPayload as any, tk, {
+      location: activePlace?.name || "India",
+      state: activePlace?.kind === "state" ? activePlace.name : "",
+      city: activePlace?.kind === "city" ? activePlace.name : "",
+      board: activeBoard || "",
+      count: placeSchools.length,
+    });
+  })();
+
   const heroDescription = (() => {
     if (listingSeo?.subtitle) return listingSeo.subtitle;
     if (sameAsInitial && initialDescription) {
       return initialDescription;
+    }
+    if (resolvedTplSeo?.tpl.subtitle) {
+      return resolvedTplSeo.tpl.subtitle;
     }
     if (content?.description) {
       return content.description;
@@ -167,12 +187,14 @@ export default function SchoolsHero({
 
   const titleText = listingSeo?.title
     ? listingSeo.title
+    : heading
+    ? applied && applied.place && !sameAsInitial
+      ? resolvedTplSeo?.tpl.h1 || `Best ${headingFor(applied)} 2027-28`
+      : heading
+    : resolvedTplSeo?.tpl.h1
+    ? resolvedTplSeo.tpl.h1
     : picked
     ? pickedTitle
-    : heading
-    ? applied && applied.place
-      ? `Best ${headingFor(applied)} 2027-28`
-      : heading
     : view.title;
   const Title = heading ? "h2" : "h1"; // on /day-schools/pune the real <h1> is rendered by the server page
   const titleParts = titleText.match(/^(.*?)\s*(20\d\d-\d\d)$/);

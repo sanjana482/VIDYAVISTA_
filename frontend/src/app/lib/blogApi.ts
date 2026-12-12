@@ -13,6 +13,7 @@ export type BlogCardData = {
   cover: string;
   coverAlt: string;
   readingMinutes: number;
+  views?: number;
 };
 
 export type BlogPost = BlogCardData & {
@@ -39,9 +40,9 @@ export async function fetchPosts(limit?: number): Promise<{ posts: BlogCardData[
   }
 }
 
-export async function fetchPost(slug: string): Promise<BlogPost | null> {
+export async function fetchPost(slug: string, track = false): Promise<BlogPost | null> {
   try {
-    const res = await get(`/blog/${encodeURIComponent(slug)}/`);
+    const res = await get(`/blog/${encodeURIComponent(slug)}/${track ? "?track=1" : ""}`);
     if (!res.ok) return null;
     return ((await res.json()).data as BlogPost) ?? null;
   } catch {

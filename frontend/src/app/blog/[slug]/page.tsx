@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import BlogCard from "../../components/blog/BlogCard";
+import BlogViewTracker from "../../components/blog/BlogViewTracker";
 import { fetchPost, formatPostDate } from "../../lib/blogApi";
 import { abs, jsonLd } from "../../lib/seo";
 
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function BlogPostPage({ params }: Props) {
-  const post = await fetchPost(params.slug);
+  const post = await fetchPost(params.slug, true);
   if (!post) notFound();
 
   return (
@@ -74,11 +75,12 @@ export default async function BlogPostPage({ params }: Props) {
             <p className="mt-6 text-sm font-bold text-[#0A7BBF]">{post.category}</p>
             <h1 className="vv-display mt-2 max-w-3xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">{post.title}</h1>
             <p className="mt-4 max-w-2xl text-lg leading-8 text-[#41566B]">{post.excerpt}</p>
-            <p className="mt-5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#5F7389]">
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#5F7389]">
               <span>{post.author}</span>
               <time dateTime={post.date}>{formatPostDate(post.date)}</time>
               <span>{post.readingMinutes} min read</span>
-            </p>
+              <BlogViewTracker slug={post.slug} initialViews={post.views} alreadyTracked />
+            </div>
           </div>
         </header>
 

@@ -196,6 +196,11 @@ export default function ReviewSection({
 
   // Handle open modal & pre-fill logged-in parent info
   const handleOpenForm = () => {
+    const portalToken = typeof window !== "undefined" ? (localStorage.getItem("vv_portal_token") || localStorage.getItem("vv_token")) : null;
+    if (!portalToken) {
+      window.location.href = `/login?role=parent&redirect=${encodeURIComponent(window.location.pathname)}`;
+      return;
+    }
     try {
       const u = JSON.parse(localStorage.getItem("vv_portal_user") || "{}");
       if (u.name || u.mobile || u.email) {
@@ -325,7 +330,7 @@ export default function ReviewSection({
     setErrors({});
 
     try {
-      const token = localStorage.getItem("vv_token");
+      const token = localStorage.getItem("vv_portal_token") || localStorage.getItem("vv_token");
       const payload = {
         schoolId: Number(schoolId),
         schoolSlug: schoolSlug || "",

@@ -75,11 +75,12 @@ function facts(list: School[]) {
 export async function facetMetadata(args: Args): Promise<Metadata> {
   const d = await load(args);
   if (!d) return { title: "Page not found", robots: { index: false } };
-  const title = d.seo.manual.metaTitle || d.curated?.meta_title || d.curated?.title || d.content?.metaTitle || `Best ${d.heading} 2027-28 – Fees, Reviews & Admission`;
+  const title = d.seo.manual.metaTitle || d.seo.tpl.metaTitle || d.curated?.meta_title || d.curated?.title || d.content?.metaTitle || `Best ${d.heading} 2027-28 – Fees, Reviews & Admission`;
   if (!d.list.length) return { title, robots: { index: false, follow: true }, alternates: { canonical: d.path } };
   const f = facts(d.list);
   const description =
     d.seo.manual.metaDescription ||
+    d.seo.tpl.metaDescription ||
     d.curated?.meta_description ||
     d.curated?.intro_summary ||
     d.curated?.detailed_description ||
@@ -101,7 +102,15 @@ export default async function FacetPage(args: Args) {
   const curatedSchools = (curated?.items ?? [])
     .map((it) => (it.school ? ((it.school as any).schoolId && !(it.school as any).id ? mapSchool(it.school as any) : (it.school as School)) : null))
     .filter(Boolean) as School[];
-  const top = (curatedSchools.length > 0 ? curatedSchools : [...list].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)).slice(0, 10);
+  const top =
+    curatedSchools.length > 0
+      ? curatedSchools
+      : [...list]
+          .filter((s) => {
+            const r = Number(s.rating || 0);
+            return r >= 4 && r <= 5;
+          })
+          .sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0) || Number(b.reviews || 0) - Number(a.reviews || 0));
   const orderedSchools = curatedSchools.length > 0
     ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c) => c.id === s.id))]
     : schools;
@@ -118,16 +127,21 @@ export default async function FacetPage(args: Args) {
     ? `Explore ${list.length} top ${noun} ${fx?.where ?? whereText(scope)}${fx?.suffix ? fx.suffix.toLowerCase() : ""}. Compare affiliated boards (${f.boards.slice(0, 4).join(", ")})${f.min ? `, annual fees from ${formatFee(f.min)}` : ""}, campus amenities, student-teacher ratio and authentic parent reviews before applying for 2027-28 admission on VidyaVista.`
     : "We are adding schools here. Please check a nearby place or category below.";
 
+  const tplHeroDesc = (seo.tpl as { subtitle?: string }).subtitle || seo.tpl.metaDescription;
   const heroDescription =
     seo.manual.subtitle ||
+    tplHeroDesc ||
     (curatedTime > contentTime ? (curated?.intro_summary || content?.description) : (content?.description || curated?.intro_summary)) ||
     defaultDesc;
 
   const aboutDescription =
     seo.manual.aboutBody ||
+    seo.tpl.aboutBody ||
     curated?.detailed_description ||
     content?.about_text ||
-    heroDescription;
+    (list.length > 0
+      ? `${heroDescription} Compare verified fee breakups, campus safety, boarding/day facilities, board affiliations, and genuine parent reviews on VidyaVista to shortlist the best ${noun} for the 2027-28 academic session.`
+      : heroDescription);
 
   const customFaqs = (curated?.faqs ?? []).map((x) => ({ q: x.question, a: x.answer }));
   const faqs = seo.manual.faqs.length > 0 ? seo.manual.faqs : customFaqs.length > 0 ? customFaqs : [
@@ -170,7 +184,7 @@ export default async function FacetPage(args: Args) {
               <span>{typePlural(args.typeKey)}</span>
             )}
           </nav>
-          <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">{seo.manual.h1 || `Best ${heading} 2027-28`}</h1>
+          <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">{seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`}</h1>
           <div className="mt-4 max-w-3xl">
             <ClampedText text={heroDescription} lines={3} className="text-base leading-7 text-[#41566B] sm:text-lg" />
           </div>

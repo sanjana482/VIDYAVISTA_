@@ -38,7 +38,7 @@ export async function fetchListingSeo(path: string): Promise<ListingSeoPayload> 
 /** "{type} Schools in {location}" -> "Residential Schools in Karnataka". Unknown {words} are left as they are. */
 export function fillTemplate(tpl: unknown, vars: Record<string, string | number | undefined>): string {
   if (typeof tpl !== "string") return "";
-  return tpl.replace(/\{(\w+)\}/g, (m, k: string) => (vars[k] === undefined ? m : String(vars[k]))).replace(/\s{2,}/g, " ").trim();
+  return tpl.replace(/\{\{?(\w+)\}?\}/g, (m, k: string) => (vars[k] === undefined ? m : String(vars[k]))).replace(/\s{2,}/g, " ").trim();
 }
 
 const filled = (v: unknown) => (typeof v === "string" ? v.trim() !== "" : Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null);
@@ -67,10 +67,12 @@ export type ResolvedListing = {
   typeWord: string;
   /** "{typeWord} Schools" */
   plural: string;
+  /** Number of top schools to show on listing page (default 10) */
+  topCount: number;
   /** typed by hand for this exact URL (state / city wise) */
   manual: { metaTitle: string; metaDescription: string; h1: string; subtitle: string; aboutHeading: string; aboutBody: string; topHeading: string; highlightsHeading: string; faqHeading: string; reviewsHeading: string; highlights: string[]; faqs: Faq[] };
   /** default template of this page type */
-  tpl: { metaTitle: string; metaDescription: string; h1: string; aboutHeading: string; aboutBody: string; topHeading: string; highlightsHeading: string; faqHeading: string; reviewsHeading: string; highlights: string[]; faqs: Faq[] };
+  tpl: { metaTitle: string; metaDescription: string; h1: string; subtitle: string; aboutHeading: string; aboutBody: string; topHeading: string; highlightsHeading: string; faqHeading: string; reviewsHeading: string; highlights: string[]; faqs: Faq[] };
   block: (id: BlockId) => boolean;
   section: (id: SectionId) => boolean;
   sectionHeading: (id: SectionId) => string | null;
@@ -85,7 +87,7 @@ export function resolveListing(payload: ListingSeoPayload, typeKey: TypeKey, v: 
   const tpl = mergeTemplates(saved.includes("global") ? t?.global : {}, saved.includes(key) ? t?.[key] : {});
   const entry: Loose = payload?.data ?? {};
   const typeWord = String(tpl.typeLabel || "").trim() || TYPE_WORD[typeKey];
-  const vars = { type: typeWord, state: v.state ?? "", city: v.city ?? "", location: v.location, board: v.board ?? "", area: v.area ?? "", count: v.count, year: SESSION_YEAR };
+  const vars = { type: typeWord, category: `${typeWord} Schools`, state: v.state ?? "", city: v.city ?? "", location: v.location, board: v.board ?? "", area: v.area ?? "", count: v.count, year: SESSION_YEAR };
 
   const tri = (val: unknown): Tri => (val === "show" || val === "hide" ? val : "inherit");
   const visible = (manual: unknown, base: unknown) => {
@@ -97,6 +99,7 @@ export function resolveListing(payload: ListingSeoPayload, typeKey: TypeKey, v: 
   return {
     typeWord,
     plural: `${typeWord} Schools`,
+    topCount: Math.max(1, Math.min(50, Number(entry.topCount) || Number(tpl.topCount) || 10)),
     manual: {
       metaTitle: text(entry, "metaTitle"), metaDescription: text(entry, "metaDescription"), h1: text(entry, "title"), subtitle: text(entry, "subtitle"),
       aboutHeading: text(entry, "aboutHeading"), aboutBody: text(entry, "aboutBody"), topHeading: text(entry, "topHeading"),
@@ -104,7 +107,7 @@ export function resolveListing(payload: ListingSeoPayload, typeKey: TypeKey, v: 
       highlights: cleanList(entry.highlights, vars), faqs: cleanFaqs(entry.faqs, vars),
     },
     tpl: {
-      metaTitle: text(tpl, "metaTitleTemplate"), metaDescription: text(tpl, "metaDescriptionTemplate"), h1: text(tpl, "h1Template"),
+      metaTitle: text(tpl, "metaTitleTemplate"), metaDescription: text(tpl, "metaDescriptionTemplate"), h1: text(tpl, "h1Template"), subtitle: text(tpl, "heroDescriptionTemplate") || text(tpl, "subtitleTemplate"),
       aboutHeading: text(tpl, "aboutHeading"), aboutBody: text(tpl, "aboutBody"), topHeading: text(tpl, "topHeading"),
       highlightsHeading: text(tpl, "highlightsHeading"), faqHeading: text(tpl, "faqHeading"), reviewsHeading: text(tpl, "reviewsHeading"),
       highlights: cleanList(tpl.highlights, vars), faqs: cleanFaqs(tpl.faqs, vars),

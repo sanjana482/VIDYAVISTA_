@@ -1,66 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { API_URL } from "../lib/api";
 import { formatViews } from "../lib/formatViews";
-
-// Handles both "http://127.0.0.1:8000" and "http://127.0.0.1:8000/api" safely
-const RAW_API = (
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.NEXT_PUBLIC_API_BASE ||
-  "http://127.0.0.1:8000/api"
-).replace(/\/+$/, "");
-
-const API_BASE = RAW_API.endsWith("/api") ? RAW_API : `${RAW_API}/api`;
 
 interface SchoolViewTrackerProps {
   slug?: string;
   schoolId?: number;
   initialViews?: number;
+  alreadyTracked?: boolean;
 }
 
-/**
- * Displays the school's total views (real + admin boost) on the profile page
- * and sends a single POST request per browser session to increment real views.
- */
 export default function SchoolViewTracker({
   slug,
   schoolId,
   initialViews = 0,
+  alreadyTracked = false,
 }: SchoolViewTrackerProps) {
   const [views, setViews] = useState<number>(Number(initialViews || 0));
 
   useEffect(() => {
+    setViews(Number(initialViews || 0));
+  }, [initialViews]);
+
+  useEffect(() => {
+    if (alreadyTracked) return;
     const identifier = slug || (schoolId ? String(schoolId) : "");
     if (!identifier) return;
 
-    const sessionKey = `vv_viewed_${identifier}`;
-    // Prevent duplicate view increments on refresh within the same browser session
-    try {
-      if (typeof window !== "undefined" && sessionStorage.getItem(sessionKey)) {
-        return;
-      }
-    } catch {
-      // Ignore storage restrictions
-    }
-
     let cancelled = false;
-    fetch(`${API_BASE}/schools/${encodeURIComponent(identifier)}/view/`, {
+    fetch(`${API_URL}/schools/${encodeURIComponent(identifier)}/view/`, {
       method: "POST",
+      cache: "no-store",
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled) return;
-        if (typeof data?.views === "number") {
+        if (cancelled || !data) return;
+        if (typeof data.views === "number") {
           setViews(data.views);
-        } else {
-          setViews((prev) => prev + 1);
-        }
-        try {
-          if (typeof window !== "undefined") {
-            sessionStorage.setItem(sessionKey, "1");
-          }
-        } catch {
-          // Ignore storage restrictions
         }
       })
       .catch(() => {
@@ -70,9 +47,7 @@ export default function SchoolViewTracker({
     return () => {
       cancelled = true;
     };
-  }, [slug, schoolId]);
-
-  if (views <= 0) return null;
+  }, [slug, schoolId, alreadyTracked]);
 
   return (
     <span
@@ -92,7 +67,7 @@ export default function SchoolViewTracker({
         <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
         <circle cx="12" cy="12" r="3" />
       </svg>
-      <span>{formatViews(views)} views</span>
+      <span>{views === 1 ? "1 view" : `${formatViews(views)} views`}</span>
     </span>
   );
 }

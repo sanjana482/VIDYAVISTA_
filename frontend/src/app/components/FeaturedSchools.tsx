@@ -10,6 +10,7 @@ import { openLocationPicker } from "../lib/places";
 import { schoolPath } from "../lib/seo";
 import { feeRange, lakh } from "../data/profile";
 import Icon from "./Icon";
+import { formatViews } from "../lib/formatViews";
 import { badgeStyle, buttonStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 const BOARD_COLOR = [
@@ -54,6 +55,7 @@ const toCard = (s: School, i: number) => ({
   location: `${s.area}, ${s.city}`,
   grades: cleanGrades(s.grades),
   fees: feeText(s),
+  views: Number(s.views ?? 0),
   image: s.image,
   logo: s.logo || s.logoUrl || s.logo_url,
   monogram: getMonogram(s.name),
@@ -100,22 +102,22 @@ export default function FeaturedSchools({
     const byId = new Map(pool.map((s) => [s.id, s]));
     selectedList = manualIds.map((id) => byId.get(id)).filter(Boolean) as School[];
   }
-  if (selectedList.length === 0 && featuredOfType.length > 0) {
-    if (activeLoc) {
-      const locMatches = featuredOfType.filter((s) =>
-        isBoarding
-          ? stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
-          : s.city.toLowerCase() === activeLoc || (s.area && s.area.toLowerCase() === activeLoc) || stateFor(s).toLowerCase() === activeLoc
-      );
-      if (locMatches.length > 0) {
-        // Show all featured schools in the selected state/city
-        selectedList = locMatches;
+  if (selectedList.length === 0) {
+    const allFeatured = pool
+      .filter((s) => s.isFeatured)
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    const candidatePool = featuredOfType.length > 0 ? featuredOfType : allFeatured;
+    if (candidatePool.length > 0) {
+      if (activeLoc) {
+        const locMatches = candidatePool.filter((s) =>
+          isBoarding
+            ? stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
+            : s.city.toLowerCase() === activeLoc || (s.area && s.area.toLowerCase() === activeLoc) || stateFor(s).toLowerCase() === activeLoc
+        );
+        selectedList = locMatches.length > 0 ? locMatches : candidatePool.slice(0, 5);
       } else {
-        // No featured schools in selected state/city -> show up to 5 featured schools from other states/cities
-        selectedList = featuredOfType.slice(0, 5);
+        selectedList = candidatePool;
       }
-    } else {
-      selectedList = featuredOfType;
     }
   }
 
@@ -328,6 +330,27 @@ export default function FeaturedSchools({
                       <span className="rounded-md bg-[#ECF1F5] px-2 py-0.5 text-[11px] font-semibold text-[#5C6A7B]">
                         {school.gender} · {school.type}
                       </span>
+                      {school.views > 0 && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-md border border-[#CBE7F8] bg-[#EEF6FC] px-2 py-0.5 text-[11px] font-bold text-[#0A5C91]"
+                          title={`${school.views.toLocaleString("en-IN")} views`}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="h-3 w-3 text-[#0795DC]"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                          <span>{formatViews(school.views)} views</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* School Name with Logo Emblem */}

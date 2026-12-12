@@ -38,3 +38,24 @@ export function useListingSeo(): ListingSeoData | null {
 
   return data;
 }
+
+export function useListingSeoPayload(): { url: string; data: ListingSeoData | null; templates: Record<string, any> } | null {
+  const [payload, setPayload] = useState<{ url: string; data: ListingSeoData | null; templates: Record<string, any> } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = window.location.pathname + window.location.search;
+    let active = true;
+    fetch(`${API_URL}/listing-seo/?url=${encodeURIComponent(url)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (active && j?.ok) setPayload(j);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return payload;
+}

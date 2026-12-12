@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CITY_LIST, OPEN_PICKER_EVENT, STATE_LIST } from "../lib/places";
 import { typePath } from "../lib/links";
 import { useLocationIndex } from "../lib/useActiveLocation";
-import { readPreference, savePreference } from "../lib/preferences";
+import { readPreference, savePreference, toHeroType } from "../lib/preferences";
 import Icon from "./Icon";
 
 const TYPES = [
@@ -94,7 +94,7 @@ export default function LocationPicker() {
 
   function confirm() {
     if (!place) return;
-    if (ti < 2) savePreference({ type: t.label as never, location: place });
+    savePreference({ type: toHeroType(t.type), location: place });
     setOpen(false);
     if (pendingQ) {
       // came from the school-name search: open the listing with the name + the location just chosen
