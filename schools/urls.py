@@ -6,6 +6,7 @@ from . import admin_api as A
 from . import portal_api as P
 from . import blog_api as B
 from .views import curated_ranking_list, curated_ranking_detail, SchoolViewSet, EnquiryViewSet, LocationViewSet, ReviewViewSet, location_detail, location_index, submit_counsellor_request, cms_page_list, cms_page_detail
+from . import views
 
 router = DefaultRouter()
 router.register("schools", SchoolViewSet, basename="school")
@@ -84,8 +85,13 @@ urlpatterns = [
     path("listing-seo/", listing_seo_lookup, name="listing_seo_lookup"),
     path("counsellor-request/", submit_counsellor_request, name="counsellor_request"),
     path("blog/", B.blog_list),
+    path("blog/<slug:slug>/view/", B.blog_track_view),
+    path("blog/<slug:slug>/view", B.blog_track_view),
     path("blog/<slug:slug>/", B.blog_detail),
     path("locations/index", location_index),
     path("locations/<str:kind>/<slug:slug>", location_detail),
     path("", include(router.urls)),
+
+    path("schools/<str:identifier>/view/", views.increment_school_view, name="school-increment-view"),
+    path("schools/by-slug/<str:identifier>/view/", views.increment_school_view, name="school-slug-increment-view"),
 ]

@@ -49,9 +49,11 @@ def _admission(obj):
 class SchoolSerializer(serializers.ModelSerializer):
     schoolId = serializers.IntegerField(source='school_id', read_only=True)
     views = serializers.SerializerMethodField()
+    real_views = serializers.IntegerField(source="views", read_only=True)
+    extra_views = serializers.IntegerField(source="manual_views_boost", read_only=True)
 
     def get_views(self, obj):
-        return (obj.views or 0) + (obj.manual_views_boost or 0)
+        return int(getattr(obj, "views", 0) or 0) + int(getattr(obj, "manual_views_boost", 0) or 0)
 
     class Meta:
         model = School

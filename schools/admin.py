@@ -229,13 +229,12 @@ class SchoolAdmin(admin.ModelAdmin):
         'owner_badge',
         'rating', 'isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive',
         'quick_portal_actions',
-        'manual_reviews_boost', 'manual_rating', 'total_views','manual_views_boost', 'topRated',
+        'manual_reviews_boost', 'manual_rating', 'real_views_display', 'manual_views_boost', 'total_views_display', 'topRated',
     )
     list_filter = (HasOwnerFilter, 'state', 'city', 'board', 'type', 'isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive')
     list_editable = ('isFeatured', 'isRecommended', 'topRated', 'verified', 'isActive','manual_reviews_boost', 'manual_rating','manual_views_boost')
     search_fields = ('name', 'area', 'city', 'state', 'school_id', 'phone', 'email')
-    raw_id_fields = ('owner',)
-    readonly_fields = ('school_id', 'slug', 'grades', 'rating', 'reviews', 'cover_preview', 'created_at', 'updated_at')
+    readonly_fields = ('school_id', 'slug', 'grades', 'rating', 'reviews', 'cover_preview', 'created_at', 'updated_at','real_views_display',"total_views_display")
     inlines = [HighlightInline, FAQInline, PhotoInline, FeeComponentInline, AwardInline, VideoInline]
     fieldsets = (
         ('1. Basic details', {'fields': (
@@ -251,9 +250,16 @@ class SchoolAdmin(admin.ModelAdmin):
         ('7. Social media links', {'fields': ('youtube_url', 'facebook_url', 'instagram_url', 'x_url', 'linkedin_url', 'other_url')}),
         ('8. Fees (yearly)', {'fields': (('feeMin', 'feeMax'), 'feeUpdated', 'feeNote')}),
         ('9. SEO Settings (Meta Title & Description)', {'fields': ('seo_meta_title', 'seo_meta_description')}),
-        ('Ratings (auto, parents ke reviews se)', {'fields': (('rating', 'reviews'),), 'classes': ('collapse',)}),
+        ('Ratings & Views (Real + Admin Boost)', {'fields': (('rating', 'reviews', 'manual_rating', 'manual_reviews_boost'), ('views', 'manual_views_boost', 'total_views')), 'classes': ('collapse',)}),
         ('Old data (purana JSON, ab use mat karo)', {'fields': ('highlights', 'faqs', 'gallery'), 'classes': ('collapse',)}),
     )
+    @admin.display(description="REAL VIEWS", ordering="views")
+    def real_views_display(self, obj):
+        return int(getattr(obj, "views", 0) or 0)
+
+    @admin.display(description="TOTAL VIEWS")
+    def total_views_display(self, obj):
+        return int(getattr(obj, "views", 0) or 0) + int(getattr(obj, "manual_views_boost", 0) or 0)
 
     @admin.display(description='Owner')
     def owner_badge(self, obj):

@@ -13,6 +13,17 @@ from django.db.models import F
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from django.db.models import F, Value
+from django.db.models.functions import Coalesce
+from django.views.decorators.csrf import csrf_exempt
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+)
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from .models import School
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -61,11 +72,101 @@ def submit_counsellor_request(request):
         source=source,
     )
 
+    try:
+        from .email_studio import send_templated_email
+        from .site_settings_admin import get_site_settings
+        _, _site_cfg = get_site_settings()
+        _es = (_site_cfg or {}).get('emailSettings') or {}
+        _admin_email = (_es.get('leadEmail') or _es.get('toEmail') or '').strip()
+        _user_email = (data.get('email') or '').strip()
+        if not _user_email and request.user and request.user.is_authenticated:
+            _user_email = (getattr(request.user, 'email', '') or '').strip()
+        _ctx = {
+            'name': name,
+            'mobile': cleaned_mobile,
+            'email': _user_email or 'Not provided',
+            'child_class': child_class or 'Any Class',
+            'city': city or 'India',
+            'board': board or 'Any Board',
+            'budget': budget or 'Flexible',
+            'notes': notes or 'Callback requested',
+            'source': source,
+        }
+        if _user_email and '@' in _user_email:
+            send_templated_email('counsellor_request', _user_email, _ctx)
+        if _admin_email and '@' in _admin_email:
+            send_templated_email('counsellor_request_admin', _admin_email, _ctx)
+    except Exception:
+        pass
     return Response({
         'ok': True,
         'message': 'Your counselling request has been received! Our expert counsellor will connect with you shortly.',
         'lead_id': lead.id,
     }, status=status.HTTP_201_CREATED)
+
+def _find_school_by_identifier(identifier: str):
+    """Finds a School by numeric schoolId, PK, exact slug, or trailing -<id>."""
+    raw = (identifier or "").strip()
+    if not raw:
+        return None
+
+    # 1. Pure numeric ID -> match schoolId first, then pk
+    if raw.isdigit():
+        num = int(raw)
+        school = School.objects.filter(schoolId=num).first()
+        if school:
+            return school
+        return School.objects.filter(pk=num).first()
+
+    # 2. Exact slug match
+    school = School.objects.filter(slug__iexact=raw).first()
+    if school:
+        return school
+
+    # 3. Fallback for URLs like "mayo-college-ajmer-123"
+    tail = raw.rsplit("-", 1)[-1]
+    if tail.isdigit():
+        num = int(tail)
+        school = School.objects.filter(schoolId=num).first() or School.objects.filter(pk=num).first()
+        if school:
+            return school
+
+    return None
+
+
+@csrf_exempt
+@api_view(["POST"])
+@authentication_classes([])  # Bypass session/CSRF auth so logged-in admin cookie never causes 403
+@permission_classes([AllowAny])
+def increment_school_view(request, identifier):
+    """
+    Atomically increments real views (School.views) by +1
+    and returns real_views, extra_views, and total_views (real + extra).
+    """
+    school = _find_school_by_identifier(identifier)
+    if not school:
+        return Response({"ok": False, "error": "School not found"}, status=404)
+
+    # Coalesce handles NULL safely so NULL + 1 becomes 1 instead of staying NULL
+    School.objects.filter(pk=school.pk).update(
+        views=Coalesce(F("views"), Value(0)) + 1
+    )
+    school.refresh_from_db(fields=["views", "manual_views_boost"])
+
+    real_views = int(school.views or 0)
+    extra_views = int(school.manual_views_boost or 0)
+    total_views = real_views + extra_views
+
+    return Response(
+        {
+            "ok": True,
+            "real_views": real_views,
+            "extra_views": extra_views,
+            "total_views": total_views,
+            "views": total_views,
+        },
+        status=200,
+    )
 
 class SchoolPagination(PageNumberPagination):
     page_size = 50
@@ -77,7 +178,7 @@ class SchoolViewSet(viewsets.ModelViewSet):
     lookup_field = 'school_id'
     lookup_url_kwarg = 'school_id'
     pagination_class = SchoolPagination
-    PUBLIC = ('list', 'retrieve', 'by_slug')
+    PUBLIC = ('list', 'retrieve', 'by_slug', 'track_view')
 
     def get_serializer_class(self):
         return SchoolListSerializer if self.action == 'list' else SchoolSerializer
@@ -123,12 +224,19 @@ class SchoolViewSet(viewsets.ModelViewSet):
         return Response({'data': data, 'meta': {'pages': 1, 'total': len(data)}})
 
     def retrieve(self, request, *args, **kwargs):
-        return Response({'data': self.get_serializer(self.get_object()).data})
+        obj = self.get_object()
+        if request.query_params.get('track') == '1':
+            School.objects.filter(pk=obj.pk).update(views=F('views') + 1)
+            obj.refresh_from_db(fields=['views', 'manual_views_boost'])
+        return Response({'data': self.get_serializer(obj).data})
 
     @action(detail=False, methods=['get'], url_path=r'by-slug/(?P<slug>[^/.]+)')
     def by_slug(self, request, slug=None):
         """GET /api/schools/by-slug/<slug>/ -> one school (this is what the school page uses)."""
         obj = get_object_or_404(self.get_queryset(), slug=slug)
+        if request.query_params.get('track') == '1':
+            School.objects.filter(pk=obj.pk).update(views=F('views') + 1)
+            obj.refresh_from_db(fields=['views', 'manual_views_boost'])
         return Response({'data': self.get_serializer(obj).data})
 
     def create(self, request, *args, **kwargs):
@@ -139,9 +247,14 @@ class SchoolViewSet(viewsets.ModelViewSet):
         partial = kwargs.pop('partial', False); obj = self.get_object()
         s = self.get_serializer(obj, data=request.data, partial=partial); s.is_valid(raise_exception=True); s.save()
         return Response({'data': s.data})
-    @action(detail=True, methods=['post'], url_path='view', permission_classes=[AllowAny])
+    @action(detail=True, methods=['post'], url_path='view', authentication_classes=[], permission_classes=[AllowAny])
     def track_view(self, request, *args, **kwargs):
-        school = self.get_object()
+        identifier = str(kwargs.get(self.lookup_url_kwarg, '')).strip()
+        qs = School.objects.filter(isActive=True)
+        if identifier.isdigit():
+            school = get_object_or_404(qs, school_id=int(identifier))
+        else:
+            school = get_object_or_404(qs, slug=identifier)
         School.objects.filter(pk=school.pk).update(views=F('views') + 1)
         school.refresh_from_db(fields=['views', 'manual_views_boost'])
         return Response({'views': school.total_views})
@@ -171,6 +284,18 @@ class EnquiryViewSet(viewsets.ModelViewSet):
                         "city": obj.city or "",
                     },
                     cc_lead=True,
+                )
+            parent_email = (getattr(obj, "email", "") or (parent_user.email if parent_user else "") or "").strip()
+            if parent_email and "@" in parent_email:
+                send_templated_email(
+                    "enquiry_confirmation",
+                    parent_email,
+                    {
+                        "name": getattr(obj, "parentName", "") or getattr(obj, "name", "") or "Parent",
+                        "school_name": obj.schoolName or (obj.school.name if obj.school else "Selected School"),
+                        "class_name": obj.className or "Admissions",
+                        "city": obj.city or "",
+                    },
                 )
         except Exception:
             pass
@@ -360,9 +485,31 @@ class ReviewViewSet(viewsets.GenericViewSet):
      })
 
     def create(self, request, *args, **kwargs):
+        if not (request.user and request.user.is_authenticated):
+            return Response({'ok': False, 'message': 'Please log in with your Parent account to submit a review.'}, status=401)
         s = self.get_serializer(data=request.data, context={'request': request})
         s.is_valid(raise_exception=True)
         obj = s.save()
+        try:
+            from .email_studio import send_templated_email
+            from .site_settings_admin import get_site_settings
+            _, _site_cfg = get_site_settings()
+            _es = (_site_cfg or {}).get('emailSettings') or {}
+            _admin_email = (_es.get('leadEmail') or _es.get('toEmail') or '').strip()
+            _parent_email = (getattr(obj, 'email', '') or getattr(request.user, 'email', '') or '').strip()
+            _school_name = obj.school.name if getattr(obj, 'school', None) else 'School'
+            _rctx = {
+                'name': obj.name or request.user.get_full_name() or 'Parent',
+                'school_name': _school_name,
+                'rating': obj.rating,
+                'comment': (obj.text or '')[:320],
+            }
+            if _parent_email and '@' in _parent_email:
+                send_templated_email('review_submitted', _parent_email, _rctx)
+            if _admin_email and '@' in _admin_email:
+                send_templated_email('review_submitted_admin', _admin_email, _rctx)
+        except Exception:
+            pass
         return Response({
             'ok': True,
             'message': 'Your review has been submitted for verification. It will appear with a Verified User badge once approved by the VidyaVista moderation team.',

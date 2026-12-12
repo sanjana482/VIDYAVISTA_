@@ -422,6 +422,9 @@ def sa_blogs(request):
                 "meta_description": b.meta_description,
                 "is_published": b.is_published,
                 "published_at": b.published_at.isoformat() if b.published_at else "",
+                "views": b.views,
+                "manual_views_boost": b.manual_views_boost,
+                "total_views": b.total_views,
             }
             for b in BlogPost.objects.order_by("-published_at", "-id")[:100]
         ]
@@ -441,5 +444,10 @@ def sa_blogs(request):
     b.meta_title = (d.get("meta_title") or "")[:70]
     b.meta_description = (d.get("meta_description") or "")[:170]
     b.is_published = bool(d.get("is_published", True))
+    if "manual_views_boost" in d:
+        try:
+            b.manual_views_boost = max(0, int(d.get("manual_views_boost") or 0))
+        except (TypeError, ValueError):
+            pass
     b.save()
     return Response({"ok": True, "id": b.id})

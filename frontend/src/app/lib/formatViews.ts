@@ -1,5 +1,5 @@
 /**
- * Formats raw school view counts into clean Indian short notation.
+ * Formats raw view counts into clean Indian short notation.
  * Examples: 42 -> "42", 1250 -> "1.3K", 140000 -> "1.4L"
  */
 export function formatViews(count?: number | null): string {
