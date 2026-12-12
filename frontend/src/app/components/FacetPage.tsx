@@ -87,7 +87,7 @@ export default async function FacetPage(args: Args) {
   const curatedSchools = (curated?.items ?? [])
     .map((it) => (it.school ? ((it.school as any).schoolId && !(it.school as any).id ? mapSchool(it.school as any) : (it.school as School)) : null))
     .filter(Boolean) as School[];
-  const top = (curatedSchools.length > 0 ? curatedSchools : [...list].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)).slice(0, 10);
+  const top = (curatedSchools.length > 0 ? curatedSchools : [...list].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)).slice(0, seo.topCount || 10);
   const orderedSchools = curatedSchools.length > 0
     ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c) => c.id === s.id))]
     : schools;
