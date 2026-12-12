@@ -231,6 +231,16 @@ export default function Hero({
   const hSub = heroConfig?.subtitle || content?.subtitle || "Explore schools, compare facilities and fees, and find a learning environment where your child can learn, grow and shine.";
   const hStyle = heroConfig?.style;
 
+  // Background media (image/video) + animation switches (set in admin: Banner & Text > Hero)
+  const mediaType = heroConfig?.bgMediaType === "video" || heroConfig?.bgMediaType === "image" ? heroConfig.bgMediaType : "none";
+  const mediaUrl = (heroConfig?.bgMediaUrl || "").trim();
+  const mediaOn = mediaType !== "none" && mediaUrl !== "";
+  const rawOpacity = Number(heroConfig?.bgMediaOpacity ?? 100);
+  const mediaOpacity = (Number.isFinite(rawOpacity) ? Math.min(Math.max(rawOpacity, 0), 100) : 100) / 100;
+  const animMode = heroConfig?.bgAnimation === "on" || heroConfig?.bgAnimation === "off" ? heroConfig.bgAnimation : "auto";
+  const showAnim = animMode === "on" ? true : animMode === "off" ? false : !mediaOn;
+  const showPlane = showAnim && heroConfig?.showAirplane !== false;
+
   const activeTabs = searchConfig?.tabs && searchConfig.tabs.length > 0
     ? searchConfig.tabs.map((t) => ({ type: t.type as SchoolTypeLabel, shortLabel: t.shortLabel, icon: t.icon }))
     : schoolTypesConfig;
@@ -243,14 +253,28 @@ export default function Hero({
     <>
       {heroConfig?.visible !== false && (
       <section className="hero-art relative z-40" style={sectionBgStyle(hStyle)}>
+        {/* Admin-set background image / video (transparent via opacity) */}
+        {mediaOn && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: mediaOpacity }} aria-hidden="true">
+            {mediaType === "video" ? (
+              <video className="h-full w-full object-cover" src={mediaUrl} autoPlay muted loop playsInline preload="auto" />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="h-full w-full object-cover" src={mediaUrl} alt="" />
+            )}
+          </div>
+        )}
+
         {/* Decorative background layer safely clipped to hero section */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden -z-1">
           {/* Rotating Conic Arc Glow */}
-          <div className="hero-arc pointer-events-none" />
+          {showAnim && <div className="hero-arc pointer-events-none" />}
 
           {/* Animated Background Container with Parallax */}
           <div ref={bgRef} className="bg pointer-events-none absolute inset-0 select-none transition-transform duration-300 ease-out">
+          {showAnim && (<>
           {/* SVG Flight Trail & Animated Aeroplane (Properly Proportioned) */}
+          {showPlane && (
           <svg className="fly absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <path
               id="p1"
@@ -265,6 +289,7 @@ export default function Hero({
               </animateMotion>
             </g>
           </svg>
+          )}
 
           {/* Twinkling 4-Point Stars */}
           <span className="art-sp" style={{ left: "8%", top: "18%" }}>
@@ -311,6 +336,7 @@ export default function Hero({
           <span className="art-cr" style={{ left: "76%", top: "91%", width: 38, height: 38, borderColor: "#0a69a8", animationDelay: "-3s" }} />
           <span className="art-cr" style={{ left: "97%", top: "8%", width: 22, height: 22, borderColor: "#f5a524", animationDelay: "-5s" }} />
           <span className="art-cr" style={{ left: "36%", top: "96%", width: 16, height: 16, background: "#7b3fa0", borderColor: "#7b3fa0", animationDelay: "-1s" }} />
+          </>)}
         </div>
       </div>
 

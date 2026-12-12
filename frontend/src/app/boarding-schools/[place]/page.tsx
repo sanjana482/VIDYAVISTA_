@@ -17,3 +17,4 @@ export default function Page({ params }: Props) {
   if (params.place === "india") return <FacetPage typeKey="Boarding School" placeSlug="india" />;
   return <TypePlacePage typeKey="Boarding School" slug={params.place} />;
 }
+

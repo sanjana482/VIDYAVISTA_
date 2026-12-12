@@ -15,14 +15,17 @@ import LocationReviews from "./LocationReviews";
 import { reviewSummary } from "../lib/reviews";
 import FaqList from "./profile/FaqList";
 import Icon from "./Icon";
-import ClampedText from "./ClampedText";
+import AboutReadMore from "./AboutReadMore";
 import { BOARD_LABEL, formatFee, stateFor, type School } from "../data/schools";
 import { fetchAllSchools } from "../lib/schoolsApi";
 import { fetchLocationContent } from "../lib/locationsApi";
 import { fetchCuratedRankingDetail } from "../lib/rankingsApi";
+import { fetchCMSPage } from "../lib/cmsApi";
+import { getUiLabel, resolveSiteSettings } from "../lib/siteSettings";
 import { resolvePlace, pretty } from "../lib/places";
-import { typePath, typePlural } from "../lib/links";
+import { typePath } from "../lib/links";
 import { abs, jsonLd, schoolPath } from "../lib/seo";
+import { fetchListingSeo, resolveListing } from "../lib/listingTemplates";
 
 export type TypeKey = "Day School" | "Boarding School" | "Play School";
 
@@ -34,11 +37,13 @@ async function load(typeKey: TypeKey, slug: string) {
     (s) => s.type === typeKey && (place.kind === "city" ? s.city === place.name : stateFor(s) === place.name)
   );
   const path = typePath(typeKey, place.name).replace(/^\//, "");
-  const [content, curated] = await Promise.all([
+  const [content, curated, listingSeo, siteCms] = await Promise.all([
     fetchLocationContent(place.kind, place.name).catch(() => null),
     fetchCuratedRankingDetail(path).catch(() => null),
+    fetchListingSeo(`/${path}`),
+    fetchCMSPage("site-settings").catch(() => null),
   ]);
-  return { schools, place, list, content, curated, path };
+  return { schools, place, list, content, curated, path, listingSeo, siteCms };
 }
 
 function facts(typeKey: TypeKey, name: string, list: School[]) {
@@ -50,18 +55,25 @@ function facts(typeKey: TypeKey, name: string, list: School[]) {
   return { label, boards, fees, total, avg, areas, min: fees.length ? Math.min(...fees) : 0, max: fees.length ? Math.max(...fees) : 0 };
 }
 
+const placeVars = (place: { kind: "state" | "city"; name: string }, P: string, count: number) => ({
+  location: P, count, ...(place.kind === "city" ? { city: P } : { state: P }),
+});
+
 export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise<Metadata> {
   const data = await load(typeKey, slug);
   if (!data) return { title: "Page not found", robots: { index: false } };
   const P = pretty(data.place.name);
-  if (!data.list.length) return { title: `${typePlural(typeKey)} in ${P}`, robots: { index: false, follow: true } };
+  const seo = resolveListing(data.listingSeo, typeKey, placeVars(data.place, P, data.list.length));
+  if (!data.list.length) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
   const f = facts(typeKey, P, data.list);
-  const title = data.curated?.meta_title || data.curated?.title || data.content?.metaTitle || data.content?.title || `Best ${typePlural(typeKey)} in ${P} 2027-28 – Fees, Reviews & Admission`;
+  const title = seo.manual.metaTitle || data.curated?.meta_title || data.curated?.title || data.content?.metaTitle || data.content?.title || seo.tpl.metaTitle || `Best ${seo.plural} in ${P} 2027-28 – Fees, Reviews & Admission`;
   const description =
+    seo.manual.metaDescription ||
     data.curated?.meta_description ||
     data.curated?.intro_summary ||
     data.curated?.detailed_description ||
     data.content?.description ||
+    seo.tpl.metaDescription ||
     `Compare ${data.list.length} ${f.label}${data.list.length === 1 ? "" : "s"} in ${P}: ${f.boards.join(", ")}${
       f.min ? `, annual fees from ${formatFee(f.min)}` : ""
     }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;
@@ -77,14 +89,19 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
 export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKey; slug: string }) {
   const data = await load(typeKey, slug);
   if (!data) notFound();
-  const { schools, place, list, content, curated } = data;
+  const { schools, place, list, content, curated, listingSeo, siteCms } = data;
+  const siteSettings = resolveSiteSettings(siteCms);
+  const sessionBadgeText = getUiLabel(siteSettings, "session_updated_badge", "Updated for 2027-28 Session");
   const P = pretty(place.name);
   const f = facts(typeKey, P, list);
   const kindKey = place.kind === "city" ? "city" : "state";
-  const heading = `${typePlural(typeKey)} in ${P}`;
+  const seo = resolveListing(listingSeo, typeKey, placeVars(place, P, list.length));
+  const heading = `${seo.plural} in ${P}`;
+  const pageTitle = seo.manual.h1 || seo.tpl.h1 || `Best ${heading} 2027-28`;
 
   // Top Hero Banner Description
   const heroDescription =
+    seo.manual.subtitle ||
     curated?.intro_summary ||
     content?.description ||
     `Looking for the best ${f.label}s in ${P}? VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
@@ -93,17 +110,19 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
 
   // About Section (Detailed content shown under "About Boarding Schools in ..." at the bottom)
   const aboutDescription =
+    seo.manual.aboutBody ||
     curated?.detailed_description ||
     content?.about_text ||
     curated?.intro_summary ||
     content?.description ||
+    seo.tpl.aboutBody ||
     `Looking for the best ${f.label}s in ${P}? VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
       f.min ? `, annual fees starting from ${formatFee(f.min)}` : ""
     }. Compare facilities, read parent reviews and enquire directly for 2027-28 admission.`;
 
-  const highlights = (curated?.highlights?.length ? curated.highlights.map((h: { text: string }) => h.text) : null) || (content?.highlights?.length
+  const highlights: string[] = (seo.manual.highlights.length ? seo.manual.highlights : null) || (curated?.highlights?.length ? curated.highlights.map((h: { text: string }) => h.text) : null) || (content?.highlights?.length
     ? content.highlights
-    : [
+    : seo.tpl.highlights.length ? seo.tpl.highlights : [
         `${list.length} ${f.label}${list.length === 1 ? "" : "s"} listed in ${P}`,
         `Boards available: ${f.boards.join(", ")}`,
         ...(f.min ? [`Annual fees from ${formatFee(f.min)}${f.max > f.min ? ` to ${formatFee(f.max)}` : ""}`] : []),
@@ -112,9 +131,9 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
       ]);
 
   const customFaqs = (curated?.faqs ?? []).map((x: { question: string; answer: string }) => ({ q: x.question, a: x.answer }));
-  const faqs = customFaqs.length > 0 ? customFaqs : (content?.faqs?.length
+  const faqs = seo.manual.faqs.length > 0 ? seo.manual.faqs : customFaqs.length > 0 ? customFaqs : (content?.faqs?.length
     ? content.faqs
-    : [
+    : seo.tpl.faqs.length ? seo.tpl.faqs : [
         { q: `How many ${f.label}s are there in ${P}?`, a: `VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P}.` },
         { q: `Which boards do ${f.label}s in ${P} follow?`, a: `Boards available: ${f.boards.join(", ")}.` },
         ...(f.min
@@ -122,10 +141,22 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
           : []),
       ]);
 
-  const curatedSchools = (curated?.items ?? []).map((it: { school: School }) => it.school).filter(Boolean);
-  const top = (curatedSchools.length > 0 ? curatedSchools : [...list].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)).slice(0, 10);
+  const curatedSchools: School[] = (curated?.items ?? [])
+    .map((it: { school: School }) => it.school)
+    .filter(Boolean);
+
+  // Sirf Top 10 highest-rated schools dikhenge
+  const top: School[] = [...list]
+    .filter((s) => Number(s.rating || 0) > 0)
+    .sort(
+      (a, b) =>
+        Number(b.rating || 0) - Number(a.rating || 0) ||
+        Number(b.reviews || 0) - Number(a.reviews || 0)
+    )
+    .slice(0, 10);
+
   const orderedSchools = curatedSchools.length > 0
-    ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c) => c.id === s.id))]
+    ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c: School) => c.id === s.id))]
     : schools;
 
   const schema = [
@@ -156,13 +187,13 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
       <Navbar />
 
       {/* the real <h1> for Google; the big hero below follows the filters the visitor picks */}
-      <h1 className="sr-only">Best {heading} 2027-28</h1>
+      <h1 className="sr-only">{pageTitle}</h1>
 
       <Suspense fallback={null}>
         <SchoolsHero
           schools={schools}
           initial={{ type: typeKey, [kindKey]: place.name }}
-          heading={`Best ${heading} 2027-28`}
+          heading={pageTitle}
           initialContent={content}
           initialDescription={heroDescription}
         />
@@ -175,22 +206,27 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
         </p>
       )}
 
-      {list.length > 0 && (
+      {list.length > 0 && seo.block("about") && (
         <section className="mx-auto max-w-[1720px] px-4 sm:px-6 pt-10 lg:px-8 xl:px-12">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">About {heading}</h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              Updated for 2027-28 Session
-            </span>
+            <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.aboutHeading || seo.tpl.aboutHeading || `About ${heading}`}</h2>
+            {sessionBadgeText && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                {sessionBadgeText}
+              </span>
+            )}
           </div>
-          <div className="mt-4 max-w-4xl"><ClampedText text={aboutDescription} lines={5} className="leading-8 text-[#4E5A68]" /></div>
+          <div className="mt-4 max-w-4xl">
+            <AboutReadMore text={aboutDescription} previewLength={140} className="leading-8 text-[#4E5A68]" />
+          </div>
         </section>
       )}
 
       {list.length > 0 && (<>
+      {seo.block("highlights") && (
       <section className="mx-auto max-w-[1720px] px-4 sm:px-6 py-10 lg:px-8 xl:px-12">
-        <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">Key highlights of {heading}</h2>
+        <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.highlightsHeading || seo.tpl.highlightsHeading || `Key highlights of ${heading}`}</h2>
         <ul className="mt-5 grid gap-3 sm:grid-cols-2">
           {highlights.map((h: string) => (
             <li key={h} className="flex gap-3 rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD] px-4 py-4 text-[#4E5A68]">
@@ -199,11 +235,13 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
           ))}
         </ul>
       </section>
+      )}
 
+      {top.length > 0 && seo.block("top") && (
       <section className="mx-auto max-w-[1720px] px-4 sm:px-6 pb-10 lg:px-8 xl:px-12">
-        <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">Top {heading}</h2>
+        <h2 className="text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.topHeading || seo.tpl.topHeading || `Top ${heading}`}</h2>
         <ol className="mt-5 grid gap-3 md:grid-cols-2">
-          {top.map((s, i) => (
+          {top.map((s: School, i: number) => (
             <li key={s.id}>
               <Link href={schoolPath(s)} className="flex items-center gap-4 rounded-2xl border border-[#E1E7EE] bg-white p-4 transition hover:border-[#0795DC] hover:shadow-md">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E1F1FA] text-sm font-extrabold text-[#0A5C91]">{i + 1}</span>
@@ -211,7 +249,7 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
                   <span className="block truncate font-extrabold text-[#0B2A47]">{s.name}</span>
                   <span className="block truncate text-sm text-[#707E8F]">{s.area}, {pretty(s.city)} · {BOARD_LABEL[s.board] ?? s.board}{s.fee ? ` · from ${formatFee(s.fee)}` : ""}</span>
                 </span>
-                {s.reviews > 0 && (
+                {Number(s.rating || 0) > 0 && (
                   <span className="flex shrink-0 items-center gap-1 text-sm font-extrabold text-[#C8104F]"><Icon name="star" filled className="h-4 w-4" />{Number(s.rating || 0).toFixed(1)}</span>
                 )}
               </Link>
@@ -219,20 +257,28 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
           ))}
         </ol>
       </section>
+      )}
 
-      <LocationReviews place={P} type={typeKey} schools={list} />
+      {seo.block("reviews") && (
+        <LocationReviews place={P} type={typeKey} schools={list} heading={seo.manual.reviewsHeading || seo.tpl.reviewsHeading || undefined} />
+      )}
 
-      {faqs.length > 0 && (
+      {faqs.length > 0 && seo.block("faqs") && (
         <section className="mx-auto max-w-4xl px-5 pb-12 lg:px-8">
-          <h2 className="mb-6 text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">FAQs about {heading}</h2>
+          <h2 className="mb-6 text-2xl font-extrabold text-[#0B2A47] sm:text-3xl">{seo.manual.faqHeading || seo.tpl.faqHeading || `FAQs about ${heading}`}</h2>
           <FaqList faqs={faqs} />
         </section>
       )}
       </>)}
 
-      {list.length > 0 && (
+      {list.length > 0 && seo.block("sections") && (
         <section className="mx-auto max-w-[1240px] px-4 pb-12 pt-2 sm:px-6">
-          <ScopeSections schools={schools} scope={{ type: typeKey, place: { kind: place.kind, name: place.name } }} showTotal={false} />
+          <ScopeSections
+            schools={schools}
+            scope={{ type: typeKey, place: { kind: place.kind, name: place.name } }}
+            showTotal={false}
+            cfg={{ visible: seo.section, heading: seo.sectionHeading, intro: seo.sectionIntro }}
+          />
         </section>
       )}
 

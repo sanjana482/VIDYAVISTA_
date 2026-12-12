@@ -4,6 +4,7 @@ import Navbar from "../components/Navbar";
 import SchoolsHero from "../components/SchoolsHero";
 import SchoolListing from "../components/SchoolListing";
 import SchoolSkeletonCard from "../components/SchoolSkeletonCard";
+import FeaturedSpotlight from "../components/FeaturedSpotlight";
 
 import ParentGuide from "../components/ParentGuide";
 import ListingBelowSeo from "../components/ListingBelowSeo";

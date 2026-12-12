@@ -34,10 +34,13 @@ export default function LocationReviews({
   place,
   type,
   schools,
+  heading,
 }: {
   place: string;
   type?: string;
   schools: School[];
+  /** replaces "Reviews of Boarding Schools in <place>" (set from the Listing SEO Studio) */
+  heading?: string;
 }) {
   const [liveReviews, setLiveReviews] = useState<LocationReviewItem[]>([]);
   const [helpful, setHelpful] = useState<Record<number, boolean>>({});
@@ -105,7 +108,7 @@ export default function LocationReviews({
       ? `${type.endsWith("s") ? type : `${type}s`}`
       : `${type} Schools`
     : "Schools";
-  const headingTitle = `Reviews of ${typeLabel} in ${place}`;
+  const headingTitle = heading || `Reviews of ${typeLabel} in ${place}`;
 
   const toggleHelpful = (i: number) => {
     setHelpful((prev) => ({ ...prev, [i]: !prev[i] }));

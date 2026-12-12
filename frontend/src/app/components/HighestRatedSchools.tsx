@@ -318,8 +318,9 @@ export default function HighestRatedSchools({
             type="button"
             onClick={handleExploreAll}
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#1E4366] px-6 py-3 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-[#0B2A47]/15 transition hover:-translate-y-0.5 hover:shadow-lg vv-btn"
+          style={buttonStyle(config?.style)}
           >
-            Explore All Schools
+            {config?.buttonText || "Explore All Schools"}
             <Icon name="arrowUpRight" className="h-4 w-4" />
           </button>
         </div>
