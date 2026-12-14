@@ -10,7 +10,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 
 from .cms_pages_admin import INFO_PAGE_META, _legacy_faqs_to_items, _save_page_config, build_default_page_config
-from .email_studio import DEFAULT_EMAIL_TEMPLATES, _broadcast_recipients, _render_str, get_email_templates
+from .email_studio import DEFAULT_EMAIL_TEMPLATES, _broadcast_recipients, _render_str, get_email_templates, send_vidyavista_email
 from .homepage_admin import _get_or_create_homepage, _sync_page_fields
 from .homepage_defaults import merge_homepage_config
 from .listing_seo_admin import _get_registry_page, _get_templates, _school_row_json, _schools_page_json, normalize_listing_url
@@ -390,19 +390,38 @@ def sa_email_broadcast(request):
         _, site_cfg = get_site_settings()
         from_email = (site_cfg.get("emailSettings") or {}).get("fromEmail") or "noreply@vidyavista.in"
         tpl = templates[tpl_key]
-        sent = 0
-        for r in recips:
-            subj = _render_str(tpl.get("subject", ""), r)
-            body = _render_str(tpl.get("body", ""), r)
+        def _send_one_sa(recip):
+            subj = _render_str(tpl.get("subject", ""), recip)
+            body = _render_str(tpl.get("body", ""), recip)
             try:
-                msg = EmailMultiAlternatives(subject=subj, body=body, from_email=from_email, to=[r["email"]])
-                if "<" in body and ">" in body:
-                    msg.attach_alternative(body, "text/html")
-                msg.send(fail_silently=True)
-                sent += 1
-            except Exception:
-                pass
-        return Response({"ok": True, "sent": sent, "total": len(recips)})
+                ok, err = send_vidyavista_email(to_email=recip["email"], subject=subj, html_body=body, from_email=from_email)
+                return ok, err
+            except Exception as exc:
+                return False, str(exc)
+
+        if len(recips) <= 15:
+            from concurrent.futures import ThreadPoolExecutor
+            sent = 0
+            failed = 0
+            last_err = ""
+            with ThreadPoolExecutor(max_workers=5) as ex:
+                for ok, err in ex.map(_send_one_sa, recips):
+                    if ok:
+                        sent += 1
+                    else:
+                        failed += 1
+                        if err:
+                            last_err = err
+            if sent == 0 and failed > 0:
+                return Response({"ok": False, "error": last_err or "Email delivery failed", "sent": 0, "total": len(recips)}, status=500)
+            return Response({"ok": True, "sent": sent, "failed": failed, "total": len(recips)})
+        else:
+            import threading
+            def _bg_sa(items):
+                for item in items:
+                    _send_one_sa(item)
+            threading.Thread(target=_bg_sa, args=(list(recips),), daemon=True).start()
+            return Response({"ok": True, "sent": len(recips), "total": len(recips), "queued": True})
     return Response({"ok": False, "error": "Unsupported action"}, status=400)
 
 

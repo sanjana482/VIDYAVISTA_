@@ -701,7 +701,9 @@ def get_email_templates():
 def _render_str(tpl, ctx):
     out = tpl or ""
     for k, v in (ctx or {}).items():
-        out = out.replace("{" + str(k) + "}", str(v if v is not None else ""))
+        val = str(v if v is not None else "")
+        out = out.replace("{{" + str(k) + "}}", val)
+        out = out.replace("{" + str(k) + "}", val)
     return out
 
 
@@ -851,20 +853,50 @@ def broadcast_studio_view(request):
 
         tpl = templates[tpl_key]
         from_email = es.get("fromEmail") or getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@vidyavista.in")
-        sent = 0
-        for r in recips:
-            subj = _render_str(tpl.get("subject", ""), r)
-            html_body = _render_str(tpl.get("body", ""), r)
+
+        def _send_one(recip):
+            subj = _render_str(tpl.get("subject", ""), recip)
+            html_body = _render_str(tpl.get("body", ""), recip)
             plain_body = strip_tags(re.sub(r"<br\s*/?>|</p>|</div>|</tr>", "\n", html_body))
             try:
-                msg = EmailMultiAlternatives(subject=subj, body=plain_body, from_email=from_email, to=[r["email"]])
-                if "<" in html_body and ">" in html_body:
-                    msg.attach_alternative(html_body, "text/html")
-                msg.send(fail_silently=True)
-                sent += 1
-            except Exception:
-                pass
-        return JsonResponse({"ok": True, "message": f"Broadcast queued/sent to {sent} of {len(recips)} recipients!", "sent": sent, "total": len(recips)})
+                ok, err = send_vidyavista_email(
+                    to_email=recip["email"],
+                    subject=subj,
+                    html_body=html_body,
+                    plain_body=plain_body,
+                    from_email=from_email,
+                )
+                return ok, err
+            except Exception as exc:
+                return False, str(exc)
+
+        if len(recips) <= 15:
+            from concurrent.futures import ThreadPoolExecutor
+            sent = 0
+            failed = 0
+            last_err = ""
+            with ThreadPoolExecutor(max_workers=5) as ex:
+                for ok, err in ex.map(_send_one, recips):
+                    if ok:
+                        sent += 1
+                    else:
+                        failed += 1
+                        if err:
+                            last_err = err
+            if sent == 0 and failed > 0:
+                return JsonResponse(
+                    {"ok": False, "error": f"Could not send emails ({last_err or 'Check Brevo/Resend/SMTP settings on Render'})", "sent": 0, "failed": failed, "total": len(recips)},
+                    status=500,
+                )
+            msg_txt = f"Broadcast sent to {sent} of {len(recips)} recipient(s)!" + (f" ({failed} failed)" if failed else "")
+            return JsonResponse({"ok": True, "message": msg_txt, "sent": sent, "failed": failed, "total": len(recips)})
+        else:
+            import threading
+            def _bg_worker(items):
+                for item in items:
+                    _send_one(item)
+            threading.Thread(target=_bg_worker, args=(list(recips),), daemon=True).start()
+            return JsonResponse({"ok": True, "message": f"Broadcast queued in background for {len(recips)} recipients!", "sent": len(recips), "total": len(recips)})
 
     states = list(School.objects.filter(isActive=True).exclude(state="").values_list("state", flat=True).distinct().order_by("state"))
     cities = list(School.objects.filter(isActive=True).exclude(city="").values_list("city", flat=True).distinct().order_by("city"))
