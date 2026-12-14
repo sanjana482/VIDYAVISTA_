@@ -2,7 +2,11 @@
 // (e.g. http://127.0.0.1:8000/api).
 import { readPreference } from "./preferences";
 
-let rawUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/$/, "");
+const defaultApi =
+  typeof window !== "undefined" && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
+    ? "https://vv-backend-xcpp.onrender.com/api"
+    : "http://localhost:8000/api";
+let rawUrl = (process.env.NEXT_PUBLIC_API_URL || defaultApi).replace(/\/$/, "");
 if (!rawUrl.endsWith("/api")) {
   rawUrl += "/api";
 }

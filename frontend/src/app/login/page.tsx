@@ -190,7 +190,15 @@ function LoginPortalInner() {
       setCaptchaCode(c.captchaCode);
       setCaptchaAnswer("");
     } catch {
-      setCaptchaCode("REFRESH");
+      try {
+        await new Promise((r) => setTimeout(r, 1500));
+        const c = await fetchCaptcha();
+        setCaptchaToken(c.captchaToken);
+        setCaptchaCode(c.captchaCode);
+        setCaptchaAnswer("");
+      } catch {
+        setCaptchaCode("");
+      }
     } finally {
       setCaptchaLoading(false);
     }
