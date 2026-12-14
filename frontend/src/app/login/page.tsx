@@ -131,7 +131,6 @@ function LoginPortalInner() {
   const [showLoginPw, setShowLoginPw] = useState(false);
   const [showParentPw, setShowParentPw] = useState(false);
   const [showSchoolPw, setShowSchoolPw] = useState(false);
-  const searchReqIdRef = useRef(0);
 
   useEffect(() => {
     const sName = searchParams.get("claim_school_name") || searchParams.get("school_name");
@@ -158,27 +157,30 @@ function LoginPortalInner() {
     if (sState) setSchoolState(sState);
   }, [searchParams]);
 
+  const searchReqIdRef = useRef(0);
   useEffect(() => {
-    if (selectedSchoolId || institutionName.trim().length < 2) {
+    const q = institutionName.trim();
+    if (selectedSchoolId || q.length < 2) {
+      searchReqIdRef.current += 1;
       setSearchSuggestions([]);
       setShowSuggestions(false);
       return;
     }
-
+    const reqId = ++searchReqIdRef.current;
     const timer = setTimeout(async () => {
       setSearchingSchools(true);
       try {
-        const res = await portalApi(`/portal/schools-search?q=${encodeURIComponent(institutionName.trim())}`);
-        const list = res.data || [];
+        const res = await portalApi(`/portal/schools-search?q=${encodeURIComponent(q)}`);
+        if (reqId !== searchReqIdRef.current) return;
+        const list = Array.isArray(res.data) ? res.data : [];
         setSearchSuggestions(list);
-        setShowSuggestions(list.length > 0);
+        setShowSuggestions(true);
       } catch {
-        setSearchSuggestions([]);
+        if (reqId === searchReqIdRef.current) setSearchSuggestions([]);
       } finally {
-        setSearchingSchools(false);
+        if (reqId === searchReqIdRef.current) setSearchingSchools(false);
       }
-    }, 250);
-
+    }, 220);
     return () => clearTimeout(timer);
   }, [institutionName, selectedSchoolId]);
 
@@ -190,15 +192,7 @@ function LoginPortalInner() {
       setCaptchaCode(c.captchaCode);
       setCaptchaAnswer("");
     } catch {
-      try {
-        await new Promise((r) => setTimeout(r, 1500));
-        const c = await fetchCaptcha();
-        setCaptchaToken(c.captchaToken);
-        setCaptchaCode(c.captchaCode);
-        setCaptchaAnswer("");
-      } catch {
-        setCaptchaCode("");
-      }
+      setCaptchaCode("REFRESH");
     } finally {
       setCaptchaLoading(false);
     }

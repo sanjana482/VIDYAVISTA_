@@ -425,30 +425,20 @@ export default function SchoolPortalPage() {
 
   const requestActionOtp = async (
     purpose: "school_edit" | "plan_payment" | "school_delete",
-    opts?: { pendingNextStep?: number; pendingPlan?: PortalPlan; deleteSchoolId?: number | null; deleteSchoolName?: string; deleteReason?: string }
+    opts?: { pendingNextStep?: number; pendingPlan?: PortalPlan; deleteSchoolId?: number; deleteSchoolName?: string; deleteReason?: string }
   ) => {
     setActionOtpCode("");
     setActionOtpErr("");
     setActionOtpMsg("");
     setActionOtpModal({
       purpose,
-      title:
-        purpose === "school_edit"
-          ? "Verify Email OTP to Submit School Changes"
-          : purpose === "school_delete"
-          ? "Verify Email OTP to Request School Deletion"
-          : "Verify Email OTP to Unlock Plan Payment",
+      title: purpose === "school_edit" ? "Verify Email OTP to Submit School Changes" : purpose === "school_delete" ? `Verify Email OTP to Request Deletion of ${opts?.deleteSchoolName || "School"}` : "Verify Email OTP to Unlock Plan Payment",
       subtitle:
         purpose === "school_edit"
           ? "For security, enter the 6-digit OTP sent to your official email before your updated school details are sent to Admin for approval."
-          : purpose === "school_delete"
-          ? "Enter the 6-digit OTP sent to your official email. Once verified, your deletion request will be sent to Admin for final approval."
           : `Enter the 6-digit OTP sent to your official email to proceed to payment for ${opts?.pendingPlan?.name || "this plan"}.`,
       pendingNextStep: opts?.pendingNextStep,
       pendingPlan: opts?.pendingPlan,
-      deleteSchoolId: opts?.deleteSchoolId ?? undefined,
-      deleteSchoolName: opts?.deleteSchoolName,
-      deleteReason: opts?.deleteReason,
     });
     setActionOtpSending(true);
     try {
