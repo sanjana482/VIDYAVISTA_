@@ -146,6 +146,15 @@ export function clearPortalSession() {
   window.dispatchEvent(new Event("vv-auth-changed"));
 }
 
+function resolvePortalRequestUrl(path: string): string {
+  const isBrowserNonLocal =
+    typeof window !== "undefined" && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+  if (isBrowserNonLocal) {
+    return `/api/vv-proxy?path=${encodeURIComponent(path)}`;
+  }
+  return `${API_URL}${path}`;
+}
+
 export async function portalApi<T = any>(
   path: string,
   options: RequestInit = {}
@@ -159,16 +168,17 @@ export async function portalApi<T = any>(
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
+  const targetUrl = resolvePortalRequestUrl(path);
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(targetUrl, {
       ...options,
       headers,
       cache: "no-store",
     });
   } catch {
     await new Promise((r) => setTimeout(r, 1500));
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(targetUrl, {
       ...options,
       headers,
       cache: "no-store",
@@ -180,7 +190,11 @@ export async function portalApi<T = any>(
     json = rawText ? JSON.parse(rawText) : {};
   } catch {
     const isHtml = /^\s*<(!doctype|html)/i.test(rawText || "");
-    json = { message: isHtml ? `Server temporary error (${res.status}). Please try again.` : (rawText || "").slice(0, 240) };
+    json = {
+      message: isHtml
+        ? `Server temporary error (${res.status}). Please try again.`
+        : (rawText || "").slice(0, 240),
+    };
   }
   if (!res.ok) {
     const err = new Error(json.message || json.detail || `Request failed (${res.status})`) as Error & {
