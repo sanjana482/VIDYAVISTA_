@@ -130,6 +130,7 @@ JAZZMIN_SETTINGS = {
             {"name": "Site: Banner & Text (Homepage)", "url": "/admin/homepage-content/", "icon": "fas fa-home"},
             {"name": "Site: Email Settings", "url": "/admin/site-studio/?tab=emailSettings", "icon": "fas fa-at"},
             {"name": "Site: Basic (Footer, Tax, Contacts, Social)", "url": "/admin/site-studio/?tab=basicSettings", "icon": "fas fa-sliders-h"},
+            {"name": "Site: View Count Settings", "url": "/admin/view-count-settings/", "icon": "fas fa-eye"},
             {"name": "SEO: Listing SEO Studio", "url": "/admin/listing-seo-studio/", "icon": "fas fa-search-location"},
             {"name": "SEO: Landing Pages Hub", "url": "/admin/seo-landing-hub/", "icon": "fas fa-globe"},
             {"name": "SEO: Top School Page Landing", "url": "/admin/schools/curatedrankingpage/", "icon": "fas fa-trophy"},

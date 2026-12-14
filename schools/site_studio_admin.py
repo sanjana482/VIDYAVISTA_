@@ -211,3 +211,47 @@ def site_studio_view(request):
         "initial_tab": (request.GET.get("tab") or "siteIdentity").strip(),
     }
     return render(request, "admin/schools/site_studio.html", context)
+
+
+def view_count_settings_view(request):
+    from django.utils import timezone
+
+    page, _ = CMSPage.objects.get_or_create(
+        slug="view-count-settings",
+        defaults={
+            "title": "View Count Settings",
+            "category": "explore",
+            "sections": {"ip_daily_limit": 5, "updated_by": "", "updated_at": ""},
+            "is_published": True,
+        },
+    )
+    data = dict(page.sections) if isinstance(page.sections, dict) else {"ip_daily_limit": 5}
+    saved = False
+    error = ""
+
+    if request.method == "POST":
+        raw = (request.POST.get("ip_daily_limit") or "").strip()
+        try:
+            val = int(raw)
+            if val < 1 or val > 1000:
+                raise ValueError("Out of range")
+            data["ip_daily_limit"] = val
+            data["updated_by"] = getattr(request.user, "email", "") or getattr(request.user, "username", "admin")
+            data["updated_at"] = timezone.now().strftime("%Y-%m-%d %H:%M UTC")
+            page.sections = data
+            page.is_published = True
+            page.save()
+            saved = True
+        except Exception:
+            error = "Please enter a whole number between 1 and 1000."
+
+    context = {
+        **admin.site.each_context(request),
+        "title": "View Count Settings",
+        "ip_daily_limit": int(data.get("ip_daily_limit") or 5),
+        "updated_at": data.get("updated_at") or "",
+        "updated_by": data.get("updated_by") or "",
+        "saved": saved,
+        "error": error,
+    }
+    return render(request, "admin/schools/view_count_settings.html", context)
