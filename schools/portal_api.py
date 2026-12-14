@@ -670,7 +670,19 @@ def register_parent(request):
         from .email_studio import send_templated_email
         from .superadmin_api import record_portal_password
         record_portal_password(email, d.get("password") or "")
+        from .email_studio import send_admin_notification
         send_templated_email("parent_registration", email, {"name": parent_name or "Parent"})
+        send_admin_notification(
+            "admin_new_registration",
+            {
+                "role": "Parent / Student",
+                "name": parent_name or "Parent",
+                "school_name": f"Looking for {looking_for_class or 'Admissions'} ({admission_type})",
+                "user_email": email,
+                "mobile": mobile or "",
+                "city_state": preferred_city or "India",
+            },
+        )
     except Exception:
         pass
 
@@ -785,10 +797,22 @@ def register_school(request):
     try:
         from .email_studio import send_templated_email
         if email:
+            from .email_studio import send_admin_notification
             send_templated_email(
                 "school_registration",
                 email,
                 {"name": contact_person or "School Partner", "school_name": final_inst_name},
+            )
+            send_admin_notification(
+                "admin_new_registration",
+                {
+                    "role": "School Owner",
+                    "name": contact_person or "School Partner",
+                    "school_name": final_inst_name,
+                    "user_email": email,
+                    "mobile": mobile or "",
+                    "city_state": ", ".join([x for x in (final_city, final_state) if x]) or "India",
+                },
             )
     except Exception:
         pass
@@ -1080,6 +1104,30 @@ def approve_school_edits(sa: SchoolAccount, admin_user=None):
         sa.edit_approval_status = "approved"
         sa.save(update_fields=["edit_approval_status"])
         return sa
+    if isinstance(d, dict) and d.get("_delete_request"):
+        del_info = d.get("_delete_request") or {}
+        target_pk = del_info.get("school_pk")
+        del_name = del_info.get("school_name") or (sa.school.name if sa.school else sa.institution_name) or "School"
+        target_s = School.objects.filter(pk=target_pk).first() if target_pk else sa.school
+        with transaction.atomic():
+            if target_s:
+                if sa.school_id == target_s.pk:
+                    sa.school = None
+                    sa.school_link_status = "none"
+                if sa.requested_school_id == target_s.pk:
+                    sa.requested_school = None
+                sa.branch_claims.filter(school=target_s).delete()
+                target_s.delete()
+            sa.pending_edit_data = {}
+            sa.edit_approval_status = "approved"
+            sa.save()
+        try:
+            from .email_studio import send_templated_email
+            if sa.email:
+                send_templated_email("school_deleted_approved", sa.email, {"name": sa.contact_person or "School Partner", "school_name": del_name})
+        except Exception:
+            pass
+        return sa
 
     s = sa.school
     with transaction.atomic():
@@ -1251,9 +1299,34 @@ def school_request_claim_or_new(request):
         sa.school_link_status = "pending_claim"
         sa.rejection_reason = ""
         sa.save()
+        try:
+            from .email_studio import send_templated_email, send_admin_notification
+            send_templated_email(
+                "owner_action_verified",
+                sa.email,
+                {
+                    "name": sa.contact_person or "School Partner",
+                    "action_label": "School Claim Request",
+                    "school_name": target.name,
+                    "summary_text": f"Your claim request for <strong>{target.name}</strong> has been verified and forwarded to Admin for approval.",
+                },
+            )
+            send_admin_notification(
+                "admin_school_claim_or_add",
+                {
+                    "action_label": "School Claim Request",
+                    "owner_name": sa.contact_person or sa.email,
+                    "owner_email": sa.email,
+                    "school_name": target.name,
+                    "city_state": ", ".join([x for x in (target.city, target.state) if x]) or "India",
+                    "details": proof or "Existing listing claim",
+                },
+            )
+        except Exception:
+            pass
         return Response({
             "ok": True,
-            "message": f"Your claim request for '{target.name}' has been submitted for Admin approval.",
+            "message": f"OTP verified! Your claim request for '{target.name}' has been submitted for Admin approval.",
             "schoolLinkStatus": sa.school_link_status,
         })
 
@@ -1294,9 +1367,34 @@ def school_request_claim_or_new(request):
     sa.school_link_status = "pending_new"
     sa.rejection_reason = ""
     sa.save()
+    try:
+        from .email_studio import send_templated_email, send_admin_notification
+        send_templated_email(
+            "owner_action_verified",
+            sa.email,
+            {
+                "name": sa.contact_person or "School Partner",
+                "action_label": "Add New School",
+                "school_name": name,
+                "summary_text": f"Your new school submission <strong>{name}</strong> ({city}) has been verified and forwarded to Admin for approval.",
+            },
+        )
+        send_admin_notification(
+            "admin_school_claim_or_add",
+            {
+                "action_label": "New School Submission",
+                "owner_name": sa.contact_person or sa.email,
+                "owner_email": sa.email,
+                "school_name": name,
+                "city_state": ", ".join([x for x in (city, state) if x]) or "India",
+                "details": f"Board: {board}, Type: {stype}, Affiliation: {affiliation_no or 'N/A'}",
+            },
+        )
+    except Exception:
+        pass
     return Response({
         "ok": True,
-        "message": f"Your new school submission '{name}' has been sent to Admin for approval.",
+        "message": f"OTP verified! Your new school submission '{name}' has been sent to Admin for approval.",
         "schoolLinkStatus": sa.school_link_status,
     })
 
@@ -1747,6 +1845,12 @@ def school_save_profile(request):
         return _err("Your Owner Profile is pending Admin approval. Once approved, you can manage school details.", status=403)
 
     d = request.data
+    otp_code = str(d.get("otpCode") or d.get("otp") or "").strip()
+    if not otp_code:
+        return _err("Email OTP verification is required before saving school edits.", 400, code="OTP_REQUIRED")
+    ok_otp, otp_err = _verify_owner_action_otp(sa.email, "school_edit", otp_code, consume=True)
+    if not ok_otp:
+        return _err(otp_err, 400, code="INVALID_OTP")
     draft = dict(sa.pending_edit_data or {})
 
     allowed_keys = (
@@ -1780,10 +1884,35 @@ def school_save_profile(request):
     sa.edit_submitted_at = timezone.now()
     sa.edit_rejection_reason = ""
     sa.save()
-
+    try:
+        from .email_studio import send_templated_email, send_admin_notification
+        diff_html, changed_cnt = _build_vv_diff_html(sa.school, draft)
+        s_name = (sa.school.name if sa.school else "") or sa.institution_name or "Your School"
+        send_templated_email(
+            "owner_action_verified",
+            sa.email,
+            {
+                "name": sa.contact_person or "School Partner",
+                "action_label": "School Details Update",
+                "school_name": s_name,
+                "summary_text": f"Your {changed_cnt} school profile change(s) for <strong>{s_name}</strong> have been verified and submitted for Admin approval.",
+            },
+        )
+        send_admin_notification(
+            "admin_school_edit_request",
+            {
+                "owner_name": sa.contact_person or sa.email,
+                "owner_email": sa.email,
+                "school_name": s_name,
+                "changed_count": str(changed_cnt),
+                "diff_html": diff_html,
+            },
+        )
+    except Exception:
+        pass
     return Response({
         "ok": True,
-        "message": "Your school profile changes have been saved and submitted for Admin approval. They will appear on the public website once approved.",
+        "message": "OTP verified! Your school profile changes have been submitted for Admin approval.",
         "editApprovalStatus": sa.edit_approval_status,
         "profileCompletion": sa.profile_completion,
     })
@@ -1851,6 +1980,21 @@ def school_subscribe_plan(request):
             status="active",
         )
 
+    try:
+        from .email_studio import send_admin_notification
+        send_admin_notification(
+            "admin_plan_purchase",
+            {
+                "owner_name": sa.contact_person or sa.email,
+                "owner_email": sa.email,
+                "school_name": sa.school.name if sa.school else sa.institution_name,
+                "plan_name": plan.name,
+                "amount": f"INR {max(0, (plan.price or 0) - discount)}",
+                "payment_mode": payment_mode,
+            },
+        )
+    except Exception:
+        pass
     return Response({
         "ok": True,
         "message": f"{plan.name} activated! +{plan.leads_included} Lead Credits added to your account.",
@@ -2178,6 +2322,12 @@ def school_claim_branch(request):
     sa = _get_school_account(request)
     if not sa or sa.status != "approved":
         return _err("Approved school owner account required.", status=403)
+    otp_code = str(request.data.get("otpCode") or request.data.get("otp") or "").strip()
+    if not otp_code:
+        return _err("Email OTP verification is required before claiming a branch.", 400, code="OTP_REQUIRED")
+    ok_otp, otp_err = _verify_owner_action_otp(sa.email, "school_claim", otp_code, consume=True)
+    if not ok_otp:
+        return _err(otp_err, 400, code="INVALID_OTP")
     target_id = request.data.get("schoolId")
     proof = str(request.data.get("proof") or "").strip()
     if not target_id:
@@ -2270,7 +2420,7 @@ def school_request_delete(request):
     School Owner requests deletion of their registered school listing.
     Requires 6-digit Email OTP verification (`purpose="school_delete"`) AND Admin approval before actual deletion.
     """
-    sa = _get_school_account(request.user)
+    sa = _get_school_account(request)
     if not sa:
         return _err("School account not found.", 404)
     if sa.status != "approved":
@@ -2323,7 +2473,17 @@ def school_request_delete(request):
     sa.save(update_fields=["pending_edit_data", "edit_approval_status"])
 
     try:
-        from .email_studio import send_admin_notification, get_email_routing
+        from .email_studio import send_templated_email, send_admin_notification
+        send_templated_email(
+            "owner_action_verified",
+            sa.email,
+            {
+                "name": sa.contact_person or "School Partner",
+                "action_label": "School Deletion Request",
+                "school_name": target_school.name,
+                "summary_text": f"Your deletion request for <strong>{target_school.name}</strong> has been verified and sent to Admin for approval.",
+            },
+        )
         send_admin_notification(
             "admin_school_delete_request",
             {
@@ -2344,3 +2504,161 @@ def school_request_delete(request):
         "deletePending": True,
         "schoolName": target_school.name,
     })
+
+
+# =============================================================================
+# VV_WORKFLOW_V4_ACTION_OTP: 6-digit OTP Engine for Add / Claim / Edit / Delete / Payment
+# =============================================================================
+_VV_ACTION_LABELS = {
+    "school_edit": "Edit School Details",
+    "school_delete": "Delete School Listing",
+    "school_add": "Add New School",
+    "school_claim": "Claim School / Branch",
+    "plan_payment": "Unlock Plan Payment",
+}
+
+
+def _verify_owner_action_otp(email: str, purpose: str, otp_code: str = "", consume: bool = True):
+    clean_email = (email or "").strip().lower()
+    clean_code = "".join(ch for ch in str(otp_code or "") if ch.isdigit())
+    if len(clean_code) != 6:
+        return False, "Please enter the 6-digit verification OTP sent to your email."
+    otp_obj = (
+        EmailOTP.objects.filter(
+            email__iexact=clean_email,
+            purpose=purpose,
+            expires_at__gt=timezone.now(),
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if not otp_obj:
+        return False, "OTP expired or not found. Please click Resend OTP."
+    if otp_obj.code != clean_code:
+        return False, "Invalid 6-digit OTP code. Please check your email and try again."
+    if consume:
+        otp_obj.is_verified = True
+        otp_obj.expires_at = timezone.now()
+        otp_obj.save(update_fields=["is_verified", "expires_at"])
+    else:
+        otp_obj.is_verified = True
+        otp_obj.save(update_fields=["is_verified"])
+    return True, ""
+
+
+def _build_vv_diff_html(school, new_data: dict):
+    import html as _html
+    fields = [
+        ("name", "School Name", "name"),
+        ("city", "City", "city"),
+        ("state", "State", "state"),
+        ("area", "Area", "area"),
+        ("address", "Address", "address"),
+        ("board", "Board", "board"),
+        ("type", "Type", "type"),
+        ("phone", "Phone", "phone"),
+        ("email", "Email", "email"),
+        ("website", "Website", "website"),
+        ("feeMin", "Min Fee", "feeMin"),
+        ("feeMax", "Max Fee", "feeMax"),
+        ("about", "About", "about"),
+    ]
+    rows = []
+    for key, label, attr in fields:
+        if key not in (new_data or {}):
+            continue
+        new_val = str(new_data.get(key) or "").strip()
+        old_val = str(getattr(school, attr, "") or "").strip() if school else ""
+        if new_val != old_val:
+            rows.append(
+                f'<tr><td style="padding:8px 10px;border:1px solid #e2e8f0;font-weight:700;">{_html.escape(label)}</td>'
+                f'<td style="padding:8px 10px;border:1px solid #e2e8f0;color:#64748b;">{_html.escape(old_val[:120] or "—")}</td>'
+                f'<td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0B2A47;font-weight:700;">{_html.escape(new_val[:120] or "—")}</td></tr>'
+            )
+    if not rows:
+        return "<p>School profile details updated.</p>", 1
+    table = (
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;margin:12px 0;">'
+        '<thead><tr style="background:#F0F7FF;">'
+        '<th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;">Field</th>'
+        '<th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;">Previous</th>'
+        '<th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;">New Value</th>'
+        '</tr></thead><tbody>' + "".join(rows) + '</tbody></table>'
+    )
+    return table, len(rows)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def school_send_action_otp(request):
+    """Send 6-digit Email OTP to logged-in School Owner for Add, Claim, Edit, Delete, or Plan Payment."""
+    import random as _rand
+    sa = _get_school_account(request)
+    if not sa:
+        return _err("School owner account not found.", status=403)
+    purpose = str(request.data.get("purpose") or "school_edit").strip().lower()
+    if purpose not in _VV_ACTION_LABELS:
+        purpose = "school_edit"
+    email = (sa.email or (request.user.email if request.user else "") or "").strip().lower()
+    if not email or "@" not in email:
+        return _err("No official email address linked to your account.", status=400)
+    code = f"{_rand.randint(100000, 999999)}"
+    EmailOTP.objects.filter(email__iexact=email, purpose=purpose, is_verified=False).delete()
+    EmailOTP.objects.create(
+        email=email,
+        code=code,
+        purpose=purpose,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+    action_label = _VV_ACTION_LABELS[purpose]
+    school_name = (
+        str(request.data.get("schoolName") or "").strip()
+        or (sa.school.name if sa.school else "")
+        or sa.institution_name
+        or "Your School"
+    )
+    ok = False
+    try:
+        from .email_studio import send_templated_email
+        ok = send_templated_email(
+            "action_otp",
+            email,
+            {
+                "name": sa.contact_person or "School Partner",
+                "school_name": school_name,
+                "action_label": action_label,
+                "otp_code": code,
+            },
+        )
+    except Exception:
+        ok = False
+    u, dom = email.split("@", 1)
+    masked = f"{u[:2]}***@{dom}" if len(u) > 2 else f"***@{dom}"
+    resp = {
+        "ok": True,
+        "emailSent": bool(ok),
+        "maskedEmail": masked,
+        "message": f"6-digit verification OTP sent to {masked} for {action_label}.",
+    }
+    if not ok and getattr(settings, "DEBUG", False):
+        resp["devOtpPreview"] = code
+        resp["message"] = f"Verification OTP generated for {masked} (Local Dev Code: {code})."
+    return Response(resp)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def school_verify_action_otp(request):
+    """Verify 6-digit OTP for Plan Payment unlock (or pre-verification)."""
+    sa = _get_school_account(request)
+    if not sa:
+        return _err("School owner account not found.", status=403)
+    purpose = str(request.data.get("purpose") or "plan_payment").strip().lower()
+    if purpose not in _VV_ACTION_LABELS:
+        purpose = "plan_payment"
+    otp_code = str(request.data.get("otpCode") or request.data.get("otp") or "").strip()
+    email = (sa.email or (request.user.email if request.user else "") or "").strip().lower()
+    ok, err = _verify_owner_action_otp(email, purpose, otp_code=otp_code, consume=False)
+    if not ok:
+        return _err(err, status=400)
+    return Response({"ok": True, "verified": True, "message": "OTP verified successfully."})

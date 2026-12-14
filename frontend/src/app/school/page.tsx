@@ -136,7 +136,7 @@ export default function SchoolPortalPage() {
   const [checkoutPlan, setCheckoutPlan] = useState<PortalPlan | null>(null);
   const [verifiedPlanOtp, setVerifiedPlanOtp] = useState<string>("");
   const [actionOtpModal, setActionOtpModal] = useState<{
-    purpose: "school_edit" | "plan_payment" | "school_delete";
+    purpose: "school_edit" | "plan_payment" | "school_delete" | "school_add" | "school_claim";
     title: string;
     subtitle: string;
     pendingNextStep?: number;
@@ -144,6 +144,8 @@ export default function SchoolPortalPage() {
     deleteSchoolId?: number;
     deleteSchoolName?: string;
     deleteReason?: string;
+    pendingSchoolPayload?: any;
+    pendingBranchPayload?: { schoolId: number; proof: string; schoolName: string };
   } | null>(null);
   const [deleteReasonModal, setDeleteReasonModal] = useState<{ schoolId: number; schoolName: string; reason: string } | null>(null);
   const [actionOtpCode, setActionOtpCode] = useState("");
@@ -361,32 +363,24 @@ export default function SchoolPortalPage() {
       setError("Please search and select an existing school from the list first.");
       return;
     }
-    setSubmittingSchoolReq(true);
     setError("");
-    try {
-      const payload =
-        setupMode === "claim"
-          ? {
-              mode: "claim",
-              schoolId: selectedClaimSchool.schoolId,
-              claimProof: claimProofText,
-            }
-          : {
-              mode: "new",
-              ...newSchoolForm,
-            };
-      const res = await portalApi("/portal/school/request-school", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      showToast(res.message || "Request submitted for Administrator approval.");
-      await loadDashboard();
-      setTab("dashboard");
-    } catch (err: any) {
-      setError(err.message || "Could not submit school request.");
-    } finally {
-      setSubmittingSchoolReq(false);
-    }
+    const payload =
+      setupMode === "claim"
+        ? {
+            mode: "claim",
+            schoolId: selectedClaimSchool.schoolId,
+            claimProof: claimProofText,
+            schoolName: selectedClaimSchool.name,
+          }
+        : {
+            mode: "new",
+            ...newSchoolForm,
+            schoolName: newSchoolForm.name,
+          };
+    await requestActionOtp(setupMode === "claim" ? "school_claim" : "school_add", {
+      pendingSchoolPayload: payload,
+      deleteSchoolName: payload.schoolName || "School",
+    });
   };
 
   const handleUnlockLead = async (lead: SchoolLead) => {
@@ -424,27 +418,58 @@ export default function SchoolPortalPage() {
   };
 
   const requestActionOtp = async (
-    purpose: "school_edit" | "plan_payment" | "school_delete",
-    opts?: { pendingNextStep?: number; pendingPlan?: PortalPlan; deleteSchoolId?: number; deleteSchoolName?: string; deleteReason?: string }
+    purpose: "school_edit" | "plan_payment" | "school_delete" | "school_add" | "school_claim",
+    opts?: {
+      pendingNextStep?: number;
+      pendingPlan?: PortalPlan;
+      deleteSchoolId?: number;
+      deleteSchoolName?: string;
+      deleteReason?: string;
+      pendingSchoolPayload?: any;
+      pendingBranchPayload?: { schoolId: number; proof: string; schoolName: string };
+    }
   ) => {
     setActionOtpCode("");
     setActionOtpErr("");
     setActionOtpMsg("");
+    const targetName = opts?.deleteSchoolName || opts?.pendingSchoolPayload?.schoolName || opts?.pendingBranchPayload?.schoolName || school?.name || "School";
+    const modalTitle =
+      purpose === "school_edit"
+        ? "Verify Email OTP to Submit School Changes"
+        : purpose === "school_delete"
+        ? `Verify Email OTP to Request Deletion of ${targetName}`
+        : purpose === "school_add"
+        ? `Verify Email OTP to Add ${targetName}`
+        : purpose === "school_claim"
+        ? `Verify Email OTP to Claim ${targetName}`
+        : "Verify Email OTP to Unlock Plan Payment";
+    const modalSubtitle =
+      purpose === "school_edit"
+        ? "Enter the 6-digit OTP sent to your official email. Once verified, your edited school details will be emailed to Admin for approval."
+        : purpose === "school_delete"
+        ? `Enter the 6-digit OTP sent to your official email. Once verified, you will receive a confirmation email and your deletion request for ${targetName} will be sent to Admin for approval.`
+        : purpose === "school_add"
+        ? `Enter the 6-digit OTP sent to your official email. Once verified, you will receive a verification email and ${targetName} will be submitted to Admin for approval.`
+        : purpose === "school_claim"
+        ? `Enter the 6-digit OTP sent to your official email. Once verified, your claim request for ${targetName} will be emailed to Admin for approval.`
+        : `Enter the 6-digit OTP sent to your official email to unlock payment for ${opts?.pendingPlan?.name || "this plan"}.`;
     setActionOtpModal({
       purpose,
-      title: purpose === "school_edit" ? "Verify Email OTP to Submit School Changes" : purpose === "school_delete" ? `Verify Email OTP to Request Deletion of ${opts?.deleteSchoolName || "School"}` : "Verify Email OTP to Unlock Plan Payment",
-      subtitle:
-        purpose === "school_edit"
-          ? "For security, enter the 6-digit OTP sent to your official email before your updated school details are sent to Admin for approval."
-          : `Enter the 6-digit OTP sent to your official email to proceed to payment for ${opts?.pendingPlan?.name || "this plan"}.`,
+      title: modalTitle,
+      subtitle: modalSubtitle,
       pendingNextStep: opts?.pendingNextStep,
       pendingPlan: opts?.pendingPlan,
+      deleteSchoolId: opts?.deleteSchoolId,
+      deleteSchoolName: opts?.deleteSchoolName,
+      deleteReason: opts?.deleteReason,
+      pendingSchoolPayload: opts?.pendingSchoolPayload,
+      pendingBranchPayload: opts?.pendingBranchPayload,
     });
     setActionOtpSending(true);
     try {
       const res = await portalApi<{ ok: boolean; message: string }>("/portal/school/action-otp/send", {
         method: "POST",
-        body: JSON.stringify({ purpose }),
+        body: JSON.stringify({ purpose, schoolName: targetName }),
       });
       setActionOtpMsg(res.message || "6-digit OTP sent to your registered email.");
     } catch (err: any) {
@@ -491,6 +516,35 @@ export default function SchoolPortalPage() {
         showToast(res.message || "OTP verified! School deletion request sent to Admin for approval.");
         setActionOtpModal(null);
         await loadDashboard();
+      } else if (actionOtpModal.purpose === "school_add" || actionOtpModal.purpose === "school_claim") {
+        if (actionOtpModal.pendingBranchPayload) {
+          setBranchSubmitting(true);
+          const res = await portalApi<{ message: string }>("/portal/school/claim-branch", {
+            method: "POST",
+            body: JSON.stringify({
+              schoolId: actionOtpModal.pendingBranchPayload.schoolId,
+              proof: actionOtpModal.pendingBranchPayload.proof,
+              otpCode: clean,
+            }),
+          });
+          showToast(res.message || "OTP verified! Branch claim submitted for Admin approval.");
+          setSelectedBranchToClaim(null);
+          setBranchProofText("");
+          setBranchSearchQuery("");
+          setBranchSearchResults([]);
+          setActionOtpModal(null);
+          await loadDashboard();
+        } else {
+          setSubmittingSchoolReq(true);
+          const res = await portalApi("/portal/school/request-school", {
+            method: "POST",
+            body: JSON.stringify({ ...(actionOtpModal.pendingSchoolPayload || {}), otpCode: clean }),
+          });
+          showToast(res.message || "OTP verified! School request submitted for Admin approval.");
+          setActionOtpModal(null);
+          await loadDashboard();
+          setTab("dashboard");
+        }
       } else {
         await portalApi("/portal/school/action-otp/verify", {
           method: "POST",
@@ -510,6 +564,8 @@ export default function SchoolPortalPage() {
     } finally {
       setActionOtpVerifying(false);
       setSavingProfile(false);
+      setSubmittingSchoolReq(false);
+      setBranchSubmitting(false);
     }
   };
 
@@ -611,27 +667,15 @@ export default function SchoolPortalPage() {
       setError("Please choose a school to link as a branch.");
       return;
     }
-    setBranchSubmitting(true);
-    try {
-      const res = await portalApi<{ message: string }>("/portal/school/claim-branch", {
-        method: "POST",
-        body: JSON.stringify({
-          schoolId: selectedBranchToClaim.schoolId || selectedBranchToClaim.id,
-          proof: branchProofText.trim(),
-        }),
-      });
-      showToast(res.message);
-      setShowBranchModal(false);
-      setSelectedBranchToClaim(null);
-      setBranchProofText("");
-      setBranchSearchQuery("");
-      setBranchSearchResults([]);
-      loadDashboard();
-    } catch (err: any) {
-      setError(err.message || "Failed to submit branch claim.");
-    } finally {
-      setBranchSubmitting(false);
-    }
+    setShowBranchModal(false);
+    await requestActionOtp("school_claim", {
+      pendingBranchPayload: {
+        schoolId: selectedBranchToClaim.schoolId || selectedBranchToClaim.id,
+        proof: branchProofText.trim(),
+        schoolName: selectedBranchToClaim.name || "Branch School",
+      },
+      deleteSchoolName: selectedBranchToClaim.name || "Branch School",
+    });
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -3441,7 +3485,7 @@ export default function SchoolPortalPage() {
                 <button
                   type="button"
                   disabled={actionOtpSending}
-                  onClick={() => requestActionOtp(actionOtpModal.purpose, { pendingNextStep: actionOtpModal.pendingNextStep, pendingPlan: actionOtpModal.pendingPlan, deleteSchoolId: actionOtpModal.deleteSchoolId, deleteSchoolName: actionOtpModal.deleteSchoolName, deleteReason: actionOtpModal.deleteReason })}
+                  onClick={() => requestActionOtp(actionOtpModal.purpose, { pendingNextStep: actionOtpModal.pendingNextStep, pendingPlan: actionOtpModal.pendingPlan, deleteSchoolId: actionOtpModal.deleteSchoolId, deleteSchoolName: actionOtpModal.deleteSchoolName, deleteReason: actionOtpModal.deleteReason, pendingSchoolPayload: actionOtpModal.pendingSchoolPayload, pendingBranchPayload: actionOtpModal.pendingBranchPayload })}
                   className="font-bold text-[#0A5C91] hover:underline disabled:opacity-50"
                 >
                   {actionOtpSending ? "Sending..." : "Resend OTP"}
@@ -3457,6 +3501,12 @@ export default function SchoolPortalPage() {
                   ? "Verifying..."
                   : actionOtpModal.purpose === "school_edit"
                   ? "Verify OTP & Submit Changes to Admin"
+                  : actionOtpModal.purpose === "school_delete"
+                  ? "Verify OTP & Request School Deletion"
+                  : actionOtpModal.purpose === "school_add"
+                  ? "Verify OTP & Submit New School"
+                  : actionOtpModal.purpose === "school_claim"
+                  ? "Verify OTP & Submit School Claim"
                   : "Verify OTP & Open Payment"}
               </button>
             </form>

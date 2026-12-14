@@ -880,3 +880,371 @@ def broadcast_studio_view(request):
         "email_settings_json": json.dumps(es),
     }
     return render(request, "admin/schools/broadcast_studio.html", context)
+
+
+# =============================================================================
+# VV_WORKFLOW_V4_EMAIL_ENGINE: Dynamic Admin/Lead routing, Logo, SiteURL & Templates
+# =============================================================================
+_VV_DEFAULT_ADMIN_EMAIL = "vidyavistaofficial@gmail.com"
+_VV_PLACEHOLDER_EMAILS = {"", "hello@vidyavista.in", "leads@vidyavista.in", "admin@vidyavista.in", "noreply@vidyavista.in"}
+
+
+def get_email_routing():
+    """Dynamically reads From Email, Admin/To Email, Lead Email, Logo URL & Site URL from Admin Site Settings."""
+    _, site_cfg = get_site_settings()
+    es = site_cfg.get("emailSettings") or {}
+    basic = site_cfg.get("basicSettings") or {}
+    ident = site_cfg.get("siteIdentity") or {}
+
+    raw_to = str(es.get("toEmail") or es.get("adminEmail") or "").strip()
+    if raw_to.lower() in _VV_PLACEHOLDER_EMAILS:
+        raw_to = (_os_mod.environ.get("ADMIN_NOTIFICATION_EMAIL") or _VV_DEFAULT_ADMIN_EMAIL).strip()
+
+    raw_lead = str(es.get("leadEmail") or "").strip()
+    if raw_lead.lower() in _VV_PLACEHOLDER_EMAILS:
+        raw_lead = raw_to
+
+    raw_from = str(es.get("fromEmail") or "").strip()
+    if not raw_from:
+        raw_from = (
+            _os_mod.environ.get("DEFAULT_FROM_EMAIL")
+            or _os_mod.environ.get("EMAIL_HOST_USER")
+            or getattr(settings, "DEFAULT_FROM_EMAIL", "")
+            or "noreply@vidyavista.in"
+        ).strip()
+
+    raw_site = str(
+        basic.get("siteUrl")
+        or es.get("siteUrl")
+        or _os_mod.environ.get("FRONTEND_URL")
+        or _os_mod.environ.get("SITE_URL")
+        or "https://vidyavista-delta.vercel.app"
+    ).strip().rstrip("/")
+    if not raw_site.startswith(("http://", "https://")):
+        raw_site = "https://vidyavista-delta.vercel.app"
+
+    raw_logo = str(es.get("logoUrl") or ident.get("logoUrl") or "").strip()
+    if raw_logo and not raw_logo.startswith(("http://", "https://", "data:")):
+        if raw_logo.startswith("/"):
+            raw_logo = f"{raw_site}{raw_logo}"
+        else:
+            raw_logo = ""
+
+    return {
+        "from_email": raw_from,
+        "to_email": raw_to,
+        "admin_email": raw_to,
+        "lead_email": raw_lead,
+        "site_url": raw_site,
+        "login_url": f"{raw_site}/login",
+        "dashboard_url": f"{raw_site}/school",
+        "admin_url": f"{raw_site}/admin/",
+        "logo_url": raw_logo,
+    }
+
+
+def _vv_apply_logo_and_site_url(html_body: str, routing: dict) -> str:
+    if not html_body:
+        return html_body
+    site_url = routing.get("site_url") or "https://vidyavista-delta.vercel.app"
+    host_display = re.sub(r"^https?://", "", site_url).rstrip("/")
+    out = str(html_body)
+    out = out.replace("https://vidyavista.vercel.app", site_url)
+    out = out.replace("http://vidyavista.vercel.app", site_url)
+    out = out.replace("https://vidyavista.in", site_url)
+    out = out.replace("vidyavista.vercel.app", host_display)
+    logo_url = (routing.get("logo_url") or "").strip()
+    if logo_url and logo_url not in out:
+        logo_img = (
+            f'<div style="margin:0 0 10px;">'
+            f'<img src="{logo_url}" alt="VidyaVista" style="max-height:42px;max-width:190px;object-fit:contain;display:block;border-radius:6px;" />'
+            f'</div>'
+        )
+        if '<div style="margin-top:12px;font-size:23px;font-weight:800;color:#ffffff;' in out:
+            out = out.replace(
+                '<div style="margin-top:12px;font-size:23px;font-weight:800;color:#ffffff;',
+                logo_img + '<div style="margin-top:6px;font-size:20px;font-weight:800;color:#ffffff;',
+                1,
+            )
+    return out
+
+
+_VV_V4_EXTRA_TEMPLATES = {
+    "action_otp": {
+        "name": "Action Security OTP (Add / Claim / Edit / Delete / Payment)",
+        "event": "Triggered when a School Owner requests OTP for Add, Claim, Edit, Delete, or Plan Payment",
+        "recipient": "School Owner",
+        "subject": "Verification Code {otp_code} — {action_label} | VidyaVista",
+        "body": render_vv_branded_email(
+            "Security OTP",
+            "Verify Your Action: {action_label}",
+            "Hello {name},",
+            [
+                "You requested to <strong>{action_label}</strong> for <strong>{school_name}</strong> on VidyaVista.",
+                "Enter this 6-digit verification code to confirm:",
+                '<div style="margin:20px 0;text-align:center;"><span style="display:inline-block;padding:14px 32px;background:#F0F7FF;border:2px dashed #0A5C91;border-radius:14px;font-size:32px;font-weight:900;letter-spacing:10px;color:#0B2A47;">{otp_code}</span></div>',
+            ],
+            highlights=[("Action", "{action_label}"), ("School", "{school_name}"), ("Valid For", "10 Minutes")],
+            accent="#0A5C91",
+            note="If you did not request this action, please ignore this email and secure your account.",
+        ),
+        "enabled": True,
+    },
+    "owner_action_verified": {
+        "name": "Owner Action Verified Successfully (Confirmation)",
+        "event": "Sent to School Owner right after OTP verification succeeds for Add, Claim, Edit, or Delete",
+        "recipient": "School Owner",
+        "subject": "Verification Successful — {action_label} Submitted | VidyaVista",
+        "body": render_vv_branded_email(
+            "Verified & Submitted",
+            "Verification Successful!",
+            "Hello {name},",
+            [
+                "Your email OTP verification for <strong>{action_label}</strong> (<strong>{school_name}</strong>) was completed successfully.",
+                "{summary_text}",
+                "Our Administrator team has been notified and will review your request shortly. You will receive another email once approved.",
+            ],
+            highlights=[
+                ("Action", "{action_label}"),
+                ("School", "{school_name}"),
+                ("Status", "Verified — Pending Admin Approval"),
+            ],
+            cta_label="Open School Dashboard",
+            cta_url="{dashboard_url}",
+            accent="#059669",
+        ),
+        "enabled": True,
+    },
+    "admin_new_registration": {
+        "name": "Admin Alert: New User / School Owner Registration",
+        "event": "Sent to Admin Email when a School Owner or Parent registers",
+        "recipient": "Admin",
+        "subject": "[Admin Approval] New {role} Registered: {name} ({school_name}) | VidyaVista",
+        "body": render_vv_branded_email(
+            "Admin Action Required",
+            "New {role} Registration",
+            "Hello Admin,",
+            [
+                "A new <strong>{role}</strong> has verified their Email OTP and registered on VidyaVista:",
+            ],
+            highlights=[
+                ("Role", "{role}"),
+                ("Name", "{name}"),
+                ("School / Institution", "{school_name}"),
+                ("Email", "{user_email}"),
+                ("Mobile", "{mobile}"),
+                ("City / State", "{city_state}"),
+            ],
+            cta_label="Open Admin Panel to Review & Approve",
+            cta_url="{admin_url}",
+            accent="#C8104F",
+        ),
+        "enabled": True,
+    },
+    "admin_school_claim_or_add": {
+        "name": "Admin Alert: New School Added or Claimed",
+        "event": "Sent to Admin Email after Owner verifies OTP to add or claim a school/branch",
+        "recipient": "Admin",
+        "subject": "[Admin Approval] {action_label}: {school_name} by {owner_name} | VidyaVista",
+        "body": render_vv_branded_email(
+            "Admin Approval Required",
+            "{action_label} Submitted",
+            "Hello Admin,",
+            [
+                "School Owner <strong>{owner_name}</strong> verified their Email OTP and submitted a <strong>{action_label}</strong> request for approval:",
+            ],
+            highlights=[
+                ("Request Type", "{action_label}"),
+                ("Owner Name", "{owner_name}"),
+                ("Owner Email", "{owner_email}"),
+                ("School Name", "{school_name}"),
+                ("City / State", "{city_state}"),
+                ("Details / Proof", "{details}"),
+            ],
+            cta_label="Review & Approve in Admin Panel",
+            cta_url="{admin_url}",
+            accent="#0A5C91",
+        ),
+        "enabled": True,
+    },
+    "admin_school_edit_request": {
+        "name": "Admin Alert: School Details Edited (Pending Approval)",
+        "event": "Sent to Admin Email after Owner verifies OTP to edit school details",
+        "recipient": "Admin",
+        "subject": "[Admin Approval] School Profile Edited: {school_name} ({changed_count} changes) | VidyaVista",
+        "body": render_vv_branded_email(
+            "Profile Edit Approval",
+            "School Details Updated — Review Required",
+            "Hello Admin,",
+            [
+                "Owner <strong>{owner_name}</strong> ({owner_email}) verified Email OTP and edited details for <strong>{school_name}</strong>:",
+                "{diff_html}",
+            ],
+            highlights=[
+                ("School", "{school_name}"),
+                ("Owner", "{owner_name} ({owner_email})"),
+                ("Fields Changed", "{changed_count}"),
+            ],
+            cta_label="Review & Approve Edits",
+            cta_url="{admin_url}",
+            accent="#D97706",
+        ),
+        "enabled": True,
+    },
+    "admin_school_delete_request": {
+        "name": "Admin Alert: School Deletion Request",
+        "event": "Sent to Admin Email after Owner verifies OTP to request school deletion",
+        "recipient": "Admin",
+        "subject": "[Admin Approval] School Deletion Request: {school_name} | VidyaVista",
+        "body": render_vv_branded_email(
+            "Deletion Approval Required",
+            "School Deletion Requested",
+            "Hello Admin,",
+            [
+                "School Owner <strong>{owner_name}</strong> verified their Email OTP and requested deletion of <strong>{school_name}</strong>.",
+                "Please review and approve or reject this deletion request in the Admin Panel.",
+            ],
+            highlights=[
+                ("Owner Name", "{owner_name}"),
+                ("Owner Email", "{owner_email}"),
+                ("School Name", "{school_name}"),
+                ("School ID", "{school_id}"),
+                ("City", "{city}"),
+                ("Reason", "{reason}"),
+            ],
+            cta_label="Open Admin Panel to Review",
+            cta_url="{admin_url}",
+            accent="#DC2626",
+        ),
+        "enabled": True,
+    },
+    "admin_plan_purchase": {
+        "name": "Admin Alert: Plan Purchased / Activated",
+        "event": "Sent to Admin Email when a School Owner activates a membership or lead pack",
+        "recipient": "Admin",
+        "subject": "[Plan Activated] {school_name} subscribed to {plan_name} | VidyaVista",
+        "body": render_vv_branded_email(
+            "New Subscription",
+            "School Plan Activated",
+            "Hello Admin,",
+            [
+                "<strong>{owner_name}</strong> activated <strong>{plan_name}</strong> for <strong>{school_name}</strong>.",
+            ],
+            highlights=[
+                ("School", "{school_name}"),
+                ("Owner", "{owner_name} ({owner_email})"),
+                ("Plan", "{plan_name}"),
+                ("Amount", "{amount}"),
+                ("Payment Mode", "{payment_mode}"),
+            ],
+            cta_label="View in Admin Panel",
+            cta_url="{admin_url}",
+            accent="#059669",
+        ),
+        "enabled": True,
+    },
+    "admin_new_lead": {
+        "name": "Admin / Lead Email Alert: New Parent Admission Enquiry",
+        "event": "Sent to Lead Email & Admin Email whenever a parent submits an enquiry or lead",
+        "recipient": "Admin / Lead Desk",
+        "subject": "[New Lead] {parent_name} enquired for {school_name} ({class_name}) | VidyaVista",
+        "body": render_vv_branded_email(
+            "New Parent Lead",
+            "New Admission Enquiry Received",
+            "Hello Admin / Admissions Desk,",
+            [
+                "A new parent admission lead has been received on VidyaVista:",
+            ],
+            highlights=[
+                ("Parent Name", "{parent_name}"),
+                ("Mobile", "{mobile}"),
+                ("Email", "{parent_email}"),
+                ("Student / Class", "{class_name}"),
+                ("School", "{school_name}"),
+                ("City", "{city}"),
+                ("Message", "{note}"),
+            ],
+            cta_label="Open Leads in Admin Panel",
+            cta_url="{admin_url}",
+            accent="#0A5C91",
+        ),
+        "enabled": True,
+    },
+    "school_deleted_approved": {
+        "name": "School Deletion Approved (To Owner)",
+        "event": "Sent to School Owner when Admin approves their school deletion request",
+        "recipient": "School Owner",
+        "subject": "School Deletion Approved — {school_name} | VidyaVista",
+        "body": render_vv_branded_email(
+            "Request Approved",
+            "Your School Deletion Request Is Approved",
+            "Hello {name},",
+            [
+                "Your request to remove <strong>{school_name}</strong> has been approved by our Administrator.",
+                "You can now add a new school or claim another campus anytime from your School Partner Dashboard.",
+            ],
+            cta_label="Add or Claim a School",
+            cta_url="{dashboard_url}",
+            accent="#0A5C91",
+        ),
+        "enabled": True,
+    },
+}
+
+DEFAULT_EMAIL_TEMPLATES.update(_VV_V4_EXTRA_TEMPLATES)
+
+
+def send_templated_email(template_key, recipient_email, context=None, cc_lead=False):
+    """Send an email using editable template + dynamic Admin Site Settings (From Email, Logo, Site URL)."""
+    recipient_email = (recipient_email or "").strip()
+    if not recipient_email or "@" not in recipient_email:
+        return False
+    _, templates = get_email_templates()
+    tpl = templates.get(template_key) or _VV_V4_EXTRA_TEMPLATES.get(template_key)
+    if not tpl or tpl.get("enabled") is False:
+        return False
+    routing = get_email_routing()
+    ctx = {
+        "site_url": routing["site_url"],
+        "login_url": routing["login_url"],
+        "dashboard_url": routing["dashboard_url"],
+        "admin_url": routing["admin_url"],
+    }
+    ctx.update(context or {})
+    bcc_list = []
+    if cc_lead and routing["lead_email"] and routing["lead_email"].lower() != recipient_email.lower():
+        bcc_list.append(routing["lead_email"])
+    subj = _render_str(tpl.get("subject", ""), ctx)
+    html_body = _vv_apply_logo_and_site_url(_render_str(tpl.get("body", ""), ctx), routing)
+    plain_body = strip_tags(re.sub(r"<br\s*/?>|</p>|</div>|</tr>", "\n", html_body))
+    ok, _err = send_vidyavista_email(
+        to_email=recipient_email,
+        subject=subj,
+        html_body=html_body,
+        plain_body=plain_body,
+        from_email=routing["from_email"],
+        bcc_list=bcc_list,
+    )
+    return ok
+
+
+def send_admin_notification(template_key, context=None, is_lead=False):
+    """Always routes admin/lead alerts to dynamic Admin Email (toEmail / leadEmail) configured in Admin Panel."""
+    routing = get_email_routing()
+    targets = []
+    if is_lead:
+        if routing["lead_email"]:
+            targets.append(routing["lead_email"])
+        if routing["to_email"] and routing["to_email"].lower() not in [t.lower() for t in targets]:
+            targets.append(routing["to_email"])
+    else:
+        if routing["to_email"]:
+            targets.append(routing["to_email"])
+    sent_any = False
+    for target in targets:
+        try:
+            if send_templated_email(template_key, target, context=context, cc_lead=False):
+                sent_any = True
+        except Exception:
+            pass
+    return sent_any

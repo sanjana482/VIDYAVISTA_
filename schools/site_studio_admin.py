@@ -11,6 +11,7 @@ DEFAULT_SITE_SETTINGS = {
     "siteIdentity": {
         "siteName": "VidyaVista",
         "domainName": "VidyaVista",
+        "siteUrl": "https://vidyavista-delta.vercel.app",
         "favicon": "",
         "faviconVersion": "1",
         "appleIcon": "",
@@ -31,9 +32,10 @@ DEFAULT_SITE_SETTINGS = {
         "listingWhatsappNumber": "9172393083",
     },
     "emailSettings": {
-        "toEmail": "hello@vidyavista.in",
+        "toEmail": "vidyavistaofficial@gmail.com",
         "fromEmail": "noreply@vidyavista.in",
-        "leadEmail": "leads@vidyavista.in",
+        "leadEmail": "vidyavistaofficial@gmail.com",
+        "logoUrl": "",
     },
     "socialMedia": {
         "facebook": "",

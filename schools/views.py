@@ -95,7 +95,8 @@ def submit_counsellor_request(request):
         if _user_email and '@' in _user_email:
             send_templated_email('counsellor_request', _user_email, _ctx)
         if _admin_email and '@' in _admin_email:
-            send_templated_email('counsellor_request_admin', _admin_email, _ctx)
+            from .email_studio import send_admin_notification  # VV_V4_COUNSELLOR_ADMIN
+            send_admin_notification('counsellor_request_admin', _ctx, is_lead=True)
     except Exception:
         pass
     return Response({
@@ -297,6 +298,20 @@ class EnquiryViewSet(viewsets.ModelViewSet):
                         "city": obj.city or "",
                     },
                 )
+            from .email_studio import send_admin_notification
+            send_admin_notification(
+                "admin_new_lead",
+                {
+                    "parent_name": getattr(obj, "parentName", "") or getattr(obj, "name", "") or "Parent",
+                    "mobile": getattr(obj, "mobile", "") or "",
+                    "parent_email": parent_email or "Not provided",
+                    "school_name": obj.schoolName or (obj.school.name if obj.school else "Selected School"),
+                    "class_name": obj.className or "Admissions",
+                    "city": obj.city or "India",
+                    "note": getattr(obj, "note", "") or getattr(obj, "message", "") or "Admission enquiry",
+                },
+                is_lead=True,
+            )
         except Exception:
             pass
         return Response({'ok':True,'data':self.get_serializer(obj).data},status=201)

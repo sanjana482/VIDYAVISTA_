@@ -236,3 +236,30 @@ DEFAULT_FROM_EMAIL = os.getenv(
     f"VidyaVista <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "VidyaVista <noreply@vidyavista.in>",
 )
 EMAIL_TIMEOUT = 15
+
+
+# --- VV_WORKFLOW_V4_CORS: allow Vercel + custom production domains dynamically ---
+_vv_extra_origins = [
+    "https://vidyavista-delta.vercel.app",
+    "https://vidyavista.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+_vv_env_fe = os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
+if _vv_env_fe and _vv_env_fe.startswith(("http://", "https://")):
+    _vv_extra_origins.append(_vv_env_fe)
+_vv_extra_env = os.environ.get("EXTRA_CORS_ORIGINS", "")
+for _o in _vv_extra_env.split(","):
+    _o = _o.strip().rstrip("/")
+    if _o.startswith(("http://", "https://")):
+        _vv_extra_origins.append(_o)
+
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(list(globals().get("CORS_ALLOWED_ORIGINS", [])) + _vv_extra_origins))
+CORS_ALLOWED_ORIGIN_REGEXES = list(dict.fromkeys(list(globals().get("CORS_ALLOWED_ORIGIN_REGEXES", [])) + [
+    r"^https://.*\.vercel\.app$",
+]))
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(list(globals().get("CSRF_TRUSTED_ORIGINS", [])) + _vv_extra_origins + [
+    "https://*.vercel.app",
+    "https://*.onrender.com",
+]))

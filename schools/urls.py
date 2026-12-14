@@ -41,6 +41,12 @@ urlpatterns = [
     path("portal/school/switch-branch", P.school_switch_branch),
     path("portal/school/reviews/<int:review_id>/reply", P.school_reply_review),
     path("portal/school/upload", P.school_upload_file),
+    path("portal/school/action-otp/send", P.school_send_action_otp),
+    path("portal/school/action-otp/send/", P.school_send_action_otp),
+    path("portal/school/action-otp/verify", P.school_verify_action_otp),
+    path("portal/school/action-otp/verify/", P.school_verify_action_otp),
+    path("portal/school/request-delete", P.school_request_delete),
+    path("portal/school/request-delete/", P.school_request_delete),
 
     # Parent Panel endpoints
     path("portal/parent/dashboard", P.parent_dashboard),
