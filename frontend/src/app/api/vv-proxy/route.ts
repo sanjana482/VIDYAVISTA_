@@ -23,8 +23,13 @@ async function forward(req: NextRequest) {
   if (contentType) fwdHeaders.set("content-type", contentType);
   const accept = req.headers.get("accept");
   fwdHeaders.set("accept", accept || "application/json");
-  const cookie = req.headers.get("cookie");
-  if (cookie) fwdHeaders.set("cookie", cookie);
+  const rawCookie = req.headers.get("cookie") || "";
+  const safeCookies = rawCookie
+    .split(";")
+    .map((c) => c.trim())
+    .filter((c) => c && !/^sessionid=/i.test(c) && !/^csrftoken=/i.test(c))
+    .join("; ");
+  if (safeCookies) fwdHeaders.set("cookie", safeCookies);
   const xff = req.headers.get("x-forwarded-for");
   if (xff) fwdHeaders.set("x-forwarded-for", xff);
 

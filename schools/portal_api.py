@@ -463,9 +463,6 @@ def get_captcha(request):
     return Response({"ok": True, **c})
 
 
-@api_view(["POST"])
-@permission_classes([AllowAny])
-
 def _purge_orphan_user_by_email(email: str) -> None:
     """If an owner/parent was deleted in Admin leaving an orphan non-staff Django User, remove it so the email can re-register."""
     clean = (email or "").strip().lower()
@@ -483,6 +480,8 @@ def _purge_orphan_user_by_email(email: str) -> None:
                 pass
 
 
+@api_view(["POST"])
+@permission_classes([AllowAny])
 def send_email_otp(request):
     """
     Verifies CAPTCHA first, then generates a 6-digit OTP and sends it to the user's email
