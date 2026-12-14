@@ -131,6 +131,7 @@ function LoginPortalInner() {
   const [showLoginPw, setShowLoginPw] = useState(false);
   const [showParentPw, setShowParentPw] = useState(false);
   const [showSchoolPw, setShowSchoolPw] = useState(false);
+  const searchReqIdRef = useRef(0);
 
   useEffect(() => {
     const sName = searchParams.get("claim_school_name") || searchParams.get("school_name");
