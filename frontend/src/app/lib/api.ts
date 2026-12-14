@@ -2,7 +2,19 @@
 // (e.g. http://127.0.0.1:8000/api).
 import { readPreference } from "./preferences";
 
-let rawUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/$/, "");
+const isBrowserNonLocal =
+  typeof window !== "undefined" && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+let rawUrl = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  (isBrowserNonLocal ? "https://vv-backend-xcpp.onrender.com/api" : "http://localhost:8000/api")
+).replace(/\/$/, "");
+if (isBrowserNonLocal) {
+  if (/localhost|127\.0\.0\.1/i.test(rawUrl)) {
+    rawUrl = "https://vv-backend-xcpp.onrender.com/api";
+  } else if (rawUrl.startsWith("http://")) {
+    rawUrl = rawUrl.replace(/^http:\/\//i, "https://");
+  }
+}
 if (!rawUrl.endsWith("/api")) {
   rawUrl += "/api";
 }

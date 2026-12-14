@@ -374,22 +374,36 @@ def _user_role_payload(user):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def schools_claim_search(request):
-    """Search among the 10,000+ schools so a school owner can claim their existing school listing."""
+    """Search schools with exact/prefix name relevance ranking so matching schools always appear first."""
+    from django.db.models import Case, IntegerField, Value, When
+
     q = (request.query_params.get("q") or "").strip()
     city = (request.query_params.get("city") or "").strip()
     qs = School.objects.all()
     if q:
-        cond = Q(name__icontains=q) | Q(city__icontains=q) | Q(area__icontains=q)
+        cond = Q(name__icontains=q) | Q(city__icontains=q) | Q(area__icontains=q) | Q(state__icontains=q)
         if q.isdigit():
             cond |= Q(school_id=int(q))
-        qs = qs.filter(cond)
+        qs = qs.filter(cond).annotate(
+            _rel=Case(
+                When(name__iexact=q, then=Value(0)),
+                When(name__istartswith=q, then=Value(1)),
+                When(name__icontains=q, then=Value(2)),
+                When(city__istartswith=q, then=Value(3)),
+                default=Value(4),
+                output_field=IntegerField(),
+            )
+        ).order_by("_rel", "name")
+    else:
+        qs = qs.order_by("name")
     if city:
         qs = qs.filter(city__iexact=city)
     rows = []
-    for s in qs.order_by("name")[:25]:
+    for s in qs[:30]:
         claimed = s.school_accounts.filter(status="approved", school_link_status="approved").exists()
         enq_count = Enquiry.objects.filter(Q(school=s) | Q(schoolId=s.school_id) | Q(schoolName__iexact=s.name)).count()
         rows.append({
+            "id": s.pk,
             "schoolId": s.school_id,
             "slug": s.slug,
             "name": s.name,
@@ -402,7 +416,6 @@ def schools_claim_search(request):
             "leadsWaiting": enq_count,
         })
     return Response({"ok": True, "data": rows})
-
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -452,6 +465,24 @@ def get_captcha(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+
+def _purge_orphan_user_by_email(email: str) -> None:
+    """If an owner/parent was deleted in Admin leaving an orphan non-staff Django User, remove it so the email can re-register."""
+    clean = (email or "").strip().lower()
+    if not clean:
+        return
+    for u in list(User.objects.filter(email__iexact=clean)):
+        if u.is_superuser or u.is_staff:
+            continue
+        has_school = SchoolAccount.objects.filter(user=u).exists()
+        has_parent = ParentProfile.objects.filter(user=u).exists()
+        if not has_school and not has_parent:
+            try:
+                u.delete()
+            except Exception:
+                pass
+
+
 def send_email_otp(request):
     """
     Verifies CAPTCHA first, then generates a 6-digit OTP and sends it to the user's email
@@ -470,6 +501,7 @@ def send_email_otp(request):
         return _err("Please enter a valid email address.")
 
     if purpose in ("parent_register", "school_register"):
+        _purge_orphan_user_by_email(email)
         if User.objects.filter(email__iexact=email).exists() or SchoolAccount.objects.filter(email__iexact=email).exists():
             return _err("This email address is already registered. Please sign in instead.")
     elif purpose == "forgot_password":
@@ -606,6 +638,7 @@ def register_parent(request):
 
     if ParentProfile.objects.filter(mobile=mobile).exists():
         return _err("This mobile number is already registered. Please sign in instead.")
+    _purge_orphan_user_by_email(email)
     if User.objects.filter(email__iexact=email).exists():
         return _err("This email is already registered. Please sign in instead.")
 
@@ -691,6 +724,7 @@ def register_school(request):
 
     if SchoolAccount.objects.filter(Q(mobile=mobile) | Q(email__iexact=email)).exists():
         return _err("A school owner account with this mobile or email already exists. Please sign in.")
+    _purge_orphan_user_by_email(email)
     if User.objects.filter(email__iexact=email).exists():
         return _err("This email is already registered. Please sign in.")
 
@@ -2226,4 +2260,87 @@ def school_upload_file(request):
         "url": file_url,
         "filename": uploaded.name,
         "size": uploaded.size,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def school_request_delete(request):
+    """
+    School Owner requests deletion of their registered school listing.
+    Requires 6-digit Email OTP verification (`purpose="school_delete"`) AND Admin approval before actual deletion.
+    """
+    sa = _get_school_account(request.user)
+    if not sa:
+        return _err("School account not found.", 404)
+    if sa.status != "approved":
+        return _err("Your Owner Profile must be approved before requesting school deletion.", 403)
+
+    d = request.data
+    otp_code = (d.get("otpCode") or d.get("otp") or "").strip()
+    reason = (d.get("reason") or "").strip()[:500] or "Requested by School Owner"
+    target_id = d.get("schoolId") or d.get("school_id") or d.get("id")
+
+    # Resolve target school and verify strict ownership
+    target_school = None
+    if target_id:
+        try:
+            tid = int(target_id)
+            target_school = School.objects.filter(Q(pk=tid) | Q(school_id=tid)).first()
+        except (TypeError, ValueError):
+            target_school = None
+    if not target_school:
+        target_school = sa.school
+    if not target_school:
+        return _err("School listing not found.", 404)
+
+    owns = (
+        (sa.school_id and sa.school_id == target_school.pk)
+        or (sa.owner_record_id and sa.owner_record.schools.filter(pk=target_school.pk).exists())
+        or sa.branch_claims.filter(school=target_school, status="approved").exists()
+    )
+    if not owns:
+        return _err("You do not have permission to request deletion for this school.", 403)
+
+    if not otp_code:
+        return _err("Email OTP verification is required to request school deletion.", 400, code="OTP_REQUIRED")
+    ok_otp, otp_err = _verify_owner_action_otp(sa.email, "school_delete", otp_code, consume=True)
+    if not ok_otp:
+        return _err(otp_err, 400, code="INVALID_OTP")
+
+    pending = dict(sa.pending_edit_data or {})
+    pending["_delete_request"] = {
+        "school_pk": target_school.pk,
+        "school_id": target_school.school_id,
+        "school_name": target_school.name,
+        "city": target_school.city or "",
+        "state": target_school.state or "",
+        "reason": reason,
+        "requested_at": timezone.now().isoformat(),
+    }
+    sa.pending_edit_data = pending
+    sa.edit_approval_status = "pending"
+    sa.save(update_fields=["pending_edit_data", "edit_approval_status"])
+
+    try:
+        from .email_studio import send_admin_notification, get_email_routing
+        send_admin_notification(
+            "admin_school_delete_request",
+            {
+                "owner_name": sa.contact_person or sa.email,
+                "owner_email": sa.email,
+                "school_name": target_school.name,
+                "school_id": str(target_school.school_id or target_school.pk),
+                "city": target_school.city or "",
+                "reason": reason,
+            },
+        )
+    except Exception:
+        pass
+
+    return Response({
+        "ok": True,
+        "message": f"OTP verified! Deletion request for '{target_school.name}' has been sent to Admin for approval.",
+        "deletePending": True,
+        "schoolName": target_school.name,
     })

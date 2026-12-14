@@ -84,7 +84,11 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
         return False, "Missing recipient email"
 
     if not plain_body:
-        plain_body = strip_tags(re.sub(r"<br\s*/?>|</p>|</div>|</tr>", "\n", html_body or ""))
+        import html as _html_mod
+        _c_txt = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html_body or "")
+        _c_txt = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h[1-6]|table)>", "\n", _c_txt)
+        _c_txt = _html_mod.unescape(strip_tags(_c_txt))
+        plain_body = "\n".join([re.sub(r"[ \t]+", " ", ln).strip() for ln in _c_txt.splitlines() if ln.strip()]) or subject
 
     sender_email = (
         from_email
@@ -110,6 +114,8 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
                     "html": html_body,
                     "text": plain_body,
                     "from_name": "VidyaVista",
+                    "from_email": pure_sender,
+                    "reply_to": pure_sender,
                     "secret": _os_mod.environ.get("EMAIL_WEBHOOK_SECRET", ""),
                 },
                 {},
@@ -142,8 +148,12 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
     brevo_key = (_os_mod.environ.get("BREVO_API_KEY") or "").strip()
     if brevo_key:
         try:
+            _env_brevo_s = (_os_mod.environ.get("BREVO_SENDER_EMAIL") or "").strip()
+            _free_d = ("@gmail.com", "@yahoo.com", "@outlook.com", "@hotmail.com")
+            _use_brevo_sender = _env_brevo_s if (_env_brevo_s and "@" in _env_brevo_s and not _env_brevo_s.lower().endswith(_free_d) and (pure_sender.lower() == "noreply@vidyavista.in" or pure_sender.lower().endswith(_free_d))) else pure_sender
             body = {
-                "sender": {"name": "VidyaVista", "email": pure_sender},
+                "sender": {"name": "VidyaVista", "email": _use_brevo_sender},
+                "replyTo": {"name": "VidyaVista", "email": pure_sender if "@" in pure_sender else _use_brevo_sender},
                 "to": [{"email": to_email}],
                 "subject": subject,
                 "htmlContent": html_body,
@@ -164,8 +174,16 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
     resend_key = (_os_mod.environ.get("RESEND_API_KEY") or "").strip()
     if resend_key:
         try:
-            from_hdr = _os_mod.environ.get("RESEND_FROM_EMAIL") or f"VidyaVista <{pure_sender}>"
-            body = {"from": from_hdr, "to": [to_email], "subject": subject, "html": html_body, "text": plain_body}
+            custom_from = (from_email or "").strip()
+            _env_rs = (_os_mod.environ.get("RESEND_FROM_EMAIL") or "").strip()
+            _free_dr = ("@gmail.com", "@yahoo.com", "@outlook.com", "@hotmail.com")
+            if _env_rs and not _env_rs.lower().endswith(_free_dr) and (not custom_from or custom_from.lower() == "noreply@vidyavista.in" or custom_from.lower().endswith(_free_dr)):
+                from_hdr = _env_rs if "<" in _env_rs else f"VidyaVista <{_env_rs}>"
+            elif custom_from and custom_from.lower() != "noreply@vidyavista.in":
+                from_hdr = custom_from if "<" in custom_from else f"VidyaVista <{pure_sender}>"
+            else:
+                from_hdr = _env_rs or f"VidyaVista <{pure_sender}>"
+            body = {"from": from_hdr, "reply_to": pure_sender, "to": [to_email], "subject": subject, "html": html_body, "text": plain_body}
             if bcc_list:
                 valid_bcc = [b for b in bcc_list if b and "@" in b and b.lower() != to_email.lower()]
                 if valid_bcc:
@@ -191,8 +209,12 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
     try:
         msg = _MIMEMultipart("alternative")
         msg["Subject"] = subject
+        from email.utils import formatdate as _fmt_date, make_msgid as _mk_msgid
         msg["From"] = f"VidyaVista <{pure_sender}>"
+        msg["Reply-To"] = pure_sender
         msg["To"] = to_email
+        msg["Date"] = _fmt_date(localtime=True)
+        msg["Message-ID"] = _mk_msgid(domain=pure_sender.split("@")[-1] if "@" in pure_sender else "vidyavista.in")
         msg.attach(_MIMEText(plain_body, "plain", "utf-8"))
         msg.attach(_MIMEText(html_body, "html", "utf-8"))
         rcpts = [to_email] + [b for b in (bcc_list or []) if b and "@" in b]

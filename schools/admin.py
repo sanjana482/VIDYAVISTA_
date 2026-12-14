@@ -604,8 +604,127 @@ class SchoolAccountAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.unlink_school_view),
                 name='schools_schoolaccount_unlink_school',
             ),
+            path(
+                '<int:pk>/approve-delete-school/',
+                self.admin_site.admin_view(self.approve_delete_school_view),
+                name='schools_schoolaccount_approve_delete_school',
+            ),
+            path(
+                '<int:pk>/reject-delete-school/',
+                self.admin_site.admin_view(self.reject_delete_school_view),
+                name='schools_schoolaccount_reject_delete_school',
+            ),
         ]
         return extra + super().get_urls()
+
+
+    def _cleanup_deleted_owner_user(self, obj):
+        u = getattr(obj, "user", None)
+        email = (getattr(obj, "email", "") or "").strip()
+        if u and not u.is_superuser and not u.is_staff:
+            other_sa = SchoolAccount.objects.filter(user=u).exclude(pk=obj.pk).exists()
+            other_pp = ParentProfile.objects.filter(user=u).exists()
+            if not other_sa and not other_pp:
+                try:
+                    u.delete()
+                except Exception:
+                    pass
+        if email:
+            try:
+                from .models import EmailOTP
+                EmailOTP.objects.filter(email__iexact=email).delete()
+            except Exception:
+                pass
+
+    def delete_model(self, request, obj):
+        u = getattr(obj, "user", None)
+        email = (getattr(obj, "email", "") or "").strip()
+        super().delete_model(request, obj)
+        if u and not u.is_superuser and not u.is_staff:
+            if not SchoolAccount.objects.filter(user=u).exists() and not ParentProfile.objects.filter(user=u).exists():
+                try:
+                    u.delete()
+                except Exception:
+                    pass
+        if email:
+            try:
+                from .models import EmailOTP
+                EmailOTP.objects.filter(email__iexact=email).delete()
+            except Exception:
+                pass
+
+    def delete_queryset(self, request, queryset):
+        users_to_check = [(o.user, o.email) for o in queryset.select_related("user")]
+        super().delete_queryset(request, queryset)
+        for u, email in users_to_check:
+            if u and not u.is_superuser and not u.is_staff:
+                if not SchoolAccount.objects.filter(user=u).exists() and not ParentProfile.objects.filter(user=u).exists():
+                    try:
+                        u.delete()
+                    except Exception:
+                        pass
+            if email:
+                try:
+                    from .models import EmailOTP
+                    EmailOTP.objects.filter(email__iexact=email).delete()
+                except Exception:
+                    pass
+
+    def approve_delete_school_view(self, request, pk):
+        sa = get_object_or_404(SchoolAccount, pk=pk)
+        pending = dict(sa.pending_edit_data or {})
+        del_req = pending.pop("_delete_request", None) or {}
+        target_pk = del_req.get("school_pk") or del_req.get("school_id") or sa.school_id
+        school = School.objects.filter(pk=target_pk).first() or School.objects.filter(school_id=target_pk).first()
+        school_name = del_req.get("school_name") or (school.name if school else sa.institution_name)
+        if school:
+            if sa.school_id == school.pk:
+                other = sa.owner_record.schools.exclude(pk=school.pk).first() if sa.owner_record else None
+                sa.school = other
+                sa.institution_name = other.name if other else f"{sa.contact_person}'s Institution"
+                if not other:
+                    sa.school_link_status = "none"
+            if sa.requested_school_id == school.pk:
+                sa.requested_school = None
+            if sa.owner_record:
+                sa.owner_record.schools.remove(school)
+            BranchClaim.objects.filter(account=sa, school=school).delete()
+            school.delete()
+        sa.pending_edit_data = pending
+        if not pending:
+            sa.edit_approval_status = "approved"
+        sa.save()
+        try:
+            from .email_studio import send_templated_email
+            send_templated_email("school_delete_approved", sa.email, {
+                "name": sa.contact_person or sa.email,
+                "school_name": school_name,
+            })
+        except Exception:
+            pass
+        messages.success(request, f"Approved deletion: School '{school_name}' has been permanently deleted and owner notified.")
+        return redirect('admin:schools_schoolaccount_changelist')
+
+    def reject_delete_school_view(self, request, pk):
+        sa = get_object_or_404(SchoolAccount, pk=pk)
+        pending = dict(sa.pending_edit_data or {})
+        del_req = pending.pop("_delete_request", None) or {}
+        school_name = del_req.get("school_name") or (sa.school.name if sa.school else sa.institution_name)
+        sa.pending_edit_data = pending
+        if not pending:
+            sa.edit_approval_status = "approved"
+        sa.save(update_fields=["pending_edit_data", "edit_approval_status"])
+        try:
+            from .email_studio import send_templated_email
+            send_templated_email("school_delete_rejected", sa.email, {
+                "name": sa.contact_person or sa.email,
+                "school_name": school_name,
+                "reason": "Deletion request was declined by Administrator.",
+            })
+        except Exception:
+            pass
+        messages.warning(request, f"Rejected deletion request for '{school_name}'. School listing remains active.")
+        return redirect('admin:schools_schoolaccount_changelist')
 
     def quick_approve_owner_view(self, request, pk):
         sa = get_object_or_404(SchoolAccount, pk=pk)
@@ -1118,7 +1237,21 @@ class SchoolAccountAdmin(admin.ModelAdmin):
             has_pending_edits = (obj.edit_approval_status == 'pending') and (
                 obj.school_id == sc.pk or (obj.pending_edit_data and obj.pending_edit_data.get('school_id') == sc.pk) or not obj.school_id
             )
-            if has_pending_edits:
+            del_req = (obj.pending_edit_data or {}).get('_delete_request') if isinstance(obj.pending_edit_data, dict) else None
+            has_delete_req = bool(del_req and (del_req.get('school_pk') == sc.pk or del_req.get('school_id') == sc.school_id))
+            if has_delete_req:
+                app_del_url = reverse('admin:schools_schoolaccount_approve_delete_school', args=[obj.pk])
+                rej_del_url = reverse('admin:schools_schoolaccount_reject_delete_school', args=[obj.pk])
+                del_reason = (del_req.get('reason') or '').replace('"', '')
+                edits_badge = (
+                    f'<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">'
+                    f'<span style="background:#fee2e2;color:#991b1b;border:1px solid #f87171;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:800;" title="{del_reason}">'
+                    f'<i class="fas fa-trash"></i> Delete Requested</span>'
+                    f'<a href="{app_del_url}" onclick="return confirm(\'Permanently delete this school listing?\');" style="background:#dc2626;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:800;text-decoration:none;">Approve Delete</a>'
+                    f'<a href="{rej_del_url}" style="background:#475569;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:800;text-decoration:none;">Reject</a>'
+                    f'</span>'
+                )
+            elif has_pending_edits:
                 edits_badge = (
                     f'<a href="{review_edits_url}" class="btn btn-xs" '
                     f'style="background:#fef2f2; color:#dc2626; border:1px solid #f87171; border-radius:4px; padding:1px 6px; font-size:10px; font-weight:800; text-decoration:none;" '
@@ -1348,6 +1481,41 @@ class ParentProfileAdmin(admin.ModelAdmin):
             'description': 'Real-time list of all schools this parent has saved to their shortlist.',
         }),
     )
+
+
+    def delete_model(self, request, obj):
+        u = getattr(obj, "user", None)
+        email = (getattr(obj, "email", "") or "").strip()
+        super().delete_model(request, obj)
+        if u and not u.is_superuser and not u.is_staff:
+            if not ParentProfile.objects.filter(user=u).exists() and not SchoolAccount.objects.filter(user=u).exists():
+                try:
+                    u.delete()
+                except Exception:
+                    pass
+        if email:
+            try:
+                from .models import EmailOTP
+                EmailOTP.objects.filter(email__iexact=email).delete()
+            except Exception:
+                pass
+
+    def delete_queryset(self, request, queryset):
+        users_to_check = [(o.user, o.email) for o in queryset.select_related("user")]
+        super().delete_queryset(request, queryset)
+        for u, email in users_to_check:
+            if u and not u.is_superuser and not u.is_staff:
+                if not ParentProfile.objects.filter(user=u).exists() and not SchoolAccount.objects.filter(user=u).exists():
+                    try:
+                        u.delete()
+                    except Exception:
+                        pass
+            if email:
+                try:
+                    from .models import EmailOTP
+                    EmailOTP.objects.filter(email__iexact=email).delete()
+                except Exception:
+                    pass
 
     @admin.display(description='Enquiries Sent')
     def enquiries_sent_count(self, obj):

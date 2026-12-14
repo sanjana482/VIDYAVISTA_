@@ -62,6 +62,9 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
     "http://localhost:3001",
     "https://vidyavista.vercel.app",
+    "https://vidyavista-delta.vercel.app",
+    "https://vidyavista.in",
+    "https://www.vidyavista.in",
 ]
 _extra_cors = os.getenv("CORS_ALLOWED_ORIGINS")
 if _extra_cors:
@@ -69,6 +72,13 @@ if _extra_cors:
         c = c.strip()
         if c and c not in CORS_ALLOWED_ORIGINS:
             CORS_ALLOWED_ORIGINS.append(c)
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://vidyavista.*\.vercel\.app$",
+]
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = [
+    o for o in CORS_ALLOWED_ORIGINS if o.startswith("https://") or o.startswith("http://")
+] + ["https://*.vercel.app", "https://*.onrender.com"]
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 REST_FRAMEWORK={
  'DEFAULT_AUTHENTICATION_CLASSES':('rest_framework_simplejwt.authentication.JWTAuthentication',),
