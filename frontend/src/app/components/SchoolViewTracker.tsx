@@ -28,9 +28,18 @@ export default function SchoolViewTracker({
     const identifier = slug || (schoolId ? String(schoolId) : "");
     if (!identifier) return;
 
+    const w = window as unknown as { __vvViewTracked?: Set<string> };
+    w.__vvViewTracked = w.__vvViewTracked || new Set<string>();
+    const loadKey = `school:${identifier}`;
+    if (w.__vvViewTracked.has(loadKey)) return;
+    w.__vvViewTracked.add(loadKey);
+
     let cancelled = false;
-    fetch(`${API_URL}/schools/${encodeURIComponent(identifier)}/view/`, {
+    fetch("/api/track-view", {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "school", slug: identifier }),
+      credentials: "same-origin",
       cache: "no-store",
     })
       .then((res) => (res.ok ? res.json() : null))

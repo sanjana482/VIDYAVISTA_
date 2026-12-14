@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function BlogPostPage({ params }: Props) {
-  const post = await fetchPost(params.slug, true);
+  const post = await fetchPost(params.slug, false);
   if (!post) notFound();
 
   return (
@@ -79,7 +79,7 @@ export default async function BlogPostPage({ params }: Props) {
               <span>{post.author}</span>
               <time dateTime={post.date}>{formatPostDate(post.date)}</time>
               <span>{post.readingMinutes} min read</span>
-              <BlogViewTracker slug={post.slug} initialViews={post.views} alreadyTracked />
+              <BlogViewTracker slug={post.slug} initialViews={post.views} />
             </div>
           </div>
         </header>

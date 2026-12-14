@@ -104,8 +104,7 @@ function Section({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export default async function SchoolProfileView({ param, section }: { param: string; section?: Section }) {
-  const shouldTrack = !/^\d+$/.test(param);
-  const s = (await findSchool(param, shouldTrack)) as SchoolWithViews | undefined;
+  const s = (await findSchool(param, false)) as SchoolWithViews | undefined;
   if (!s) notFound();
   // one URL per page: /schools/9/fees -> /schools/<slug>-9/fees (permanent redirect)
   if (param !== schoolSlug(s)) permanentRedirect(schoolSectionPath(s, section));
@@ -200,7 +199,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
       {/* Auto-save school city+type to cookie for next visit */}
       <SchoolPreferenceSaver schoolType={s.type} city={s.city} state={stateFor(s)} />
 
-      <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} viewsAlreadyTracked={shouldTrack} />
+      <ProfileHero school={s} intro={p.intro} phoneHref={p.contact.phoneHref} stats={stats} viewsAlreadyTracked={false} />
       <ProfileTabs basePath={basePath} active={show} sections={sectionIds} />
 
       <div className="mx-auto grid max-w-[1720px] gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_380px] xl:grid-cols-[1fr_420px] lg:px-8 xl:px-12">

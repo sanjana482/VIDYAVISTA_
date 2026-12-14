@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -105,6 +105,12 @@ function LoginPortalInner() {
   const [preferredBoard, setPreferredBoard] = useState("CBSE");
 
   // School Owner Registration fields (Stage 1: Owner Profile Creation)
+  const [regStep, setRegStep] = useState<1 | 2 | 3>(1);
+  const [regSuccess, setRegSuccess] = useState<{ role: "parent" | "school"; email: string; name: string; schoolName?: string } | null>(null);
+  const [parentFirstName, setParentFirstName] = useState("");
+  const [parentLastName, setParentLastName] = useState("");
+  const [schoolFirstName, setSchoolFirstName] = useState("");
+  const [schoolLastName, setSchoolLastName] = useState("");
   const [contactPerson, setContactPerson] = useState("");
   const [designation, setDesignation] = useState("Founder / Principal");
   const [institutionName, setInstitutionName] = useState("");
@@ -199,6 +205,8 @@ function LoginPortalInner() {
     setOtpSent(false);
     setOtpVerified(false);
     setOtpCode("");
+    setRegStep(1);
+    setRegSuccess(null);
     setError("");
     setInfoMsg("");
   }, [role, mode, loadNewCaptcha]);
@@ -217,10 +225,12 @@ function LoginPortalInner() {
     const emailToVerify = activeEmail.trim().toLowerCase();
     if (!emailToVerify || !emailToVerify.includes("@")) {
       setError("Please enter a valid email address before requesting an OTP.");
+      loadNewCaptcha();
       return;
     }
     if (!captchaAnswer.trim()) {
       setError("Please enter the security code (CAPTCHA) shown below first.");
+      loadNewCaptcha();
       return;
     }
     setOtpSending(true);
@@ -237,12 +247,11 @@ function LoginPortalInner() {
       setOtpSent(true);
       setOtpVerified(false);
       setOtpCountdown(60);
+      setRegStep(3);
       setInfoMsg(res.message || `A 6-digit verification code has been sent to ${emailToVerify}.`);
     } catch (err: any) {
       setError(err.message || "Failed to send verification code.");
-      if (err.code === "INVALID_CAPTCHA") {
-        loadNewCaptcha();
-      }
+      loadNewCaptcha();
     } finally {
       setOtpSending(false);
     }
@@ -355,6 +364,7 @@ function LoginPortalInner() {
     setError("");
     if (!captchaAnswer.trim()) {
       setError("Please enter the security code (CAPTCHA) shown below.");
+      loadNewCaptcha();
       return;
     }
     setLoading(true);
@@ -375,9 +385,7 @@ function LoginPortalInner() {
       else router.push("/parent");
     } catch (err: any) {
       setError(err.message || "Sign in failed. Please check your credentials.");
-      if (err.code === "INVALID_CAPTCHA") {
-        loadNewCaptcha();
-      }
+      loadNewCaptcha();
     } finally {
       setLoading(false);
     }
@@ -392,10 +400,13 @@ function LoginPortalInner() {
     }
     setLoading(true);
     try {
-      const res = await portalApi("/portal/auth/parent/register", {
+      const fullParentName = `${parentFirstName} ${parentLastName}`.trim() || parentName.trim();
+      await portalApi("/portal/auth/parent/register", {
         method: "POST",
         body: JSON.stringify({
-          parentName,
+          firstName: parentFirstName.trim(),
+          lastName: parentLastName.trim(),
+          parentName: fullParentName,
           studentName,
           mobile: parentMobile,
           email: parentEmail,
@@ -409,13 +420,11 @@ function LoginPortalInner() {
           preferredBoard,
         }),
       });
-      setPortalSession(res.token, res.user);
-      router.push("/parent");
+      setRegSuccess({ role: "parent", email: parentEmail.trim().toLowerCase(), name: fullParentName });
+      setInfoMsg("Thank you! Your email is verified. Please log in to continue.");
     } catch (err: any) {
       setError(err.message || "Registration failed. Please verify your details.");
-      if (err.code === "INVALID_CAPTCHA") {
-        loadNewCaptcha();
-      }
+      loadNewCaptcha();
     } finally {
       setLoading(false);
     }
@@ -430,10 +439,13 @@ function LoginPortalInner() {
     }
     setLoading(true);
     try {
-      const res = await portalApi("/portal/auth/school/register", {
+      const fullOwnerName = `${schoolFirstName} ${schoolLastName}`.trim() || contactPerson.trim();
+      await portalApi("/portal/auth/school/register", {
         method: "POST",
         body: JSON.stringify({
-          contactPerson,
+          firstName: schoolFirstName.trim(),
+          lastName: schoolLastName.trim(),
+          contactPerson: fullOwnerName,
           designation,
           institutionName,
           schoolId: selectedSchoolId,
@@ -449,13 +461,16 @@ function LoginPortalInner() {
           claimProof,
         }),
       });
-      setPortalSession(res.token, res.user);
-      router.push("/school");
+      setRegSuccess({
+        role: "school",
+        email: schoolEmail.trim().toLowerCase(),
+        name: fullOwnerName,
+        schoolName: institutionName.trim(),
+      });
+      setInfoMsg("Thank you! Verification complete. Please log in to continue.");
     } catch (err: any) {
       setError(err.message || "Owner registration failed. Please verify your details.");
-      if (err.code === "INVALID_CAPTCHA") {
-        loadNewCaptcha();
-      }
+      loadNewCaptcha();
     } finally {
       setLoading(false);
     }
@@ -660,6 +675,17 @@ function LoginPortalInner() {
                 <span className={`text-[11px] font-extrabold uppercase tracking-wider ${role === "parent" ? "text-[#F43F5E]" : "text-[#1F6FD1]"}`}>
                   {role === "school" ? "Institution Portal" : "Parent Portal"}
                 </span>
+              </div>
+
+              {/* Back to Home Button (Desktop & Mobile) */}
+              <div className="mb-4 flex items-center justify-between">
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-xs font-bold text-[#0A5C91] shadow-xs transition hover:border-[#0A5C91] hover:bg-[#EAF6FD]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back to Home</span>
+                </Link>
               </div>
 
               {/* Dynamic Portal Heading & Subtitle */}
@@ -984,383 +1010,631 @@ function LoginPortalInner() {
             )}
 
             {/* 2. PARENT REGISTRATION FORM (WITH EMAIL OTP & CAPTCHA) */}
-            {mode === "register" && role === "parent" && (
-              <form onSubmit={handleParentRegister} className="mt-6 space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Parent / Guardian Full Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={parentName}
-                      onChange={(e) => setParentName(e.target.value)}
-                      placeholder="e.g. Rajesh Sharma"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Student / Child Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={studentName}
-                      onChange={(e) => setStudentName(e.target.value)}
-                      placeholder="e.g. Aarav Sharma"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
+                        {/* THANK YOU / VERIFICATION COMPLETE SCREEN (NO AUTO-OPEN DASHBOARD) */}
+            {mode === "register" && regSuccess && (
+              <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-4">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                  <CheckCircle2 className="h-8 w-8" />
                 </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      <Phone className="h-3.5 w-3.5 text-[#F43F5E]" />
-                      <span>10-Digit Mobile Number *</span>
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      maxLength={10}
-                      value={parentMobile}
-                      onChange={(e) => setParentMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                      placeholder="9876543210"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      <KeyRound className="h-3.5 w-3.5 text-[#F43F5E]" />
-                      <span>Create Password (Min 6 chars) *</span>
-                    </label>
-                    <div className="relative">
-
-               <input
-                      type={showParentPw ? "text" : "password"}
-                      required
-                      minLength={6}
-                      value={parentPassword}
-                      onChange={(e) => setParentPassword(e.target.value)}
-                      placeholder="Minimum 6 characters"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 pr-11 text-sm"
-                    />
-
-               <button
-
-                 type="button"
-
-                 tabIndex={-1}
-
-                 onClick={() => setShowParentPw(!showParentPw)}
-
-                 className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8896A6] hover:text-[#0A5C91]"
-
-                 aria-label={showParentPw ? "Hide password" : "Show password"}
-
-               >
-
-                 {showParentPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-
-               </button>
-
-             </div>
-                  </div>
+                <div>
+                  <h3 className="text-xl font-extrabold text-[#0B2A47]">
+                    Thank You! Verification Complete
+                  </h3>
+                  <p className="mt-2 text-sm text-[#334155] leading-relaxed">
+                    Your email <strong>{regSuccess.email}</strong> has been verified successfully.
+                    We have also sent a confirmation email with your login link.
+                  </p>
+                  {regSuccess.role === "school" && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 font-semibold">
+                      Your School Owner Profile ({regSuccess.schoolName || "Your School"}) has been sent to the VidyaVista Administrator for review &amp; approval.
+                      Please log in below to check your status.
+                    </div>
+                  )}
                 </div>
-
-                {renderCaptchaBox()}
-                {renderEmailOtpSection(parentEmail, setParentEmail, "parent@gmail.com")}
-
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Admission Class
-                    </label>
-                    <select
-                      value={lookingForClass}
-                      onChange={(e) => setLookingForClass(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm"
-                    >
-                      {["Nursery", "LKG", "UKG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"].map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      School Type
-                    </label>
-                    <select
-                      value={admissionType}
-                      onChange={(e) => setAdmissionType(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm"
-                    >
-                      <option value="Boarding School">Boarding School</option>
-                      <option value="Day">Day School</option>
-                      <option value="Play School">Play School</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Preferred City
-                    </label>
-                    <input
-                      type="text"
-                      value={preferredCity}
-                      onChange={(e) => setPreferredCity(e.target.value)}
-                      placeholder="e.g. Dehradun, Pune"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
-                </div>
-
                 <button
-                  type="submit"
-                  disabled={loading}
-                  className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F43F5E] to-[#FB7185] px-6 text-sm font-bold text-white shadow-lg shadow-[#F43F5E]/25 transition hover:brightness-105 disabled:opacity-60"
+                  type="button"
+                  onClick={() => {
+                    setIdentifier(regSuccess.email);
+                    setLoginPassword("");
+                    setRegSuccess(null);
+                    setRegStep(1);
+                    setMode("login");
+                  }}
+                  className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#0A5C91] px-6 text-sm font-bold text-white shadow-lg transition hover:brightness-105"
                 >
-                  <span>{loading ? "Creating Account..." : "Verify OTP & Create Parent Account"}</span>
+                  <span>Log In to Your Account</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
-              </form>
+              </div>
             )}
 
-            {/* 3. SCHOOL OWNER REGISTRATION FORM (STAGE 1: OWNER PROFILE + EMAIL OTP + CAPTCHA) */}
-            {mode === "register" && role === "school" && (
-              <form onSubmit={handleSchoolRegister} className="mt-6 space-y-4">
-                <div className="flex items-start gap-3 rounded-2xl border border-[#0795DC]/30 bg-[#F0F8FF] p-4">
-                  <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#0A5C91]" />
-                  <div className="text-xs leading-relaxed text-[#12304A]">
-                    <p className="font-bold text-[#0A5C91]">Stage 1: Create Your School Owner Profile</p>
-                    <p className="mt-0.5 text-[#4E5A68]">
-                      Your Owner Profile will be sent to the VidyaVista Administrator for verification. Once approved, you can <strong>Claim an Existing School</strong> or <strong>Add a New School</strong> from your dashboard.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Owner / Contact Person Full Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={contactPerson}
-                      onChange={(e) => setContactPerson(e.target.value)}
-                      placeholder="e.g. Dr. Ramesh Verma"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Designation / Role *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={designation}
-                      onChange={(e) => setDesignation(e.target.value)}
-                      placeholder="e.g. Founder / Chairman / Principal"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
-                </div>
-
-                {selectedSchoolId && (
-                  <div className="flex items-center justify-between rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3 text-xs text-[#0A5C91]">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0795DC]" />
-                      <span>
-                        Claiming Official Listing: <strong>{institutionName}</strong>
-                        {schoolCity ? ` (${schoolCity})` : ""}
-                      </span>
+            {/* 2. PARENT REGISTRATION 3-STEP WIZARD */}
+            {mode === "register" && role === "parent" && !regSuccess && (
+              <form onSubmit={handleParentRegister} className="mt-6 space-y-4">
+                <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+                  {[
+                    [1, "1. Personal Details"],
+                    [2, "2. Email & Captcha"],
+                    [3, "3. Email OTP"],
+                  ].map(([n, lbl]) => (
+                    <div
+                      key={String(n)}
+                      className={`rounded-xl border px-2 py-2 ${
+                        regStep === n
+                          ? "border-[#F43F5E] bg-[#FFF1F2] text-[#BE123C]"
+                          : regStep > (n as number)
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                      }`}
+                    >
+                      {lbl}
                     </div>
+                  ))}
+                </div>
+
+                {regStep === 1 && (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          First Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={parentFirstName}
+                          onChange={(e) => {
+                            setParentFirstName(e.target.value);
+                            setParentName(`${e.target.value} ${parentLastName}`.trim());
+                          }}
+                          placeholder="e.g. Ananya"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Last Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={parentLastName}
+                          onChange={(e) => {
+                            setParentLastName(e.target.value);
+                            setParentName(`${parentFirstName} ${e.target.value}`.trim());
+                          }}
+                          placeholder="e.g. Sharma"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Student / Child Name
+                        </label>
+                        <input
+                          type="text"
+                          value={studentName}
+                          onChange={(e) => setStudentName(e.target.value)}
+                          placeholder="e.g. Aarav Sharma"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          <KeyRound className="h-3.5 w-3.5 text-[#F43F5E]" />
+                          <span>Create Password (Min 6 chars) *</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showParentPw ? "text" : "password"}
+                            required
+                            minLength={6}
+                            value={parentPassword}
+                            onChange={(e) => setParentPassword(e.target.value)}
+                            placeholder="Minimum 6 characters"
+                            className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 pr-11 text-sm"
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onClick={() => setShowParentPw(!showParentPw)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8896A6] hover:text-[#0A5C91]"
+                          >
+                            {showParentPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Admission Class
+                        </label>
+                        <select
+                          value={lookingForClass}
+                          onChange={(e) => setLookingForClass(e.target.value)}
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm"
+                        >
+                          {["Nursery", "LKG", "UKG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"].map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          School Type
+                        </label>
+                        <select
+                          value={admissionType}
+                          onChange={(e) => setAdmissionType(e.target.value)}
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm"
+                        >
+                          <option value="Boarding School">Boarding School</option>
+                          <option value="Day">Day School</option>
+                          <option value="Play School">Play School</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Preferred City
+                        </label>
+                        <input
+                          type="text"
+                          value={preferredCity}
+                          onChange={(e) => setPreferredCity(e.target.value)}
+                          placeholder="e.g. Dehradun, Pune"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedSchoolId(null);
-                        setInstitutionName("");
+                        setError("");
+                        if (parentFirstName.trim().length < 2) return setError("Please enter your first name.");
+                        if (parentPassword.length < 6) return setError("Password must be at least 6 characters.");
+                        setRegStep(2);
                       }}
-                      className="font-bold text-[#E11D48] hover:underline"
+                      className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F43F5E] to-[#FB7185] px-6 text-sm font-bold text-white shadow-lg"
                     >
-                      Clear &amp; Search Again
+                      <span>Next: Contact, Email &amp; Captcha</span>
+                      <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="relative">
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Institution / Trust / School Name *
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        required
-                        value={institutionName}
-                        onChange={(e) => {
-                          setInstitutionName(e.target.value);
-                          setSelectedSchoolId(null);
-                        }}
-                        onFocus={() => {
-                          if (searchSuggestions.length > 0) setShowSuggestions(true);
-                        }}
-                        placeholder="Type to search existing school listing..."
-                        className="h-11 w-full rounded-xl border border-[#CBD5E1] pl-3.5 pr-9 text-sm outline-none focus:border-[#0795DC] focus:ring-2 focus:ring-[#0795DC]/20"
-                      />
-                      {searchingSchools ? (
-                        <RefreshCw className="absolute right-3 top-3 h-4 w-4 animate-spin text-[#0795DC]" />
-                      ) : (
-                        <Search className="absolute right-3 top-3 h-4 w-4 text-[#8896A6]" />
-                      )}
+                {regStep === 2 && (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          10-Digit Mobile Number *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          maxLength={10}
+                          value={parentMobile}
+                          onChange={(e) => setParentMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                          placeholder="9876543210"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Email Address *
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={parentEmail}
+                          onChange={(e) => setParentEmail(e.target.value)}
+                          placeholder="parent@gmail.com"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
                     </div>
 
-                    {showSuggestions && searchSuggestions.length > 0 && (
-                      <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white p-1.5 shadow-xl">
-                        <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[#5C6A7B]">
-                          Suggested Schools in Database
-                        </div>
-                        {searchSuggestions.map((sc: any) => (
-                          <button
-                            key={sc.schoolId || sc.slug}
-                            type="button"
-                            onClick={() => {
-                              setInstitutionName(sc.name);
-                              setSelectedSchoolId(sc.schoolId || sc.id);
-                              if (sc.city) setSchoolCity(sc.city);
-                              if (sc.state) setSchoolState(sc.state || "");
-                              setShowSuggestions(false);
-                            }}
-                            className="flex w-full items-start justify-between rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-[#E1F1FA]"
-                          >
-                            <div>
-                              <p className="font-bold text-[#0B2A47]">{sc.name}</p>
-                              <p className="text-[11px] text-[#5C6A7B]">
-                                {[sc.area, sc.city, sc.board].filter(Boolean).join(" • ")}
-                              </p>
-                            </div>
-                            <span className="shrink-0 rounded bg-[#EAF6FD] px-2 py-0.5 text-[10px] font-extrabold text-[#0A5C91]">
-                              Select &amp; Claim
-                            </span>
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => setShowSuggestions(false)}
-                          className="mt-1 block w-full rounded-lg border-t border-[#E1E7EE] px-2.5 py-2 text-center text-[11px] font-bold text-[#0795DC] hover:bg-[#F3F9FD]"
-                        >
-                          + My school is not listed (Register as New School)
-                        </button>
+                    {renderCaptchaBox()}
+
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => { setError(""); setRegStep(1); }}
+                        className="h-11 rounded-xl border border-[#CBD5E1] px-4 text-sm font-bold text-[#475569] hover:bg-[#F8FAFC]"
+                      >
+                        &larr; Back
+                      </button>
+                      <button
+                        type="button"
+                        disabled={otpSending}
+                        onClick={() => {
+                          setError("");
+                          if (!/^[6-9]\d{9}$/.test(parentMobile)) return setError("Please enter a valid 10-digit mobile number.");
+                          handleSendOtp();
+                        }}
+                        className="vv-btn inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F43F5E] to-[#FB7185] px-6 text-sm font-bold text-white shadow-lg disabled:opacity-60"
+                      >
+                        <span>{otpSending ? "Sending OTP..." : "Next: Send Email OTP"}</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {regStep === 3 && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-[#FEE2E8] bg-[#FFF8FA] p-4 text-xs text-[#4E5A68]">
+                      We sent a 6-digit verification OTP to <strong className="text-[#0B2A47]">{parentEmail}</strong>. Enter it below to complete verification.
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                        Enter 6-Digit Email OTP *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="000000"
+                        className="h-12 w-full rounded-xl border-2 border-[#F43F5E]/40 px-4 text-center text-xl font-extrabold tracking-[0.5em] text-[#0B2A47]"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <button type="button" onClick={() => setRegStep(2)} className="font-bold text-[#64748B] hover:underline">
+                        &larr; Change Email
+                      </button>
+                      <button
+                        type="button"
+                        disabled={otpSending || otpCountdown > 0}
+                        onClick={handleSendOtp}
+                        className="font-bold text-[#F43F5E] hover:underline disabled:opacity-50"
+                      >
+                        {otpCountdown > 0 ? `Resend OTP in ${otpCountdown}s` : "Resend OTP"}
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loading || otpCode.trim().length !== 6}
+                      className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F43F5E] to-[#FB7185] px-6 text-sm font-bold text-white shadow-lg disabled:opacity-60"
+                    >
+                      <span>{loading ? "Verifying & Creating Account..." : "Verify OTP & Complete Registration"}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </form>
+            )}
+
+            {/* 3. SCHOOL OWNER REGISTRATION 3-STEP WIZARD */}
+            {mode === "register" && role === "school" && !regSuccess && (
+              <form onSubmit={handleSchoolRegister} className="mt-6 space-y-4">
+                <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+                  {[
+                    [1, "1. Name & School"],
+                    [2, "2. Contact & Captcha"],
+                    [3, "3. Email OTP"],
+                  ].map(([n, lbl]) => (
+                    <div
+                      key={String(n)}
+                      className={`rounded-xl border px-2 py-2 ${
+                        regStep === n
+                          ? "border-[#0A5C91] bg-[#EEF6FC] text-[#0A5C91]"
+                          : regStep > (n as number)
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                      }`}
+                    >
+                      {lbl}
+                    </div>
+                  ))}
+                </div>
+
+                {regStep === 1 && (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          First Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={schoolFirstName}
+                          onChange={(e) => {
+                            setSchoolFirstName(e.target.value);
+                            setContactPerson(`${e.target.value} ${schoolLastName}`.trim());
+                          }}
+                          placeholder="e.g. Ramesh"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Last Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={schoolLastName}
+                          onChange={(e) => {
+                            setSchoolLastName(e.target.value);
+                            setContactPerson(`${schoolFirstName} ${e.target.value}`.trim());
+                          }}
+                          placeholder="e.g. Verma"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="relative">
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Institution / Trust / School Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={institutionName}
+                          onChange={(e) => {
+                            setInstitutionName(e.target.value);
+                            if (selectedSchoolId) setSelectedSchoolId(null);
+                          }}
+                          onFocus={() => searchSuggestions.length > 0 && setShowSuggestions(true)}
+                          placeholder="Type to search existing school..."
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                        {showSuggestions && (searchingSchools || searchSuggestions.length > 0 || institutionName.trim().length >= 2) && (
+                          <div className="absolute left-0 right-0 top-[72px] z-30 max-h-56 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white p-1.5 shadow-xl">
+                            {searchSuggestions.map((sc) => (
+                              <button
+                                key={`${sc.schoolId || sc.id}-${sc.slug || sc.name}`}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  searchReqIdRef.current += 1;
+                                  setInstitutionName(sc.name);
+                                  setSelectedSchoolId(sc.schoolId || sc.id);
+                                  if (sc.city) setSchoolCity(sc.city);
+                                  if (sc.state) setSchoolState(sc.state || "");
+                                  setSearchSuggestions([]);
+                                  setShowSuggestions(false);
+                                }}
+                                className="flex w-full items-start justify-between rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-[#E1F1FA]"
+                              >
+                                <div>
+                                  <p className="font-bold text-[#0B2A47]">{sc.name}</p>
+                                  <p className="text-[11px] text-[#5C6A7B]">
+                                    {[sc.area, sc.city, sc.board].filter(Boolean).join(" • ")}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 rounded bg-[#EAF6FD] px-2 py-0.5 text-[10px] font-extrabold text-[#0A5C91]">
+                                  Select &amp; Claim
+                                </span>
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setShowSuggestions(false)}
+                              className="mt-1 block w-full rounded-lg border-t border-[#E1E7EE] px-2.5 py-2 text-center text-[11px] font-bold text-[#0795DC] hover:bg-[#F3F9FD]"
+                            >
+                              + Register as New School
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Designation / Role *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={designation}
+                          onChange={(e) => setDesignation(e.target.value)}
+                          placeholder="e.g. Founder / Principal"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    {selectedSchoolId && (
+                      <div className="flex items-center justify-between rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-2.5 text-xs text-[#0A5C91]">
+                        <span>Claiming existing listing: <strong>{institutionName}</strong></span>
+                        <button type="button" onClick={() => setSelectedSchoolId(null)} className="font-bold underline">Change</button>
                       </div>
                     )}
+
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          City *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={schoolCity}
+                          onChange={(e) => setSchoolCity(e.target.value)}
+                          placeholder="e.g. Dehradun"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          State
+                        </label>
+                        <input
+                          type="text"
+                          value={schoolState}
+                          onChange={(e) => setSchoolState(e.target.value)}
+                          placeholder="e.g. Uttarakhand"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Create Password *
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showSchoolPw ? "text" : "password"}
+                            required
+                            minLength={6}
+                            value={schoolPassword}
+                            onChange={(e) => setSchoolPassword(e.target.value)}
+                            placeholder="Min 6 characters"
+                            className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 pr-11 text-sm"
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onClick={() => setShowSchoolPw(!showSchoolPw)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8896A6] hover:text-[#0A5C91]"
+                          >
+                            {showSchoolPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                        Affiliation Number / Verification Reference (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={claimProof}
+                        onChange={(e) => setClaimProof(e.target.value)}
+                        placeholder="e.g. CBSE Affiliation No. 3530012 or Trust Registration"
+                        className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        if (schoolFirstName.trim().length < 2) return setError("Please enter your first name.");
+                        if (institutionName.trim().length < 2) return setError("Please enter your school / institution name.");
+                        if (schoolCity.trim().length < 2) return setError("Please enter your school city.");
+                        if (schoolPassword.length < 6) return setError("Password must be at least 6 characters.");
+                        setRegStep(2);
+                      }}
+                      className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#0A5C91] px-6 text-sm font-bold text-white shadow-lg"
+                    >
+                      <span>Next: Mobile, Email &amp; Captcha</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      10-Digit Official Mobile Number *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      maxLength={10}
-                      value={schoolMobile}
-                      onChange={(e) => setSchoolMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                      placeholder="9876543210"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
+                )}
+
+                {regStep === 2 && (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          10-Digit Official Mobile Number *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          maxLength={10}
+                          value={schoolMobile}
+                          onChange={(e) => setSchoolMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                          placeholder="9876543210"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                          Official Email Address *
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={schoolEmail}
+                          onChange={(e) => setSchoolEmail(e.target.value)}
+                          placeholder="principal@school.edu.in"
+                          className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    {renderCaptchaBox()}
+
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => { setError(""); setRegStep(1); }}
+                        className="h-11 rounded-xl border border-[#CBD5E1] px-4 text-sm font-bold text-[#475569] hover:bg-[#F8FAFC]"
+                      >
+                        &larr; Back
+                      </button>
+                      <button
+                        type="button"
+                        disabled={otpSending}
+                        onClick={() => {
+                          setError("");
+                          if (!/^[6-9]\d{9}$/.test(schoolMobile)) return setError("Please enter a valid 10-digit official mobile number.");
+                          handleSendOtp();
+                        }}
+                        className="vv-btn inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#0A5C91] px-6 text-sm font-bold text-white shadow-lg disabled:opacity-60"
+                      >
+                        <span>{otpSending ? "Sending Verification OTP..." : "Next: Send Email OTP"}</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      City *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={schoolCity}
-                      onChange={(e) => setSchoolCity(e.target.value)}
-                      placeholder="e.g. Dehradun"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
+                {regStep === 3 && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-[#0795DC]/30 bg-[#F0F8FF] p-4 text-xs text-[#12304A]">
+                      A 6-digit verification OTP has been sent to <strong>{schoolEmail}</strong>. Enter the OTP below to verify your email and submit your School Owner Profile for Admin approval.
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                        Enter 6-Digit Email OTP *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="000000"
+                        className="h-12 w-full rounded-xl border-2 border-[#0A5C91]/40 px-4 text-center text-xl font-extrabold tracking-[0.5em] text-[#0B2A47]"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <button type="button" onClick={() => setRegStep(2)} className="font-bold text-[#64748B] hover:underline">
+                        &larr; Change Email / Mobile
+                      </button>
+                      <button
+                        type="button"
+                        disabled={otpSending || otpCountdown > 0}
+                        onClick={handleSendOtp}
+                        className="font-bold text-[#0A5C91] hover:underline disabled:opacity-50"
+                      >
+                        {otpCountdown > 0 ? `Resend OTP in ${otpCountdown}s` : "Resend OTP"}
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loading || otpCode.trim().length !== 6}
+                      className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#0A5C91] px-6 text-sm font-bold text-white shadow-lg disabled:opacity-60"
+                    >
+                      <span>{loading ? "Verifying OTP & Submitting..." : "Verify OTP & Complete Registration"}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      State
-                    </label>
-                    <input
-                      type="text"
-                      value={schoolState}
-                      onChange={(e) => setSchoolState(e.target.value)}
-                      placeholder="e.g. Uttarakhand"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                      Create Password *
-                    </label>
-                    <div className="relative">
-
-               <input
-                      type={showSchoolPw ? "text" : "password"}
-                      required
-                      minLength={6}
-                      value={schoolPassword}
-                      onChange={(e) => setSchoolPassword(e.target.value)}
-                      placeholder="Min 6 characters"
-                      className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 pr-11 text-sm"
-                    />
-
-               <button
-
-                 type="button"
-
-                 tabIndex={-1}
-
-                 onClick={() => setShowSchoolPw(!showSchoolPw)}
-
-                 className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8896A6] hover:text-[#0A5C91]"
-
-                 aria-label={showSchoolPw ? "Hide password" : "Show password"}
-
-               >
-
-                 {showSchoolPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-
-               </button>
-
-             </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
-                    Affiliation Number / Verification Reference (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={claimProof}
-                    onChange={(e) => setClaimProof(e.target.value)}
-                    placeholder="e.g. CBSE Affiliation No. 3530012 or Official Trust Registration"
-                    className="h-11 w-full rounded-xl border border-[#CBD5E1] px-3.5 text-sm"
-                  />
-                </div>
-
-                {renderCaptchaBox()}
-                {renderEmailOtpSection(schoolEmail, setSchoolEmail, "principal@school.edu.in")}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="vv-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#0A5C91] px-6 text-sm font-bold text-white shadow-lg shadow-[#0B2A47]/25 transition hover:brightness-105 disabled:opacity-60"
-                >
-                  <span>{loading ? "Submitting Owner Profile..." : "Verify OTP & Submit Owner Profile for Approval"}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                )}
               </form>
             )}
             </div>

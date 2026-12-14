@@ -134,6 +134,23 @@ export default function SchoolPortalPage() {
 
   // Subscribe / Checkout modal
   const [checkoutPlan, setCheckoutPlan] = useState<PortalPlan | null>(null);
+  const [verifiedPlanOtp, setVerifiedPlanOtp] = useState<string>("");
+  const [actionOtpModal, setActionOtpModal] = useState<{
+    purpose: "school_edit" | "plan_payment" | "school_delete";
+    title: string;
+    subtitle: string;
+    pendingNextStep?: number;
+    pendingPlan?: PortalPlan;
+    deleteSchoolId?: number;
+    deleteSchoolName?: string;
+    deleteReason?: string;
+  } | null>(null);
+  const [deleteReasonModal, setDeleteReasonModal] = useState<{ schoolId: number; schoolName: string; reason: string } | null>(null);
+  const [actionOtpCode, setActionOtpCode] = useState("");
+  const [actionOtpSending, setActionOtpSending] = useState(false);
+  const [actionOtpVerifying, setActionOtpVerifying] = useState(false);
+  const [actionOtpMsg, setActionOtpMsg] = useState("");
+  const [actionOtpErr, setActionOtpErr] = useState("");
   const [paymentMode, setPaymentMode] = useState("upi");
   const [paymentNote, setPaymentNote] = useState("");
   const [couponCode, setCouponCode] = useState("");
@@ -406,25 +423,102 @@ export default function SchoolPortalPage() {
     }
   };
 
+  const requestActionOtp = async (
+    purpose: "school_edit" | "plan_payment",
+    opts?: { pendingNextStep?: number; pendingPlan?: PortalPlan }
+  ) => {
+    setActionOtpCode("");
+    setActionOtpErr("");
+    setActionOtpMsg("");
+    setActionOtpModal({
+      purpose,
+      title: purpose === "school_edit" ? "Verify Email OTP to Submit School Changes" : "Verify Email OTP to Unlock Plan Payment",
+      subtitle:
+        purpose === "school_edit"
+          ? "For security, enter the 6-digit OTP sent to your official email before your updated school details are sent to Admin for approval."
+          : `Enter the 6-digit OTP sent to your official email to proceed to payment for ${opts?.pendingPlan?.name || "this plan"}.`,
+      pendingNextStep: opts?.pendingNextStep,
+      pendingPlan: opts?.pendingPlan,
+    });
+    setActionOtpSending(true);
+    try {
+      const res = await portalApi<{ ok: boolean; message: string }>("/portal/school/action-otp/send", {
+        method: "POST",
+        body: JSON.stringify({ purpose }),
+      });
+      setActionOtpMsg(res.message || "6-digit OTP sent to your registered email.");
+    } catch (err: any) {
+      setActionOtpErr(err.message || "Could not send verification OTP.");
+    } finally {
+      setActionOtpSending(false);
+    }
+  };
+
+  const handleConfirmActionOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actionOtpModal) return;
+    const clean = actionOtpCode.replace(/\D/g, "").trim();
+    if (clean.length !== 6) {
+      setActionOtpErr("Please enter the 6-digit verification OTP.");
+      return;
+    }
+    setActionOtpVerifying(true);
+    setActionOtpErr("");
+    try {
+      if (actionOtpModal.purpose === "school_edit") {
+        setSavingProfile(true);
+        const res = await portalApi("/portal/school/profile", {
+          method: "POST",
+          body: JSON.stringify({
+            ...form,
+            wizardStep: actionOtpModal.pendingNextStep || wizardStep,
+            otpCode: clean,
+          }),
+        });
+        showToast(res.message || "OTP verified! Changes submitted for Administrator approval.");
+        if (actionOtpModal.pendingNextStep) setWizardStep(actionOtpModal.pendingNextStep);
+        setActionOtpModal(null);
+        await loadDashboard();
+      } else if (actionOtpModal.purpose === "school_delete") {
+        const res = await portalApi("/portal/school/request-delete", {
+          method: "POST",
+          body: JSON.stringify({
+            schoolId: actionOtpModal.deleteSchoolId || school?.id,
+            reason: actionOtpModal.deleteReason || "Requested by School Owner",
+            otpCode: clean,
+          }),
+        });
+        showToast(res.message || "OTP verified! School deletion request sent to Admin for approval.");
+        setActionOtpModal(null);
+        await loadDashboard();
+      } else {
+        await portalApi("/portal/school/action-otp/verify", {
+          method: "POST",
+          body: JSON.stringify({ purpose: "plan_payment", otpCode: clean }),
+        });
+        const targetPlan = actionOtpModal.pendingPlan || null;
+        setVerifiedPlanOtp(clean);
+        setActionOtpModal(null);
+        if (targetPlan) {
+          setCheckoutPlan(targetPlan);
+          setCouponDiscount(0);
+        }
+        showToast("Email OTP verified! Payment checkout unlocked.");
+      }
+    } catch (err: any) {
+      setActionOtpErr(err.message || "Invalid or expired OTP.");
+    } finally {
+      setActionOtpVerifying(false);
+      setSavingProfile(false);
+    }
+  };
+
   const handleSaveWizardStep = async (nextStep?: number) => {
     if (account?.status !== "approved") {
       setError("Your Owner Profile is pending Administrator approval. Once approved, you can submit profile changes.");
       return;
     }
-    setSavingProfile(true);
-    try {
-      const res = await portalApi("/portal/school/profile", {
-        method: "POST",
-        body: JSON.stringify({ ...form, wizardStep: nextStep || wizardStep }),
-      });
-      showToast(res.message || "Changes saved and submitted for Administrator approval.");
-      if (nextStep) setWizardStep(nextStep);
-      await loadDashboard();
-    } catch (err: any) {
-      setError(err.message || "Could not save profile changes.");
-    } finally {
-      setSavingProfile(false);
-    }
+    await requestActionOtp("school_edit", { pendingNextStep: nextStep });
   };
 
   const handleApplyCoupon = async () => {
@@ -454,6 +548,7 @@ export default function SchoolPortalPage() {
           paymentMode,
           paymentNote: paymentNote || "Portal Online Subscription",
           couponCode,
+          otpCode: verifiedPlanOtp,
         }),
       });
       showToast(res.message || "Plan activated successfully!");
@@ -1327,6 +1422,15 @@ export default function SchoolPortalPage() {
                         <FileEdit className="h-4 w-4" />
                         <span>Edit School Profile (10 Steps)</span>
                       </button>
+                      {school?.id && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteReasonModal({ schoolId: school.id, schoolName: school.name || "This School", reason: "" })}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-600 hover:text-white"
+                        >
+                          <span>Request Delete School</span>
+                        </button>
+                      )}
                       {school?.slug && (
                         <Link
                           href={`/schools/${school.slug}`}
@@ -2806,8 +2910,7 @@ export default function SchoolPortalPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setCheckoutPlan(plan);
-                            setCouponDiscount(0);
+                            requestActionOtp("plan_payment", { pendingPlan: plan });
                           }}
                           className="vv-btn mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-5 text-sm font-bold text-white shadow-sm"
                         >
@@ -2844,8 +2947,7 @@ export default function SchoolPortalPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setCheckoutPlan(pack);
-                            setCouponDiscount(0);
+                            requestActionOtp("plan_payment", { pendingPlan: pack });
                           }}
                           className="vv-btn inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-[#EC0E58] px-4 text-xs font-bold text-white shadow-sm"
                         >
@@ -3243,6 +3345,121 @@ export default function SchoolPortalPage() {
                 </button>
               </form>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ACTION OTP VERIFICATION MODAL (SCHOOL EDITS & PLAN PAYMENT) */}
+      {deleteReasonModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-extrabold text-rose-700">
+              Request Deletion — {deleteReasonModal.schoolName}
+            </h3>
+            <p className="text-xs leading-relaxed text-[#4E5A68]">
+              Deleting a registered school requires <strong>Email OTP verification</strong> and <strong>Administrator approval</strong>. Your school remains live until the Admin approves your request.
+            </p>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#0B2A47]">Reason for deletion (optional)</label>
+              <textarea
+                rows={3}
+                value={deleteReasonModal.reason}
+                onChange={(e) => setDeleteReasonModal({ ...deleteReasonModal, reason: e.target.value })}
+                placeholder="e.g. Duplicate listing, school closed, or moving to new trust..."
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteReasonModal(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = deleteReasonModal;
+                  setDeleteReasonModal(null);
+                  requestActionOtp("school_delete", {
+                    deleteSchoolId: target.schoolId,
+                    deleteSchoolName: target.schoolName,
+                    deleteReason: target.reason.trim() || "Requested by School Owner",
+                  });
+                }}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+              >
+                Send Verification OTP &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {actionOtpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="vv-pop w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+              <h3 className="text-base font-extrabold text-[#0B2A47]">{actionOtpModal.title}</h3>
+              <button
+                type="button"
+                onClick={() => setActionOtpModal(null)}
+                className="text-sm font-bold text-[#64748B] hover:text-[#0B2A47]"
+              >
+                Close
+              </button>
+            </div>
+            <form onSubmit={handleConfirmActionOtp} className="mt-4 space-y-4">
+              <p className="text-xs leading-relaxed text-[#4E5A68]">{actionOtpModal.subtitle}</p>
+              {actionOtpMsg && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                  {actionOtpMsg}
+                </div>
+              )}
+              {actionOtpErr && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                  {actionOtpErr}
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-[#4E5A68]">
+                  6-Digit Verification OTP *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  value={actionOtpCode}
+                  onChange={(e) => setActionOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="000000"
+                  className="h-12 w-full rounded-xl border-2 border-[#0A5C91]/40 px-4 text-center text-xl font-extrabold tracking-[0.5em] text-[#0B2A47]"
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  disabled={actionOtpSending}
+                  onClick={() => requestActionOtp(actionOtpModal.purpose, { pendingNextStep: actionOtpModal.pendingNextStep, pendingPlan: actionOtpModal.pendingPlan, deleteSchoolId: actionOtpModal.deleteSchoolId, deleteSchoolName: actionOtpModal.deleteSchoolName, deleteReason: actionOtpModal.deleteReason })}
+                  className="font-bold text-[#0A5C91] hover:underline disabled:opacity-50"
+                >
+                  {actionOtpSending ? "Sending..." : "Resend OTP"}
+                </button>
+                <span className="text-[11px] text-[#64748B]">Valid for 10 minutes</span>
+              </div>
+              <button
+                type="submit"
+                disabled={actionOtpVerifying || actionOtpCode.trim().length !== 6}
+                className="vv-btn inline-flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#0B2A47] to-[#0A5C91] px-5 text-sm font-bold text-white shadow-md disabled:opacity-50"
+              >
+                {actionOtpVerifying
+                  ? "Verifying..."
+                  : actionOtpModal.purpose === "school_edit"
+                  ? "Verify OTP & Submit Changes to Admin"
+                  : "Verify OTP & Open Payment"}
+              </button>
+            </form>
           </div>
         </div>
       )}
@@ -3655,7 +3872,18 @@ export default function SchoolPortalPage() {
                       </div>
                     </div>
 
-                    <div className="shrink-0 pl-2">
+                    <div className="shrink-0 pl-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteReasonModal({ schoolId: item.id, schoolName: item.name, reason: "" });
+                        }}
+                        className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-600 hover:text-white"
+                        title="Request school deletion (requires Email OTP + Admin approval)"
+                      >
+                        Request Delete
+                      </button>
                       {isActive ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
                           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
