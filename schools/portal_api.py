@@ -1282,6 +1282,13 @@ def school_request_claim_or_new(request):
 
     d = request.data
     mode = str(d.get("mode") or "claim").strip()
+    otp_code = str(d.get("otpCode") or d.get("otp") or "").strip()
+    if not otp_code:
+        return _err("Email OTP verification is required before submitting.", 400, code="OTP_REQUIRED")
+    otp_purpose = "school_claim" if mode == "claim" else "school_add"
+    ok_otp, otp_err = _verify_owner_action_otp(sa.email, otp_purpose, otp_code, consume=True)
+    if not ok_otp:
+        return _err(otp_err, 400, code="INVALID_OTP")
 
     if mode == "claim":
         sid = d.get("schoolId")
@@ -2340,7 +2347,32 @@ def school_claim_branch(request):
     if existing:
         return _err("A link request for this branch is already pending admin review.")
     BranchClaim.objects.create(account=sa, school=target, proof=proof)
-    return Response({"ok": True, "message": f"Request to link {target.name} submitted for admin review."})
+    try:
+        from .email_studio import send_templated_email, send_admin_notification
+        send_templated_email(
+            "owner_action_verified",
+            sa.email,
+            {
+                "name": sa.contact_person or "School Partner",
+                "action_label": "Link / Claim Branch School",
+                "school_name": target.name,
+                "summary_text": f"Your request to link <strong>{target.name}</strong> has been verified and forwarded to Admin for approval.",
+            },
+        )
+        send_admin_notification(
+            "admin_school_claim_or_add",
+            {
+                "action_label": "Branch Claim Request",
+                "owner_name": sa.contact_person or sa.email,
+                "owner_email": sa.email,
+                "school_name": target.name,
+                "city_state": ", ".join([x for x in (target.city, target.state) if x]) or "India",
+                "details": proof or "Existing branch link claim",
+            },
+        )
+    except Exception:
+        pass
+    return Response({"ok": True, "message": f"OTP verified! Request to link {target.name} submitted for Admin approval."})
 
 
 @api_view(["POST"])
@@ -2533,7 +2565,7 @@ def _verify_owner_action_otp(email: str, purpose: str, otp_code: str = "", consu
     )
     if not otp_obj:
         return False, "OTP expired or not found. Please click Resend OTP."
-    if otp_obj.code != clean_code:
+    if otp_obj.otp_code != clean_code:
         return False, "Invalid 6-digit OTP code. Please check your email and try again."
     if consume:
         otp_obj.is_verified = True
@@ -2605,7 +2637,7 @@ def school_send_action_otp(request):
     EmailOTP.objects.filter(email__iexact=email, purpose=purpose, is_verified=False).delete()
     EmailOTP.objects.create(
         email=email,
-        code=code,
+        otp_code=code,
         purpose=purpose,
         expires_at=timezone.now() + timedelta(minutes=10),
     )
@@ -2617,8 +2649,9 @@ def school_send_action_otp(request):
         or "Your School"
     )
     ok = False
+    send_err = ""
     try:
-        from .email_studio import send_templated_email
+        from .email_studio import send_templated_email, send_vidyavista_email
         ok = send_templated_email(
             "action_otp",
             email,
@@ -2629,8 +2662,22 @@ def school_send_action_otp(request):
                 "otp_code": code,
             },
         )
-    except Exception:
+        if not ok:
+            fallback_html = (
+                f"<p>Hello <strong>{sa.contact_person or 'School Partner'}</strong>,</p>"
+                f"<p>Your 6-digit VidyaVista verification code for <strong>{action_label}</strong> ({school_name}) is:</p>"
+                f"<p style='font-size:28px;font-weight:900;letter-spacing:6px;color:#0B2A47;'>{code}</p>"
+                f"<p>This code is valid for 10 minutes.</p>"
+            )
+            ok, send_err = send_vidyavista_email(
+                to_email=email,
+                subject=f"Verification Code {code} — {action_label} | VidyaVista",
+                html_body=fallback_html,
+                plain_body=f"Your VidyaVista OTP for {action_label} ({school_name}) is {code}. Valid for 10 minutes.",
+            )
+    except Exception as _exc:
         ok = False
+        send_err = str(_exc)
     u, dom = email.split("@", 1)
     masked = f"{u[:2]}***@{dom}" if len(u) > 2 else f"***@{dom}"
     resp = {
