@@ -4,6 +4,9 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import HigherEdListingPanel from "../components/HigherEdListingPanel";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   title: "Top Management Colleges in India (MBA / PGDM) 2027-28 | VidyaVista",
   description:

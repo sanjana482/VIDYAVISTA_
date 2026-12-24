@@ -135,10 +135,10 @@ export default function HigherEdListingPanel({ initialSection, onSwitchCategory 
       router.push("/schools?type=Management");
     } else if (cat === "boarding") {
       savePreference({ type: "Boarding Schools", location: "" });
-      router.push("/schools?type=Full+Boarding");
+      router.push("/schools?type=Boarding+School");
     } else if (cat === "day") {
       savePreference({ type: "Day Schools", location: "" });
-      router.push("/schools?type=Day");
+      router.push("/schools?type=Day+School");
     } else {
       router.push("/schools");
     }

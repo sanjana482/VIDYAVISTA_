@@ -492,12 +492,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   const activeType = draft.type[0] || applied.type[0] || "";
   const isBoarding = activeType === "Boarding School";
   const isDay = activeType === "Day School";
-  const isPlay = activeType === "Boarding School";
+  const isPlay = activeType === "Play School";
 
   const typeScopedSchools = useMemo(() => {
     if (isBoarding) return schools.filter((s) => s.type === "Boarding School");
     if (isDay) return schools.filter((s) => s.type === "Day School");
-    if (isPlay) return schools.filter((s) => s.type === "Engineering");
+    if (isPlay) return schools.filter((s) => s.type === "Play School");
     return schools;
   }, [schools, isBoarding, isDay, isPlay]);
 
@@ -636,7 +636,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                 )}
 
                 <FilterGroup title="School type">
-                  {TYPES.map((c) => (
+                  {TYPES.filter((c) => c !== "Play School").map((c) => (
                     <Radio
                       key={c}
                       label={c}
@@ -814,7 +814,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                   )}
 
                   <FilterGroup title="School type">
-                    {TYPES.map((c) => (
+                    {TYPES.filter((c) => c !== "Play School").map((c) => (
                       <Radio
                         key={c}
                         label={c}
@@ -942,7 +942,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                 </p>
                 <p className="mt-2 text-sm text-[#707E8F]">
                   {applied.type.length
-                    ? "Day and play schools are listed city by city."
+                    ? "Day schools are listed city by city."
                     : "Pick a school type in the filters. Boarding schools can be browsed state by state."}
                 </p>
                 <button onClick={() => setShowFilters(true)} className="mt-5 rounded-xl bg-[#0A5C91] px-6 py-3 text-sm font-bold text-white hover:bg-[#0795DC] vv-btn lg:hidden">

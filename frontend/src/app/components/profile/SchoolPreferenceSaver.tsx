@@ -25,7 +25,7 @@ export default function SchoolPreferenceSaver({ schoolType, city, state }: Props
     const typeMap: Record<string, SchoolTypeLabel> = {
       "Boarding School": "Boarding Schools",
       "Day School": "Day Schools",
-      "Play School": "Play School",
+      "Play School": "Day Schools",
     };
     const heroType: SchoolTypeLabel = typeMap[schoolType] ?? "Day Schools";
 

@@ -107,6 +107,9 @@ export default async function Home() {
         <Categories config={cfg.findYourFit} />
       </Reveal>
 
+      {/* 3b. Engineering & Management Spotlight */}
+      <HigherEdShowcaseSection />
+
       {/* 4. Which school fits your child? (Browse by location/type + Jump to Gender/Fees/Board/Area) */}
       <FinderProvider schools={schools}>
         <BrowseSections config={cfg.cityPicker} />

@@ -92,7 +92,7 @@ export default function SchoolsHero({
     applied?.type ||
     (params.get("type") ? normalizeType(params.get("type")!) : "") ||
     normalizeType(initial?.type ?? "") ||
-    (heading?.includes("Boarding") ? "Boarding School" : heading?.includes("Day") ? "Day School" : heading?.includes("Play") ? "Engineering" : "") ||
+    (heading?.includes("Boarding") ? "Boarding School" : heading?.includes("Day") ? "Day School" : heading?.includes("Play") ? "Play School" : "") ||
     prefType;
 
   const activeBoard = applied?.board || params.get("board") || "";
@@ -147,7 +147,7 @@ export default function SchoolsHero({
   const resolvedTplSeo = (() => {
     if (!listingSeoPayload?.templates) return null;
     const tk: TypeKey =
-      activeType === "Boarding School" || activeType === "Day School" || activeType === "Boarding School"
+      activeType === "Boarding School" || activeType === "Day School" || activeType === "Play School"
         ? activeType
         : "Boarding School";
     return resolveListing(listingSeoPayload as any, tk, {
@@ -176,7 +176,7 @@ export default function SchoolsHero({
       const what =
         activeType === "Boarding School"
           ? "residential facilities, annual fees and parent reviews"
-          : activeType === "Boarding School"
+          : activeType === "Play School"
           ? "age groups, annual fees and parent reviews"
           : "classes offered, annual fees and parent reviews";
       return `${lead}. Compare ${what}, then enquire directly for 2027-28 admission on VidyaVista.`;

@@ -31,6 +31,14 @@ ADMIN_MENU = [
         ],
     },
     {
+        "name": "Colleges (Eng & Mgmt)", "icon": "fas fa-graduation-cap",
+        "children": [
+            {"name": "All Colleges", "icon": "fas fa-university", "path": "/admin/colleges/college/"},
+            {"name": "Import Colleges JSON", "icon": "fas fa-file-upload", "path": "/admin/colleges/import-json/"},
+            {"name": "Category Manager (Remove Play)", "icon": "fas fa-sliders-h", "path": "/admin/colleges/categories/"},
+        ],
+    },
+    {
         "name": "Leads", "icon": "fas fa-inbox",
         "children": [
             {"name": "Parents", "icon": "fas fa-user-graduate", "model": "parentprofile"},

@@ -24,6 +24,8 @@ DEFAULT_HOMEPAGE_CONFIG = {
         "items": [
             {"label": "Home", "link": "/", "visible": True},
             {"label": "Schools", "link": "/schools", "visible": True},
+            {"label": "Engineering", "link": "/schools?type=Engineering", "visible": True},
+            {"label": "Management", "link": "/schools?type=Management", "visible": True},
             {"label": "Compare", "link": "/compare", "visible": True},
             {"label": "Blog", "link": "/blog", "visible": True},
             {"label": "For Schools", "link": "/login?role=school", "visible": True},
@@ -59,7 +61,8 @@ DEFAULT_HOMEPAGE_CONFIG = {
         "tabs": [
             {"type": "Boarding Schools", "shortLabel": "Boarding", "icon": "school"},
             {"type": "Day Schools", "shortLabel": "Day Schools", "icon": "sun"},
-            {"type": "Play School", "shortLabel": "Play School", "icon": "blocks"},
+            {"type": "Engineering Colleges", "shortLabel": "Engineering", "icon": "atom"},
+            {"type": "Management Colleges", "shortLabel": "Management", "icon": "bulb"},
         ],
         "statePlaceholder": "Choose your state",
         "cityPlaceholder": "Choose your city",
@@ -76,7 +79,8 @@ DEFAULT_HOMEPAGE_CONFIG = {
             {"icon": "globe", "label": "Cambridge"},
             {"icon": "school", "label": "Boarding"},
             {"icon": "sun", "label": "Day Schools"},
-            {"icon": "blocks", "label": "Play Schools"},
+            {"icon": "atom", "label": "Engineering"},
+            {"icon": "bulb", "label": "Management"},
             {"icon": "bulb", "label": "Smart Classes"},
             {"icon": "pencil", "label": "Art & Music"},
             {"icon": "atom", "label": "Science Labs"},
@@ -105,7 +109,8 @@ DEFAULT_HOMEPAGE_CONFIG = {
         "cards": [
             {"title": "Boarding Schools", "description": "Discover schools with residential facilities.", "link": "/boarding-schools", "image": "", "icon": "school"},
             {"title": "Day Schools", "description": "Explore schools for everyday learning and growth.", "link": "/schools?type=Day+School", "image": "", "icon": "sun"},
-            {"title": "Play School", "description": "Find schools offering both learning options.", "link": "/schools?type=Play+School", "image": "", "icon": "sprout"},
+            {"title": "Engineering Colleges", "description": "Compare top B.Tech & M.Tech campuses by cutoffs, fees and placements.", "link": "/schools?type=Engineering", "image": "", "icon": "atom"},
+            {"title": "Management Colleges", "description": "Explore MBA & PGDM institutions with ROI, CAT/MAT cutoffs and recruiters.", "link": "/schools?type=Management", "image": "", "icon": "bulb"},
         ],
         "style": {**DEFAULT_STYLE, "headingColor": "#0B2A47", "subtextColor": "#5C6A7B", "bgColor": "#FAFCFD"},
     },
@@ -370,10 +375,10 @@ DEFAULT_HOMEPAGE_CONFIG = {
             },
         ],
         "regions": [
-            {"name": "North India", "types": ["Day Schools", "Boarding Schools", "Play Schools"], "cities": ["Delhi NCR", "Gurugram", "Noida", "Dehradun", "Chandigarh", "Jaipur", "Lucknow", "Shimla"]},
-            {"name": "South India", "types": ["Day Schools", "Boarding Schools", "Play Schools"], "cities": ["Bengaluru", "Chennai", "Hyderabad", "Kochi", "Coimbatore", "Mysuru", "Visakhapatnam"]},
-            {"name": "West India", "types": ["Day Schools", "Boarding Schools", "Play Schools"], "cities": ["Mumbai", "Pune", "Thane", "Nashik", "Nagpur", "Ahmedabad", "Surat", "Vadodara"]},
-            {"name": "East India", "types": ["Day Schools", "Boarding Schools", "Play Schools"], "cities": ["Kolkata", "Bhubaneswar", "Patna", "Ranchi", "Guwahati", "Siliguri", "Jamshedpur"]},
+            {"name": "North India", "types": ["Day Schools", "Boarding Schools", "Engineering Colleges", "Management Colleges"], "cities": ["Delhi NCR", "Gurugram", "Noida", "Dehradun", "Chandigarh", "Jaipur", "Lucknow", "Shimla"]},
+            {"name": "South India", "types": ["Day Schools", "Boarding Schools", "Engineering Colleges", "Management Colleges"], "cities": ["Bengaluru", "Chennai", "Hyderabad", "Kochi", "Coimbatore", "Mysuru", "Visakhapatnam"]},
+            {"name": "West India", "types": ["Day Schools", "Boarding Schools", "Engineering Colleges", "Management Colleges"], "cities": ["Mumbai", "Pune", "Thane", "Nashik", "Nagpur", "Ahmedabad", "Surat", "Vadodara"]},
+            {"name": "East India", "types": ["Day Schools", "Boarding Schools", "Engineering Colleges", "Management Colleges"], "cities": ["Kolkata", "Bhubaneswar", "Patna", "Ranchi", "Guwahati", "Siliguri", "Jamshedpur"]},
         ],
         "disclaimer": "Fees, ratings and facilities shown on VidyaVista are indicative and may change. Please confirm all details directly with the school before applying.",
         "copyright": "VidyaVista. All rights reserved.",
@@ -442,4 +447,59 @@ def merge_homepage_config(raw_sections, page=None):
     if sec.get("support_whatsapp"):
         cfg["footer"]["whatsapp"] = sec["support_whatsapp"]
 
+    return _sanitize_vv_colleges_cfg(cfg)
+
+
+def _sanitize_vv_colleges_cfg(cfg):
+    # Ensure Play School is removed and Engineering/Management links exist even on legacy saved CMS records
+    nav_items = cfg.get("navbar", {}).get("items")
+    if isinstance(nav_items, list):
+        has_eng = any(isinstance(i, dict) and "engineering" in str(i.get("link", "") + i.get("label", "")).lower() for i in nav_items)
+        has_mgmt = any(isinstance(i, dict) and "management" in str(i.get("link", "") + i.get("label", "")).lower() for i in nav_items)
+        if not has_eng or not has_mgmt:
+            out_nav = []
+            inserted = False
+            for it in nav_items:
+                out_nav.append(it)
+                if not inserted and isinstance(it, dict) and str(it.get("label", "")).strip().lower() == "schools":
+                    if not has_eng:
+                        out_nav.append({"label": "Engineering", "link": "/schools?type=Engineering", "visible": True})
+                    if not has_mgmt:
+                        out_nav.append({"label": "Management", "link": "/schools?type=Management", "visible": True})
+                    inserted = True
+            if not inserted:
+                if not has_eng:
+                    out_nav.append({"label": "Engineering", "link": "/schools?type=Engineering", "visible": True})
+                if not has_mgmt:
+                    out_nav.append({"label": "Management", "link": "/schools?type=Management", "visible": True})
+            cfg["navbar"]["items"] = out_nav
+    tabs = cfg.get("searchCard", {}).get("tabs")
+    if isinstance(tabs, list):
+        cleaned = [t for t in tabs if isinstance(t, dict) and "play" not in str(t.get("type", "") + t.get("shortLabel", "")).lower()]
+        if not any("engineering" in str(t.get("type", "")).lower() for t in cleaned):
+            cleaned.append({"type": "Engineering Colleges", "shortLabel": "Engineering", "icon": "atom"})
+        if not any("management" in str(t.get("type", "")).lower() for t in cleaned):
+            cleaned.append({"type": "Management Colleges", "shortLabel": "Management", "icon": "bulb"})
+        cfg["searchCard"]["tabs"] = cleaned
+    titems = cfg.get("ticker", {}).get("items")
+    if isinstance(titems, list):
+        cfg["ticker"]["items"] = [it for it in titems if isinstance(it, dict) and "play" not in str(it.get("label", "")).lower()]
+    fcards = cfg.get("findYourFit", {}).get("cards")
+    if isinstance(fcards, list):
+        cleaned_cards = [c for c in fcards if isinstance(c, dict) and "play" not in str(c.get("title", "") + c.get("link", "")).lower()]
+        if not any("engineering" in str(c.get("title", "")).lower() for c in cleaned_cards):
+            cleaned_cards.append({"title": "Engineering Colleges", "description": "Compare top B.Tech & M.Tech campuses by cutoffs, fees and placements.", "link": "/schools?type=Engineering", "image": "", "icon": "atom"})
+        if not any("management" in str(c.get("title", "")).lower() for c in cleaned_cards):
+            cleaned_cards.append({"title": "Management Colleges", "description": "Explore MBA & PGDM institutions with ROI, CAT/MAT cutoffs and recruiters.", "link": "/schools?type=Management", "image": "", "icon": "bulb"})
+        cfg["findYourFit"]["cards"] = cleaned_cards
+    regions = cfg.get("footer", {}).get("regions")
+    if isinstance(regions, list):
+        for reg in regions:
+            if isinstance(reg, dict) and isinstance(reg.get("types"), list):
+                tlist = [t for t in reg["types"] if "play" not in str(t).lower()]
+                if "Engineering Colleges" not in tlist:
+                    tlist.append("Engineering Colleges")
+                if "Management Colleges" not in tlist:
+                    tlist.append("Management Colleges")
+                reg["types"] = tlist
     return cfg

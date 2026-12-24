@@ -9,7 +9,7 @@ import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageCo
 
 type Row = { type: string; board: string };
 
-const TYPES = ["Boarding School", "Day School", "Play School"] as const;
+const TYPES = ["Boarding School", "Day School"] as const;
 const BOARD_ORDER = ["CBSE", "ICSE", "IB", "Cambridge", "State Board", "NIOS"];
 
 // Curriculum styling configuration

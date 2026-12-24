@@ -3,43 +3,65 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { CITY_LIST, OPEN_PICKER_EVENT, STATE_LIST } from "../lib/places";
-import { typePath } from "../lib/links";
+import { OPEN_PICKER_EVENT, STATE_LIST, CITY_LIST } from "../lib/places";
 import { useLocationIndex } from "../lib/useActiveLocation";
+import { fetchCollegeFacets } from "../lib/collegesApi";
 import { readPreference, savePreference, toHeroType } from "../lib/preferences";
+import { typePath } from "../lib/links";
 import Icon from "./Icon";
 
 const TYPES = [
-  { label: "Boarding Schools", type: "Boarding School", by: "state" as const },
-  { label: "Day Schools", type: "Day School", by: "city" as const },
-  { label: "Engineering Colleges", type: "Engineering", by: "city" as const },
+  { label: "Boarding Schools", by: "state" as const, type: "Boarding School" },
+  { label: "Day Schools", by: "city" as const, type: "Day School" },
+  { label: "Engineering Colleges", by: "state" as const, type: "Engineering" },
+  { label: "Management Colleges", by: "state" as const, type: "Management" },
 ];
+
+const indexFor = (raw?: string) => {
+  const low = (raw || "").trim().toLowerCase();
+  if (low.includes("engineering") || low === "btech") return 2;
+  if (low.includes("management") || low === "mba" || low === "pgdm") return 3;
+  if (low.includes("boarding")) return 0;
+  return 1;
+};
+
 const ACCENT = [
   "border-[#0A7BBF] bg-[#DDEAF2] text-[#0A5C91]",
   "border-[#EC0E58] bg-[#FAE5EC] text-[#B30E49]",
-  "border-[#6E8BAD] bg-[#E5EAF0] text-[#39506B]",
+  "border-[#0795DC] bg-[#EEF8FE] text-[#0A5C91]",
+  "border-[#EC0E58] bg-[#FFF2F6] text-[#EC0E58]",
 ];
-
-const indexFor = (label?: string) => {
-  const v = (label ?? "").toLowerCase();
-  if (v.includes("boarding") && !v.includes("day")) return 0;
-  if (v.includes("play")) return 2;
-  if (v.includes("day")) return 1;
-  return 0;
-};
 
 export default function LocationPicker() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [ti, setTi] = useState(0);
-  const [search, setSearch] = useState("");
   const [place, setPlace] = useState("");
+  const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [pendingQ, setPendingQ] = useState(""); // school name typed in the Hero search before the picker opened
-  const index = useLocationIndex(); // states + cities that really have schools
+  const [pendingQ, setPendingQ] = useState("");
+  const [collegeStates, setCollegeStates] = useState<{
+    engineering: Array<{ name: string; count: number }>;
+    management: Array<{ name: string; count: number }>;
+  }>({ engineering: [], management: [] });
+
+  const index = useLocationIndex();
 
   useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!open) return;
+    if (collegeStates.engineering.length > 0 && collegeStates.management.length > 0) return;
+    Promise.all([fetchCollegeFacets("engineering"), fetchCollegeFacets("management")])
+      .then(([engF, mgmtF]) => {
+        setCollegeStates({
+          engineering: (engF?.states || []).map((s) => ({ name: s.name, count: s.count })),
+          management: (mgmtF?.states || []).map((s) => ({ name: s.name, count: s.count })),
+        });
+      })
+      .catch(() => {});
+  }, [open, collegeStates.engineering.length, collegeStates.management.length]);
 
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -71,14 +93,30 @@ export default function LocationPicker() {
 
   const t = TYPES[ti];
   const noun = t.by === "state" ? "state" : "city";
-  // only places that have schools of this type (most schools first). Static lists are used only if the API is down.
+
   const all = useMemo(() => {
-    if (!index.length) return (t.by === "state" ? STATE_LIST : CITY_LIST).map((name) => ({ name, state: "", count: 0 }));
-    const rows = t.by === "state"
-      ? index.map((s) => ({ name: s.state, state: "", count: s.types[t.type] ?? 0 }))
-      : index.flatMap((s) => s.cities.map((c) => ({ name: c.name, state: s.state, count: c.types[t.type] ?? 0 })));
-    return rows.filter((r) => r.count > 0 && r.name && r.name !== "Other").sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  }, [index, t.by, t.type]);
+    if (t.type === "Engineering" || t.type === "Management") {
+      const liveStates = t.type === "Engineering" ? collegeStates.engineering : collegeStates.management;
+      if (liveStates.length > 0) {
+        return liveStates
+          .filter((r) => r.count > 0 && r.name && r.name !== "Other")
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+          .map((r) => ({ name: r.name, state: "", count: r.count }));
+      }
+      return STATE_LIST.map((name) => ({ name, state: "", count: 0 }));
+    }
+    if (!index.length) {
+      return (t.by === "state" ? STATE_LIST : CITY_LIST).map((name) => ({ name, state: "", count: 0 }));
+    }
+    const rows =
+      t.by === "state"
+        ? index.map((s) => ({ name: s.state, state: "", count: s.types[t.type] ?? 0 }))
+        : index.flatMap((s) => s.cities.map((c) => ({ name: c.name, state: s.state, count: c.types[t.type] ?? 0 })));
+    return rows
+      .filter((r) => r.count > 0 && r.name && r.name !== "Other")
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [index, t.by, t.type, collegeStates]);
+
   const term = search.trim().toLowerCase();
   const matches = all.filter((p) => p.name.toLowerCase().includes(term));
   const LIMIT = 12;
@@ -96,8 +134,13 @@ export default function LocationPicker() {
     if (!place) return;
     savePreference({ type: toHeroType(t.type), location: place });
     setOpen(false);
+    if (t.type === "Engineering" || t.type === "Management") {
+      const qs = new URLSearchParams({ type: t.type, state: place });
+      if (pendingQ) qs.set("q", pendingQ);
+      router.push(`/schools?${qs.toString()}`);
+      return;
+    }
     if (pendingQ) {
-      // came from the school-name search: open the listing with the name + the location just chosen
       const qs = new URLSearchParams({ type: t.type, [t.by]: place, q: pendingQ });
       router.push(`/schools?${qs.toString()}`);
       return;
@@ -107,7 +150,6 @@ export default function LocationPicker() {
 
   if (!mounted || !open) return null;
 
-  // document.body me render hota hai, isliye kisi section ke neeche ya upar nahi dabta
   return createPortal(
     <div
       className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#12304A]/65 p-3 backdrop-blur-sm sm:p-6"
@@ -126,9 +168,9 @@ export default function LocationPicker() {
               VIDYAVISTA LOCATION FINDER
             </span>
             <h2 id="location-title" className="mt-3 text-xl font-extrabold text-[#12304A] sm:text-2xl">
-              Where are you looking for schools?
+              Where are you looking for schools &amp; colleges?
             </h2>
-            <p className="mt-2 text-sm text-[#687789]">Choose a type and select your preferred location.</p>
+            <p className="mt-2 text-sm text-[#687789]">Choose a category and select your preferred location.</p>
           </div>
           <button
             type="button"
@@ -147,7 +189,7 @@ export default function LocationPicker() {
                 key={x.label}
                 type="button"
                 onClick={() => changeType(i)}
-                className={`rounded-xl border px-3 py-3 text-sm font-bold transition ${
+                className={`rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
                   ti === i ? ACCENT[i] : "border-[#DEE3E8] bg-white text-[#4E5A68] hover:border-[#A8B8CB]"
                 }`}
               >
@@ -175,9 +217,10 @@ export default function LocationPicker() {
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#687789]">
               {t.by === "state" ? "Select a state" : "Popular cities"}
             </h3>
-            <span className="rounded-full bg-[#FAE5EC] px-3 py-1 text-xs font-bold text-[#B30E49]">{matches.length} locations</span>
+            <span className="rounded-full bg-[#FAE5EC] px-3 py-1 text-xs font-bold text-[#B30E49]">
+              {matches.length} locations
+            </span>
           </div>
-
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {places.map((row) => row.name).map((p) => (
               <button
@@ -195,13 +238,15 @@ export default function LocationPicker() {
               </button>
             ))}
           </div>
-
           {!term && matches.length > LIMIT && (
-            <button type="button" onClick={() => setShowAll(!showAll)} className="mt-4 text-sm font-extrabold text-[#0A7BBF] hover:underline">
+            <button
+              type="button"
+              onClick={() => setShowAll(!showAll)}
+              className="mt-4 text-sm font-extrabold text-[#0A7BBF] hover:underline"
+            >
               {showAll ? "Show less" : `Show more locations (${matches.length - LIMIT})`}
             </button>
           )}
-
           {places.length === 0 && (
             <div className="rounded-2xl border border-dashed border-[#C9D3DF] bg-white/70 px-4 py-10 text-center">
               <p className="font-bold text-[#12304A]">No matching locations</p>

@@ -159,7 +159,7 @@ export default function SchoolSearchBar({
     if (rawType.includes("boarding") && !rawType.includes("day")) {
       heroType = "Boarding Schools";
     } else if (rawType.includes("play") || rawType.includes("pre")) {
-      heroType = "Play School";
+      heroType = "Day Schools";
     }
     const loc = heroType === "Boarding Schools" ? (school.state || school.city || "") : (school.city || "");
     if (loc) {
@@ -188,8 +188,23 @@ export default function SchoolSearchBar({
     }
 
     const params = new URLSearchParams();
-    if (schoolType) params.set("type", schoolType);
-    if (location) params.set("city", location);
+    if (schoolType) {
+      const mappedType =
+        schoolType === "Engineering Colleges"
+          ? "Engineering"
+          : schoolType === "Management Colleges"
+          ? "Management"
+          : schoolType;
+      params.set("type", mappedType);
+    }
+    if (location) {
+      const isStateLoc =
+        schoolType === "Boarding Schools" ||
+        schoolType === "Boarding School" ||
+        schoolType === "Engineering Colleges" ||
+        schoolType === "Management Colleges";
+      params.set(isStateLoc ? "state" : "city", location);
+    }
     if (q) params.set("q", q);
     router.push(`/schools?${params.toString()}`);
   }

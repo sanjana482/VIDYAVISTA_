@@ -2,34 +2,32 @@
 
 import { useRouter } from "next/navigation";
 import { readPreference, savePreference } from "../lib/preferences";
+import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
-const categories = [
-  {
-    title: "Day Schools",
-    description:
-      "Local CBSE, ICSE & IB day campuses with strong academics, sports, and safe transport.",
-    tag: "Daily campus",
-    type: "Day",
-    href: "/schools?type=Day",
-    accent: "from-[#0795DC] to-[#38BDF8]",
-    badgeCls: "bg-[#EEF8FE] text-[#0A5C91]",
-  },
+const defaultCategories = [
   {
     title: "Boarding Schools",
     description:
       "Fully residential campuses across India fostering independence, discipline, and holistic growth.",
     tag: "Residential",
-    type: "Boarding School",
     href: "/schools?type=Boarding+School",
     accent: "from-[#0B2A47] to-[#0795DC]",
     badgeCls: "bg-[#EEF8FE] text-[#0B2A47]",
+  },
+  {
+    title: "Day Schools",
+    description:
+      "Local CBSE, ICSE & IB day campuses with strong academics, sports, and safe transport.",
+    tag: "Daily campus",
+    href: "/schools?type=Day+School",
+    accent: "from-[#0795DC] to-[#38BDF8]",
+    badgeCls: "bg-[#EEF8FE] text-[#0A5C91]",
   },
   {
     title: "Engineering Colleges",
     description:
       "Top B.Tech, M.Tech & IIT/NIT campuses compared by JEE/CET cutoffs, fees, and placement CTC.",
     tag: "B.Tech / M.Tech",
-    type: "Engineering",
     href: "/schools?type=Engineering",
     accent: "from-[#0A5C91] to-[#0795DC]",
     badgeCls: "bg-[#EEF8FE] text-[#0795DC]",
@@ -39,15 +37,32 @@ const categories = [
     description:
       "Premier MBA & PGDM business schools compared by CAT/MAT cutoffs, ROI, and corporate recruiters.",
     tag: "MBA / PGDM",
-    type: "Management",
     href: "/schools?type=Management",
     accent: "from-[#EC0E58] to-[#FF6B9A]",
     badgeCls: "bg-[#FFF2F6] text-[#EC0E58]",
   },
 ];
 
-export default function Categories() {
+export default function Categories({ config }: { config?: HomepageConfig["findYourFit"] } = {}) {
   const router = useRouter();
+
+  if (config?.visible === false) return null;
+
+  const cmsMap = new Map(
+    (config?.cards || [])
+      .filter((c) => !`${c.title} ${c.link}`.toLowerCase().includes("play"))
+      .map((c) => [c.title.trim().toLowerCase(), c])
+  );
+
+  const categories = defaultCategories.map((cat) => {
+    const match = cmsMap.get(cat.title.toLowerCase());
+    if (!match) return cat;
+    return {
+      ...cat,
+      description: match.description || cat.description,
+      href: match.link && !match.link.toLowerCase().includes("play") ? match.link : cat.href,
+    };
+  });
 
   function exploreCategory(item: (typeof categories)[number]) {
     const saved = readPreference();
@@ -59,18 +74,25 @@ export default function Categories() {
   }
 
   return (
-    <section className="bg-white py-16 lg:py-20">
+    <section className="bg-white py-16 lg:py-20" style={sectionBgStyle(config?.style)}>
       <div className="mx-auto max-w-7xl px-5 lg:px-8">
         <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#EEF8FE] px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#0795DC]">
+          <span
+            className="inline-flex items-center gap-2 rounded-full bg-[#EEF8FE] px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#0795DC]"
+            style={badgeStyle(config?.style)}
+          >
             <span className="h-1.5 w-1.5 rounded-full bg-[#EC0E58]" />
-            Explore By Category
+            {config?.badge || "Find your fit"}
           </span>
-          <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0B2A47] sm:text-4xl">
-            Schools &amp; Colleges Built Around Every Stage
+          <h2
+            className="mt-3 text-3xl font-extrabold tracking-tight text-[#0B2A47] sm:text-4xl"
+            style={headingStyle(config?.style)}
+          >
+            {config?.heading || "Explore Schools & Colleges Your Way"}
           </h2>
-          <p className="mt-2.5 text-sm leading-6 text-[#4E5A68] sm:text-base">
-            Pick a school or higher education track to explore verified fees, entrance criteria, and campus reviews.
+          <p className="mt-2.5 text-sm leading-6 text-[#4E5A68] sm:text-base" style={subtextStyle(config?.style)}>
+            {config?.subtext ||
+              "Pick a school or higher education track to explore verified fees, entrance criteria, and campus reviews."}
           </p>
         </div>
 

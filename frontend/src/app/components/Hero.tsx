@@ -15,7 +15,8 @@ import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageCo
 const schoolTypesConfig: { type: SchoolTypeLabel; shortLabel: string; icon: string }[] = [
   { type: "Boarding Schools", shortLabel: "Boarding", icon: "school" },
   { type: "Day Schools", shortLabel: "Day Schools", icon: "sun" },
-  { type: "Play School", shortLabel: "Play School", icon: "blocks" },
+  { type: "Engineering Colleges", shortLabel: "Engineering", icon: "atom" },
+  { type: "Management Colleges", shortLabel: "Management", icon: "bulb" },
 ];
 
 const tickerPills: [string, string][] = [
@@ -25,7 +26,8 @@ const tickerPills: [string, string][] = [
   ["globe", "Cambridge"],
   ["school", "Boarding"],
   ["sun", "Day Schools"],
-  ["blocks", "Play Schools"],
+  ["atom", "Engineering"],
+  ["bulb", "Management (MBA)"],
   ["bulb", "Smart Classes"],
   ["pencil", "Art & Music"],
   ["atom", "Science Labs"],
@@ -208,7 +210,7 @@ export default function Hero({
     return () => window.removeEventListener(PREF_EVENT, sync);
   }, []);
 
-  const isBoarding = schoolType === "Boarding Schools";
+  const isBoarding = schoolType === "Boarding Schools" || schoolType === "Engineering Colleges" || schoolType === "Management Colleges";
   const locationLabel = isBoarding ? "State" : "City";
 
   function changeType(type: SchoolTypeLabel) {
@@ -241,12 +243,20 @@ export default function Hero({
   const showAnim = animMode === "on" ? true : animMode === "off" ? false : !mediaOn;
   const showPlane = showAnim && heroConfig?.showAirplane !== false;
 
-  const activeTabs = searchConfig?.tabs && searchConfig.tabs.length > 0
-    ? searchConfig.tabs.map((t) => ({ type: t.type as SchoolTypeLabel, shortLabel: t.shortLabel, icon: t.icon }))
+  const rawTabs = searchConfig?.tabs && searchConfig.tabs.length > 0
+    ? searchConfig.tabs
+        .filter((t) => !`${t.type} ${t.shortLabel}`.toLowerCase().includes("play"))
+        .map((t) => ({ type: t.type as SchoolTypeLabel, shortLabel: t.shortLabel, icon: t.icon }))
     : schoolTypesConfig;
+  const activeTabs = [
+    ...rawTabs,
+    ...schoolTypesConfig.filter(
+      (defTab) => !rawTabs.some((rt) => rt.type === defTab.type)
+    ),
+  ];
 
   const activeTicker = tickerConfig?.items && tickerConfig.items.length > 0
-    ? tickerConfig.items.map((it) => [it.icon, it.autoStates ? `${dbStateCount} States` : it.label] as [string, string])
+    ? tickerConfig.items.filter((it) => !`${it.label}`.toLowerCase().includes("play")).map((it) => [it.icon, it.autoStates ? `${dbStateCount} States` : it.label] as [string, string])
     : tickerPills;
 
   return (
@@ -419,7 +429,7 @@ export default function Hero({
               </div>
 
               {/* 3 Tabs */}
-              <div className="tabs my-4 grid grid-cols-3 gap-2.5">
+              <div className="tabs my-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {activeTabs.map(({ type, shortLabel, icon }) => {
                   const active = schoolType === type;
                   return (

@@ -1,5 +1,5 @@
 import json
-from django.contrib import messages
+from django.contrib import admin, messages
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -61,6 +61,7 @@ def import_colleges_json_view(request):
         request,
         "admin/colleges/import_json.html",
         {
+            **admin.site.each_context(request),
             "title": "Import Engineering & Management Colleges JSON",
             "total_colleges": College.objects.count(),
             "eng_count": eng_count,
@@ -135,6 +136,7 @@ def category_manager_view(request):
         request,
         "admin/colleges/category_manager.html",
         {
+            **admin.site.each_context(request),
             "title": "Category Manager (Remove Play School & Configure Engineering/Management)",
             "cfg": cfg,
             "play_school_count": play_school_count,

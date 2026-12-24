@@ -39,7 +39,7 @@ export default function UnifiedSchoolsShell({ children }: Props) {
       router.push("/schools?type=Boarding+School");
     } else if (cat === "day") {
       setMode("schools");
-      router.push("/schools?type=Day");
+      router.push("/schools?type=Day+School");
     } else {
       setMode("schools");
       router.push("/schools");

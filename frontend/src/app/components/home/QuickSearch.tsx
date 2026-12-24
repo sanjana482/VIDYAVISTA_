@@ -1,31 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  DEFAULT_PREF,
-  PREF_EVENT,
-  readPreference,
-  savePreference,
-  type SchoolTypeLabel,
-} from "../../lib/preferences";
+import { useRouter } from "next/navigation";
+import { DEFAULT_PREF, PREF_EVENT, readPreference, savePreference, type SchoolTypeLabel } from "../../lib/preferences";
 import { openLocationPicker } from "../../lib/places";
-import Icon from "../Icon";
-import SchoolSearchBar, { type SearchSchool } from "../SchoolSearchBar";
 
-const schoolTypes: SchoolTypeLabel[] = ["Boarding Schools", "Day Schools", "Play School"];
+const schoolTypes: SchoolTypeLabel[] = [
+  "Boarding Schools",
+  "Day Schools",
+  "Engineering Colleges",
+  "Management Colleges",
+];
 
-/** The location picker + school-name search from the old hero, now a calm band lower on the page. */
-export default function QuickSearch({ schools = [] }: { schools?: SearchSchool[] }) {
-  const [schoolType, setSchoolType] = useState<SchoolTypeLabel>(DEFAULT_PREF.type);
-  const [selectedLocation, setSelectedLocation] = useState("");
+export default function QuickSearch() {
+  const router = useRouter();
+  const [selected, setSelected] = useState<SchoolTypeLabel>(DEFAULT_PREF.type);
+  const [location, setLocation] = useState("");
+  const [query, setQuery] = useState("");
 
-  // Saved choice (cookie) -> here. Also refreshes when the location panel saves a new choice.
   useEffect(() => {
     const sync = () => {
       const saved = readPreference();
       if (saved) {
-        setSchoolType(saved.type);
-        setSelectedLocation(saved.location);
+        setSelected(saved.type);
+        setLocation(saved.location);
       }
     };
     sync();
@@ -33,58 +31,84 @@ export default function QuickSearch({ schools = [] }: { schools?: SearchSchool[]
     return () => window.removeEventListener(PREF_EVENT, sync);
   }, []);
 
-  const isBoarding = schoolType === "Boarding Schools";
-  const locationLabel = isBoarding ? "State" : "City";
-
-  // Boarding picks a state, day / play pick a city, so the old location is dropped when the type changes.
-  function changeType(type: SchoolTypeLabel) {
-    if (type === schoolType) return;
-    setSchoolType(type);
-    setSelectedLocation("");
+  const pick = (type: SchoolTypeLabel) => {
+    setSelected(type);
     savePreference({ type, location: "" });
-  }
-  function chooseSchoolType(type: SchoolTypeLabel) {
-    changeType(type);
     openLocationPicker(type);
+  };
+
+  function search(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const mappedType =
+      selected === "Engineering Colleges"
+        ? "Engineering"
+        : selected === "Management Colleges"
+        ? "Management"
+        : selected;
+    const isStateLoc =
+      selected === "Boarding Schools" ||
+      selected === "Engineering Colleges" ||
+      selected === "Management Colleges";
+    const q = new URLSearchParams({ type: mappedType });
+    if (location) q.set(isStateLoc ? "state" : "city", location);
+    if (query.trim()) q.set("q", query.trim());
+    router.push(`/schools?${q.toString()}`);
   }
 
   return (
-    <section id="search" className="relative z-30 bg-[#F6F9FC] py-14 sm:py-16">
-      <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
-        <h2 className="vv-display text-3xl font-extrabold text-[#0B2A47] sm:text-4xl">Search by location or school name</h2>
-        <p className="mx-auto mt-3 max-w-xl text-[#4A5C70]">Choose a type, pick your {locationLabel.toLowerCase()}, then type any school name.</p>
-
-        <div className="mx-auto mt-8 max-w-3xl rounded-[28px] border border-white bg-white p-3 text-left shadow-[0_24px_60px_-30px_rgba(23,36,51,0.45)] sm:p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
-            <div className="flex flex-wrap gap-1.5">
-              {schoolTypes.map((type) => {
-                const active = schoolType === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => chooseSchoolType(type)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                      active ? "bg-[#0B2A47] text-white" : "bg-[#EEF4FA] text-[#3E4A58] hover:bg-[#DCE9F5]"
-                    }`}
-                  >
-                    {type.replace(" Schools", "")}
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => openLocationPicker()}
-              className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-[#0A5C91] hover:bg-[#EAF4FB]"
-            >
-              <Icon name="mapPin" className="h-3.5 w-3.5" />
-              {selectedLocation || `Pick a ${locationLabel.toLowerCase()}`}
-            </button>
-          </div>
-          <SchoolSearchBar schools={schools} schoolType={schoolType} location={selectedLocation} />
+    <div className="rounded-2xl border border-[#DCE5EE] bg-white p-6 shadow-sm sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-extrabold text-[#0B2A47]">Start with your category &amp; location</p>
+          <p className="text-sm text-[#5C6A7B]">
+            Pick Day Schools (by city) or Boarding, Engineering &amp; Management (by state).
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => openLocationPicker(selected)}
+          className="text-sm font-extrabold text-[#0A5C91] underline underline-offset-4 hover:text-[#EC0E58]"
+        >
+          {location ? `Selected: ${location} (change)` : "Choose location"}
+        </button>
       </div>
-    </section>
+
+      <div className="mt-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Category">
+        {schoolTypes.map((type) => (
+          <button
+            key={type}
+            type="button"
+            aria-pressed={selected === type}
+            onClick={() => pick(type)}
+            className={`rounded-xl border px-3 py-3 text-left text-xs sm:text-sm font-bold transition ${
+              selected === type
+                ? "border-[#0B2A47] bg-[#0B2A47] text-white"
+                : "border-[#D6DDE5] bg-[#F6FAFD] text-[#0B2A47] hover:border-[#0795DC]"
+            }`}
+          >
+            {type}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={search} className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <label className="flex-1">
+          <span className="sr-only">Search by school, college, city, or board</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Or type a school, college, city, or course..."
+            className="w-full rounded-xl border border-[#D6DDE5] bg-[#F6FAFD] px-4 py-3 text-sm text-[#0B2A47] outline-none placeholder:text-[#788898] focus:border-[#0795DC] focus:bg-white"
+          />
+        </label>
+        <button
+          type="submit"
+          className="rounded-xl bg-[#EC0E58] px-6 py-3 text-sm font-extrabold text-white hover:bg-[#B30E49]"
+        >
+          Show options
+        </button>
+      </form>
+    </div>
   );
 }

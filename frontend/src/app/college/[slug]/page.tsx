@@ -10,7 +10,8 @@ type Props = {
   params: { slug: string };
 };
 
-export const revalidate = 120;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const college = await fetchCollegeBySlug(params.slug);

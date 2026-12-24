@@ -62,9 +62,9 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
   };
 
-  const mainLinks = (config?.items && config.items.length > 0
+  const rawNavLinks = (config?.items && config.items.length > 0
     ? config.items
-        .filter((it) => it.visible !== false && it.label.toLowerCase() !== "for schools")
+        .filter((it) => it.visible !== false && it.label.toLowerCase() !== "for schools" && !it.label.toLowerCase().includes("play"))
         .map((it) => ({
           name: it.label,
           href: it.label === "Schools" ? schoolsHref : it.link,
@@ -73,11 +73,31 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
         { name: "Home", href: "/" },
         { name: "Schools", href: schoolsHref },
         { name: "Engineering", href: "/schools?type=Engineering" },
-    { name: "Management", href: "/schools?type=Management" },
-    { name: "Compare", href: "/compare" },
+        { name: "Management", href: "/schools?type=Management" },
+        { name: "Compare", href: "/compare" },
         { name: "Blog", href: "/blog" },
       ]
   );
+  const mainLinks = (() => {
+    const hasEng = rawNavLinks.some((l) => l.name.toLowerCase() === "engineering" || l.href.includes("Engineering"));
+    const hasMgmt = rawNavLinks.some((l) => l.name.toLowerCase() === "management" || l.href.includes("Management"));
+    if (hasEng && hasMgmt) return rawNavLinks;
+    const out: { name: string; href: string }[] = [];
+    let injected = false;
+    for (const item of rawNavLinks) {
+      out.push(item);
+      if (!injected && item.name.toLowerCase() === "schools") {
+        if (!hasEng) out.push({ name: "Engineering", href: "/schools?type=Engineering" });
+        if (!hasMgmt) out.push({ name: "Management", href: "/schools?type=Management" });
+        injected = true;
+      }
+    }
+    if (!injected) {
+      if (!hasEng) out.push({ name: "Engineering", href: "/schools?type=Engineering" });
+      if (!hasMgmt) out.push({ name: "Management", href: "/schools?type=Management" });
+    }
+    return out;
+  })();
 
   if (config?.visible === false) return null;
 

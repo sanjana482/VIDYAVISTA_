@@ -1,31 +1,39 @@
-// Cookie based user preference (school type + city/state).
+// Cookie based user preference (school / college type + city/state).
 // Cookie name: vv_pref  |  value: URL-encoded JSON  |  expiry: 1 year
-//
-// Flow:
-//   1. First visit  -> no cookie -> DEFAULT_PREF (Boarding Schools)
-//   2. User picks type + city/state -> savePreference() writes the cookie
-//   3. Refresh / close & reopen / come back to Home or /schools -> readPreference()
-//      returns the saved values, so everything is pre-selected.
 
-export type SchoolTypeLabel = "Day Schools" | "Boarding Schools" | "Day - Boarding" | "Engineering Colleges" | "Management Colleges";
+export type SchoolTypeLabel =
+  | "Day Schools"
+  | "Boarding Schools"
+  | "Day - Boarding"
+  | "Engineering Colleges"
+  | "Management Colleges";
 
 export type Preference = {
   type: SchoolTypeLabel;
-  /** City for Day / Day-Boarding, State for Boarding. Empty string = not chosen yet. */
+  /** City for Day Schools, State for Boarding / Engineering / Management. Empty string = not chosen yet. */
   location: string;
 };
 
 export const COOKIE_NAME = "vv_pref";
+
 /** fired after the cookie changes so Hero / Footer / Listing can re-read the selected location */
 export const PREF_EVENT = "vv-pref";
 const notify = () => typeof window !== "undefined" && window.dispatchEvent(new Event(PREF_EVENT));
+
 const MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
 export const DEFAULT_PREF: Preference = { type: "Boarding Schools", location: "" };
 
-const VALID_TYPES: SchoolTypeLabel[] = ["Day Schools", "Boarding Schools", "Day - Boarding", "Engineering Colleges", "Management Colleges"];
+const VALID_TYPES: SchoolTypeLabel[] = [
+  "Day Schools",
+  "Boarding Schools",
+  "Day - Boarding",
+  "Engineering Colleges",
+  "Management Colleges",
+];
 
-export const isBoardingType = (t: string) => t === "Boarding Schools";
+export const isBoardingType = (t: string) =>
+  t === "Boarding Schools" || t === "Engineering Colleges" || t === "Management Colleges";
 
 export function readPreference(): Preference | null {
   if (typeof document === "undefined") return null;
@@ -60,28 +68,25 @@ export function clearPreference() {
   notify();
 }
 
-// ---- helpers used by Hero / listing so both pages speak the same language ----
-
 /** Hero labels ("Day Schools") and URL values -> the values stored in school data ("Day School"). */
 export function normalizeType(t: string): "Day School" | "Boarding School" | "Play School" | "" {
   const v = t.trim().toLowerCase();
-  if (v === "day schools" || v === "day school") return "Day School";
-  if (v === "boarding schools" || v === "boarding school") return "Boarding School";
+  if (v === "day schools" || v === "day school" || v === "day") return "Day School";
+  if (v === "boarding schools" || v === "boarding school" || v === "full boarding") return "Boarding School";
   if (v === "play school" || v === "play schools" || v === "day-boarding") return "Play School";
   return "";
 }
 
-/** School data value -> Hero label (used when listing filters are saved back to the cookie). */
+/** School / College data value -> Hero label (used when filters are saved back to cookie). */
 export function toHeroType(t: string): SchoolTypeLabel {
-  const vv_low = (t || "").trim().toLowerCase();
-  if (vv_low.includes("engineering")) return "Engineering Colleges";
-  if (vv_low.includes("management")) return "Management Colleges";
-  if (t === "Boarding School") return "Boarding Schools";
-  if (t === "Play School") return "Play School";
+  const low = (t || "").trim().toLowerCase();
+  if (low.includes("engineering")) return "Engineering Colleges";
+  if (low.includes("management")) return "Management Colleges";
+  if (low.includes("boarding")) return "Boarding Schools";
   return "Day Schools";
 }
 
-/** Home / listing sections list Boarding first: 0 = boarding, 1 = Play School, 2 = day */
+/** Home / listing sections list Boarding first: 0 = boarding, 1 = other, 2 = day */
 export function typeRank(t: string): number {
   const v = t.toLowerCase();
   const boarding = v.includes("boarding");
@@ -91,7 +96,7 @@ export function typeRank(t: string): number {
   return 2;
 }
 
-/** Build the clean SEO listing URL from the saved vv_pref cookie (e.g. /boarding-schools/maharashtra). */
+/** Build the clean SEO listing URL from the saved vv_pref cookie. */
 export function preferredSchoolsHref(pref?: Preference | null): string {
   const p = pref !== undefined ? pref : readPreference();
   if (!p) return "/schools";
@@ -107,8 +112,6 @@ export function preferredSchoolsHref(pref?: Preference | null): string {
   const typeSlug =
     norm === "Boarding School"
       ? "boarding-schools"
-      : norm === "Play School"
-      ? "schools?type=Engineering"
       : norm === "Day School"
       ? "day-schools"
       : "";

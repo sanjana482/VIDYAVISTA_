@@ -27,7 +27,7 @@ import { typePath } from "../lib/links";
 import { abs, jsonLd, schoolPath } from "../lib/seo";
 import { fetchListingSeo, resolveListing } from "../lib/listingTemplates";
 
-export type TypeKey = "Day School" | "Boarding School" | "Engineering";
+export type TypeKey = "Day School" | "Boarding School" | "Play School";
 
 async function load(typeKey: TypeKey, slug: string) {
   const schools = await fetchAllSchools();

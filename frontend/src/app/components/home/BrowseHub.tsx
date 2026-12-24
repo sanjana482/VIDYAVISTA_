@@ -23,7 +23,6 @@ const SCOPES = [
   { value: "", label: "All types" },
   { value: "Day School", label: "Day" },
   { value: "Boarding School", label: "Boarding" },
-  { value: "Play School", label: "Play school" },
 ];
 
 const BOARD_NOTE: Record<string, string> = {
