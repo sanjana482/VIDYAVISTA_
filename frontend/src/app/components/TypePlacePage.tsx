@@ -157,7 +157,7 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
       (a, b) =>
         Number(b.rating || 0) - Number(a.rating || 0) ||
         Number(b.reviews || 0) - Number(a.reviews || 0)
-    );
+    ).slice(0, Math.min(10, seo.topCount || 10));
 
   const orderedSchools = curatedSchools.length > 0
     ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c: School) => c.id === s.id))]

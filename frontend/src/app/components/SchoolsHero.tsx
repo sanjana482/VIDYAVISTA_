@@ -121,7 +121,7 @@ export default function SchoolsHero({
   const localIds = new Set(localFeatured.map((s) => s.id));
   const featuredHere = [
     ...localFeatured,
-    ...schools.filter((s) => s.isFeatured && !localIds.has(s.id)),
+    ...schools.filter((s) => s.isFeatured && (!activeType || s.type === activeType) && !localIds.has(s.id)),
   ].sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
   const minFee = Math.min(...placeSchools.map((x) => x.fee).filter((f) => f > 0), Infinity);

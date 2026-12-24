@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { API_URL } from "./api";
 
 export interface ListingSeoData {
@@ -12,41 +13,33 @@ export interface ListingSeoData {
   title?: string;
   subtitle?: string;
   topSchoolsHeading?: string;
+  topHeading?: string;
+  topCount?: number;
   aboutHeading?: string;
   aboutBody?: string;
+  highlightsHeading?: string;
   highlights?: string[];
+  faqHeading?: string;
   faqs?: { q: string; a: string }[];
+  blocks?: Record<string, string>;
 }
 
 export function useListingSeo(): ListingSeoData | null {
-  const [data, setData] = useState<ListingSeoData | null>(null);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const url = window.location.pathname + window.location.search;
-    let active = true;
-    fetch(`${API_URL}/listing-seo/?url=${encodeURIComponent(url)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (active && j?.ok && j?.data) setData(j.data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return data;
+  const payload = useListingSeoPayload();
+  return payload?.data ?? null;
 }
 
 export function useListingSeoPayload(): { url: string; data: ListingSeoData | null; templates: Record<string, any> } | null {
+  const pathname = usePathname() || "/schools";
+  const searchParams = useSearchParams();
+  const qStr = searchParams ? searchParams.toString() : "";
+  const fullUrl = qStr ? `${pathname}?${qStr}` : pathname;
+
   const [payload, setPayload] = useState<{ url: string; data: ListingSeoData | null; templates: Record<string, any> } | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const url = window.location.pathname + window.location.search;
     let active = true;
-    fetch(`${API_URL}/listing-seo/?url=${encodeURIComponent(url)}`, { cache: "no-store" })
+    fetch(`${API_URL}/listing-seo/?url=${encodeURIComponent(fullUrl)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (active && j?.ok) setPayload(j);
@@ -55,7 +48,7 @@ export function useListingSeoPayload(): { url: string; data: ListingSeoData | nu
     return () => {
       active = false;
     };
-  }, []);
+  }, [fullUrl]);
 
   return payload;
 }

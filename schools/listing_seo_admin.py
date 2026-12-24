@@ -4,7 +4,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 
 from django.contrib import admin
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
@@ -35,10 +35,8 @@ DEFAULT_LISTING_TEMPLATES = {
         "schoolSeoTitleTemplate": "{school_name}, {city} – Fees, Admission {year} & Reviews",
         "schoolSeoDescTemplate": "{school_name} is a {board} {type} in {area}, {city}. Compare fees, facilities, admission process and parent reviews.",
         "extraSections": [],
-        # ---- listing page content blocks (state / city landing pages) ----
-        # {type} is replaced by "typeLabel" when it is filled, else by Boarding / Day / Play.
         "typeLabel": "",
-        "topHeading": "Top {type} Schools in {location}",
+        "topHeading": "Top 10 {type} Schools in {location}",
         "topCount": 10,
         "aboutHeading": "About {type} Schools in {location}",
         "aboutBody": "",
@@ -53,7 +51,6 @@ DEFAULT_LISTING_TEMPLATES = {
         "citySubtext": "Schools grouped by the city they are in.",
         "areaHeading": "{type} Schools in {location} by area",
         "areaSubtext": "Neighbourhoods and localities in this city.",
-        # show / hide: true = shown. A per-URL override can say "show", "hide" or "inherit".
         "blocks": {"top": True, "about": True, "highlights": True, "reviews": True, "faqs": True, "sections": True},
         "sections": {"gender": True, "fees": True, "board": True, "region": True, "city": True, "area": True},
     },
@@ -68,11 +65,44 @@ DEFAULT_LISTING_TEMPLATES = {
         "buttonText": "Open the full list →",
     },
     "engineering": {
-        "pill": "WHICH SCHOOL FITS YOUR CHILD?",
-        "countTemplate": "{count} schools",
+        "pill": "FIND TOP ENGINEERING COLLEGES",
+        "countTemplate": "{count} colleges",
+        "typeLabel": "Engineering",
+        "h1Template": "Best {type} Colleges in {location} {year}",
+        "heroDescriptionTemplate": "Looking for the best {type} colleges in {location}? VidyaVista lists {count}+ {type} colleges in {location}. Compare fees, entrance exams (JEE Main, GATE, State CETs), placement packages, and enquire directly for {year} admission.",
         "buttonText": "Open the full list →",
+        "metaTitleTemplate": "Best {type} Colleges in {location} {year} | VidyaVista",
+        "metaDescriptionTemplate": "Compare {count}+ {type} colleges in {location} by fees, entrance exams, placements, and student reviews on VidyaVista.",
+        "topHeading": "Top 10 {type} Colleges in {location}",
+        "topCount": 10,
+        "aboutHeading": "About {type} Colleges in {location}",
+        "aboutBody": "",
+        "highlightsHeading": "Key highlights of {type} Colleges in {location}",
+        "highlights": [],
+        "faqHeading": "FAQs about {type} Colleges in {location}",
+        "faqs": [],
+    },
+    "management": {
+        "pill": "FIND TOP MBA & PGDM COLLEGES",
+        "countTemplate": "{count} colleges",
+        "typeLabel": "Management",
+        "h1Template": "Best {type} Colleges in {location} {year}",
+        "heroDescriptionTemplate": "Explore top {type} (MBA/PGDM) colleges in {location}. VidyaVista lists {count}+ {type} colleges in {location}. Compare CAT, MAT, XAT & State ICET cutoffs, fees, average CTC packages, and apply for {year} admission.",
+        "buttonText": "Open the full list →",
+        "metaTitleTemplate": "Best {type} Colleges in {location} {year} | VidyaVista",
+        "metaDescriptionTemplate": "Compare {count}+ {type} colleges in {location} by CAT/MAT/ICET exams, fees, ROI, and placement reviews on VidyaVista.",
+        "topHeading": "Top 10 {type} Colleges in {location}",
+        "topCount": 10,
+        "aboutHeading": "About {type} Colleges in {location}",
+        "aboutBody": "",
+        "highlightsHeading": "Key highlights of {type} Colleges in {location}",
+        "highlights": [],
+        "faqHeading": "FAQs about {type} Colleges in {location}",
+        "faqs": [],
     },
 }
+
+TEMPLATE_KEYS = ("global", "boarding", "day", "engineering", "management")
 
 
 def normalize_listing_url(raw_url):
@@ -108,7 +138,6 @@ def _get_registry_page():
 
 
 def _merge(base, extra):
-    """Shallow update, but the nested show/hide dicts ("blocks", "sections") are merged key by key."""
     for key, val in (extra or {}).items():
         if isinstance(val, dict) and isinstance(base.get(key), dict):
             base[key] = {**base[key], **val}
@@ -120,37 +149,56 @@ def _merge(base, extra):
 def _get_templates(registry):
     raw_t = registry.get("__templates__") if isinstance(registry.get("__templates__"), dict) else {}
     out = copy.deepcopy(DEFAULT_LISTING_TEMPLATES)
-    for k in ("global", "boarding", "day", "play"):
+    for k in TEMPLATE_KEYS:
         if isinstance(raw_t.get(k), dict):
             _merge(out[k], raw_t[k])
-    # which templates the admin has really saved with "Apply". The website uses a template only after that,
-    # so opening the studio never changes live SEO by itself.
-    out["_saved"] = [k for k in raw_t.get("_saved", []) if k in ("global", "boarding", "day", "play")] if isinstance(raw_t.get("_saved"), list) else []
+    out["_saved"] = [k for k in raw_t.get("_saved", []) if k in TEMPLATE_KEYS] if isinstance(raw_t.get("_saved"), list) else []
     return out
 
 
-# Page types the studio can preview, in the same words the website uses.
-PREVIEW_TYPES = [("Boarding School", "boarding"), ("Day", "day"), ("Engineering & Management", "play")]
+PREVIEW_TYPES = [
+    ("Boarding School", "boarding"),
+    ("Day", "day"),
+    ("Engineering", "engineering"),
+    ("Management", "management"),
+]
 
 
 def _locations_json():
-    """States and cities that actually have active schools, with a count per school type (for the preview picker)."""
-    from django.db.models import Count
+    """States and cities that have active schools OR published engineering/management colleges."""
+    states_map = {}
+    cities_map = {}
 
-    def build(field):
-        rows = (
-            School.objects.filter(isActive=True)
-            .exclude(**{field: ""})
-            .values(field, "type")
-            .annotate(n=Count("id"))
-        )
-        out = {}
-        for r in rows:
-            item = out.setdefault(r[field], {"name": r[field], "counts": {}})
-            item["counts"][r["type"]] = r["n"]
-        return sorted(out.values(), key=lambda x: x["name"])
+    def bump(bucket, loc_name, key, cnt):
+        if not loc_name:
+            return
+        item = bucket.setdefault(loc_name, {"name": loc_name, "counts": {}})
+        item["counts"][key] = int(item["counts"].get(key, 0) or 0) + int(cnt or 0)
 
-    return {"states": build("state"), "cities": build("city")}
+    for r in School.objects.filter(isActive=True).exclude(state="").values("state", "type").annotate(n=Count("id")):
+        if r["type"] != "Play School":
+            bump(states_map, r["state"], r["type"], r["n"])
+    for r in School.objects.filter(isActive=True).exclude(city="").values("city", "type").annotate(n=Count("id")):
+        if r["type"] != "Play School":
+            bump(cities_map, r["city"], r["type"], r["n"])
+
+    try:
+        from colleges.models import College
+        for sec_label, sec_slug in (("Engineering", "engineering"), ("Management", "management")):
+            c_qs = College.objects.filter(status="published").filter(
+                Q(sections__icontains=sec_slug) | Q(streams__icontains=sec_label)
+            )
+            for r in c_qs.exclude(state="").values("state").annotate(n=Count("id")):
+                bump(states_map, r["state"], sec_label, r["n"])
+            for r in c_qs.exclude(city="").values("city").annotate(n=Count("id")):
+                bump(cities_map, r["city"], sec_label, r["n"])
+    except Exception:
+        pass
+
+    return {
+        "states": sorted(states_map.values(), key=lambda x: x["name"]),
+        "cities": sorted(cities_map.values(), key=lambda x: x["name"]),
+    }
 
 
 def _school_row_json(s):
@@ -165,32 +213,29 @@ def _school_row_json(s):
         "city": s.city,
         "state": s.state,
         "area": s.area,
-        "type": s.type,
         "board": s.board,
-        "seoTitle": prof.get("metaTitle") or "",
-        "seoDescription": prof.get("metaDescription") or "",
-        "heroTitle": prof.get("heroTitle") or "",
-        "heroDescription": prof.get("heroDescription") or "",
+        "type": s.type,
+        "seoTitle": prof.get("metaTitle", ""),
+        "seoDescription": prof.get("metaDescription", ""),
+        "heroTitle": prof.get("heroTitle", ""),
+        "heroDescription": prof.get("heroDescription", ""),
         "about": s.about or "",
-        "highlights": [str(x) for x in hls if str(x).strip()],
-        "faqs": [
-            {"q": f.get("q") or f.get("question") or "", "a": f.get("a") or f.get("answer") or ""}
-            for f in faqs if isinstance(f, dict)
-        ],
+        "highlights": hls,
+        "faqs": [{"q": f.get("q", f.get("question", "")), "a": f.get("a", f.get("answer", ""))} for f in faqs if isinstance(f, dict)],
     }
 
 
 def _schools_page_json(q="", stype="", page_num=1, per_page=25):
-    qs = School.objects.filter(isActive=True).order_by("-isFeatured", "-rating", "name")
-    if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(city__icontains=q) | Q(state__icontains=q) | Q(area__icontains=q))
+    qs = School.objects.filter(isActive=True).exclude(type="Play School").order_by("name")
     if stype:
-        qs = qs.filter(type=stype)
+        qs = qs.filter(type__iexact=stype)
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(city__icontains=q) | Q(state__icontains=q) | Q(board__icontains=q))
     paginator = Paginator(qs, per_page)
-    pg = paginator.get_page(page_num)
+    page_obj = paginator.get_page(page_num)
     return {
-        "items": [_school_row_json(s) for s in pg.object_list],
-        "page": pg.number,
+        "items": [_school_row_json(s) for s in page_obj.object_list],
+        "page": page_obj.number,
         "numPages": paginator.num_pages,
         "total": paginator.count,
     }
@@ -203,7 +248,6 @@ def listing_seo_studio_view(request):
     if request.method == "GET" and request.GET.get("mode") == "locations":
         return JsonResponse({"ok": True, **_locations_json()})
 
-    # AJAX schools list search/pagination
     if request.method == "GET" and request.GET.get("mode") == "schools":
         q = (request.GET.get("q") or "").strip()
         stype = (request.GET.get("type") or "").strip()
@@ -223,7 +267,7 @@ def listing_seo_studio_view(request):
 
         if action == "save_template":
             t_key = payload.get("templateKey")
-            if t_key not in ("global", "boarding", "day", "play"):
+            if t_key not in TEMPLATE_KEYS:
                 return JsonResponse({"ok": False, "error": "Unknown templateKey"}, status=400)
             templates = _get_templates(registry)
             templates[t_key] = payload.get("data") or {}
@@ -259,7 +303,6 @@ def listing_seo_studio_view(request):
             school.faqs = clean_faqs
             school.save()
 
-            # Sync inline tables for Django SchoolAdmin consistency
             SchoolHighlight.objects.filter(school=school).delete()
             for idx, txt in enumerate(hls):
                 SchoolHighlight.objects.create(school=school, text=txt[:300], order=idx)
@@ -293,7 +336,7 @@ def listing_seo_studio_view(request):
     schools_init = _schools_page_json("", "", 1, 25)
     context = {
         **admin.site.each_context(request),
-        "title": "Listing SEO Studio (Default Templates + Per-School SEO & Content)",
+        "title": "Listing SEO Studio (Default Templates + Per-School & College SEO)",
         "templates_json": json.dumps(templates),
         "schools_init_json": json.dumps(schools_init),
         "overrides_json": json.dumps({k: v for k, v in registry.items() if k != "__templates__"}),
@@ -305,14 +348,21 @@ def listing_seo_studio_view(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def listing_seo_lookup(request):
-    """GET /api/listing-seo/?url=/schools?type=Boarding+School&state=Maharashtra"""
+    """GET /api/listing-seo/?url=/schools?type=Engineering&state=Andhra+Pradesh"""
     raw_url = request.GET.get("url") or "/schools"
     norm = normalize_listing_url(raw_url)
     page = CMSPage.objects.filter(slug="listing-seo-registry").first()
     registry = page.sections if page and isinstance(page.sections, dict) else {}
     entry = registry.get(norm)
     if not entry and "?" in norm:
-        base_path = norm.split("?", 1)[0]
-        entry = registry.get(base_path)
+        parsed = urlparse(norm)
+        qparams = dict(parse_qsl(parsed.query))
+        t_val = (qparams.get("type") or "").strip().lower()
+        if "engineering" in t_val:
+            entry = registry.get("/schools?type=Engineering")
+        elif "management" in t_val:
+            entry = registry.get("/schools?type=Management")
+        if not entry:
+            entry = registry.get(parsed.path or "/schools")
     templates = _get_templates(registry)
     return Response({"ok": True, "url": norm, "data": entry or None, "templates": templates})

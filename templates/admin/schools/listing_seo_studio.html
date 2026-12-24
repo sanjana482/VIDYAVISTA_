@@ -54,9 +54,10 @@
 
     // ---------- shared helpers (same rules as frontend/src/app/lib/listingTemplates.ts) ----------
     const TYPES = [
-      { key: "boarding", db: "Boarding School", word: "Boarding", path: "boarding-schools", label: "Boarding" },
-      { key: "day", db: "Day", word: "Day", path: "day-schools", label: "Day" },
-      { key: "play", db: "Engineering", word: "Play", path: "play-schools", label: "Play" },
+      { key: "boarding", db: "Boarding School", word: "Boarding", path: "boarding-schools", label: "Boarding Schools", noun: "Schools" },
+      { key: "day", db: "Day", word: "Day", path: "day-schools", label: "Day Schools", noun: "Schools" },
+      { key: "engineering", db: "Engineering", word: "Engineering", path: "schools?type=Engineering", label: "Engineering Colleges", noun: "Colleges" },
+      { key: "management", db: "Management", word: "Management", path: "schools?type=Management", label: "Management Colleges", noun: "Colleges" },
     ];
     const BLOCKS = [
       ["top", "Top schools list"], ["about", "About text"], ["highlights", "Key highlights"],
@@ -91,7 +92,7 @@
       const list = (v) => (Array.isArray(v) ? v : []).map((x) => fill(x, vars)).filter(Boolean);
       const faqs = (v) => (Array.isArray(v) ? v : []).map((f) => ({ q: fill(f && f.q, vars), a: fill(f && f.a, vars) })).filter((f) => f.q && f.a);
       return {
-        typeWord, plural: typeWord + " Schools",
+        typeWord, plural: typeWord + " " + (T.noun || "Schools"),
         manual: {
           metaTitle: t(e, "metaTitle"), metaDescription: t(e, "metaDescription"), h1: t(e, "title"), subtitle: t(e, "subtitle"),
           aboutHeading: t(e, "aboutHeading"), aboutBody: t(e, "aboutBody"), topHeading: t(e, "topHeading"),
@@ -279,7 +280,7 @@
         return html`<option key=${kind + x.name} value=${kind + ":" + x.name}>${x.name} (${n})</option>`;
       };
       return html`<select className="vv-sel" value=${value} onChange=${(e) => onChange(e.target.value)}>
-        ${withIndia && html`<option value="india:India">All India (boarding hub)</option>`}
+        ${withIndia && html`<option value="india:India">All India</option>`}
         <optgroup label="States">${(locations.states || []).map((x) => opt("state", x))}</optgroup>
         <optgroup label="Cities">${(locations.cities || []).map((x) => opt("city", x))}</optgroup>
       </select>`;
@@ -296,7 +297,7 @@
       const loc = place ? place.name : "India";
       const heading = r.plural + " in " + loc;
       const T = TYPES.find((x) => x.key === typeKey);
-      const url = "/" + T.path + "/" + (place ? slugify(place.name) : "india");
+      const url = urlFor(typeKey, place ? (place.kind + ":" + place.name) : "india:India");
       const Row = ({ on, title, children }) => html`
         <div className=${"vv-prv " + (on ? "" : "vv-off")}>
           <div className="vv-prv-h">${title}${!on && html`<span className="vv-tag">HIDDEN</span>`}</div>
@@ -318,7 +319,7 @@
         <${Row} on=${r.block("highlights")} title=${r.manual.highlightsHeading || r.tpl.highlightsHeading || "Key highlights of " + heading}>
           <ul style=${{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>${hl.length ? hl.map((x, i) => html`<li key=${i}>${x}</li>`) : html`<li>(built-in highlights from live data)</li>`}</ul>
         <//>
-        <${Row} on=${r.block("top")} title=${r.manual.topHeading || r.tpl.topHeading || "Top " + heading}><div style=${{ fontSize: 12, color: "#64748b" }}>Top 10 schools list</div><//>
+        <${Row} on=${r.block("top")} title=${r.manual.topHeading || r.tpl.topHeading || "Top " + heading}><div style=${{ fontSize: 12, color: "#64748b" }}>Top 10 list</div><//>
         <${Row} on=${r.block("reviews")} title=${r.manual.reviewsHeading || r.tpl.reviewsHeading || "Reviews of " + heading}><div style=${{ fontSize: 12, color: "#64748b" }}>Real parent reviews only (shown when schools have approved reviews)</div><//>
         <${Row} on=${r.block("faqs")} title=${r.manual.faqHeading || r.tpl.faqHeading || "FAQs about " + heading}>
           ${fq.length ? fq.map((f, i) => html`<div key=${i} style=${{ fontSize: 12.5, marginBottom: 4 }}><strong>${f.q}</strong><div style=${{ color: "#4e5a68" }}>${f.a}</div></div>`) : html`<div style=${{ fontSize: 12, color: "#64748b" }}>(built-in FAQs from live data)</div>`}
@@ -367,7 +368,7 @@
 
       const tplType = tKey === "global" ? pvType : tKey;
       // "All India" only exists for boarding schools
-      const pvPlaceEff = tplType !== "boarding" && pvPlace.startsWith("india:") ? firstPlace() : pvPlace;
+      const pvPlaceEff = tplType === "day" && pvPlace.startsWith("india:") ? firstPlace() : pvPlace;
       const pvCount = (placeVal, typeKey) => {
         const p = parsePlace(placeVal);
         const db = TYPES.find((x) => x.key === typeKey).db;
@@ -378,6 +379,14 @@
       };
       const urlFor = (typeKey, placeVal) => {
         const p = parsePlace(placeVal);
+        if (typeKey === "engineering" || typeKey === "management") {
+          const tVal = typeKey === "engineering" ? "Engineering" : "Management";
+          if (!p) return "/schools?type=" + tVal;
+          const qp = new URLSearchParams();
+          qp.set(p.kind === "city" ? "city" : "state", p.name);
+          qp.set("type", tVal);
+          return "/schools?" + qp.toString();
+        }
         return "/" + TYPES.find((x) => x.key === typeKey).path + "/" + (p ? slugify(p.name) : "india");
       };
       const ovUrl = urlFor(ovType, ovPlace);
@@ -386,12 +395,21 @@
 
       const pickOverride = (typeKey, placeVal) => {
         let pv = placeVal;
-        if (typeKey !== "boarding" && pv.startsWith("india:")) pv = firstPlace();
+        if (typeKey === "day" && pv.startsWith("india:")) pv = firstPlace();
         setOvType(typeKey); setOvPlace(pv);
         setOvData(JSON.parse(JSON.stringify(overrides[urlFor(typeKey, pv)] || {})));
       };
       const openOverrideUrl = (u) => {
-        const m = u.match(/^\/(boarding|day|play)-schools\/(.+)$/);
+        if (u.startsWith("/schools?")) {
+          const sp = new URLSearchParams(u.split("?")[1] || "");
+          const tLow = (sp.get("type") || "").toLowerCase();
+          const tk = tLow.includes("management") ? "management" : tLow.includes("engineering") ? "engineering" : null;
+          if (!tk) return;
+          const pv = sp.get("city") ? "city:" + sp.get("city") : sp.get("state") ? "state:" + sp.get("state") : "india:India";
+          setOvType(tk); setOvPlace(pv); setOvData(JSON.parse(JSON.stringify(overrides[u] || {}))); window.scrollTo({ top: document.body.scrollHeight / 3, behavior: "smooth" });
+          return;
+        }
+        const m = u.match(/^\/(boarding|day)-schools\/(.+)$/);
         if (!m) return;
         const slug = m[2];
         let pv = slug === "india" ? "india:India" : "";
@@ -502,7 +520,7 @@
               <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
                 <h2 style=${{ margin: 0, fontSize: 16, fontWeight: 800, color: "#0b2a47" }}>A. Default SEO Templates (One-Shot Apply)</h2>
                 <div style=${{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  ${[["global", "Global Default"], ["boarding", "Boarding"], ["day", "Day"], ["play", "Play"]].map(([k, lbl]) => html`
+                  ${[["global", "Global Default"], ["boarding", "Boarding"], ["day", "Day"], ["engineering", "Engineering Colleges"], ["management", "Management Colleges"]].map(([k, lbl]) => html`
                     <button key=${k} type="button" className=${`vv-btn ${tKey === k ? "vv-btn-pri" : ""}`} onClick=${() => setTKey(k)}>${lbl}${(templates._saved || []).includes(k) ? " ✓" : ""}</button>
                   `)}
                 </div>
@@ -519,7 +537,7 @@
 
               <div className="vv-grid-2" style=${{ marginBottom: 10 }}>
                 <${Txt} label=${'Word used for {type}' + (tKey === "global" ? " (all types)" : "")} value=${curTpl.typeLabel} onChange=${(v) => updTpl({ typeLabel: v })}
-                  placeholder=${tKey === "boarding" ? "e.g. Residential (blank = Boarding)" : tKey === "day" ? "blank = Day" : tKey === "play" ? "blank = Play" : "Blank = Boarding / Day / Play"} />
+                  placeholder=${tKey === "boarding" ? "e.g. Residential (blank = Boarding)" : tKey === "day" ? "blank = Day" : tKey === "engineering" ? "blank = Engineering" : tKey === "management" ? "blank = Management" : "Blank = default"} />
                 <div>
                   <label className="vv-lbl">Pill / Count Template</label>
                   <div style=${{ display: "flex", gap: 8 }}>
@@ -556,9 +574,9 @@
               <div className="vv-grp">Preview</div>
               <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
                 ${tKey === "global" && html`<select className="vv-sel" style=${{ width: 150 }} value=${pvType} onChange=${(e) => setPvType(e.target.value)}>
-                  ${TYPES.map((x) => html`<option key=${x.key} value=${x.key}>${x.label} schools</option>`)}
+                  ${TYPES.map((x) => html`<option key=${x.key} value=${x.key}>${x.label}</option>`)}
                 </select>`}
-                <${PlaceSelect} locations=${locations} typeDb=${TYPES.find((x) => x.key === tplType).db} value=${pvPlaceEff} onChange=${setPvPlace} withIndia=${tplType === "boarding"} />
+                <${PlaceSelect} locations=${locations} typeDb=${TYPES.find((x) => x.key === tplType).db} value=${pvPlaceEff} onChange=${setPvPlace} withIndia=${tplType !== "day"} />
               </div>
               <${Preview} r=${tplResolved} place=${parsePlace(pvPlaceEff)} count=${pvCount(pvPlaceEff, tplType)} typeKey=${tplType} />
 
@@ -576,9 +594,9 @@
               </p>
               <div style=${{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
                 <select className="vv-sel" style=${{ width: 150 }} value=${ovType} onChange=${(e) => pickOverride(e.target.value, ovPlace)}>
-                  ${TYPES.map((x) => html`<option key=${x.key} value=${x.key}>${x.label} schools</option>`)}
+                  ${TYPES.map((x) => html`<option key=${x.key} value=${x.key}>${x.label}</option>`)}
                 </select>
-                <${PlaceSelect} locations=${locations} typeDb=${TYPES.find((x) => x.key === ovType).db} value=${ovPlace} onChange=${(v) => pickOverride(ovType, v)} withIndia=${ovType === "boarding"} />
+                <${PlaceSelect} locations=${locations} typeDb=${TYPES.find((x) => x.key === ovType).db} value=${ovPlace} onChange=${(v) => pickOverride(ovType, v)} withIndia=${ovType !== "day"} />
                 <a className="vv-btn" href=${ovUrl} target="_blank" rel="noreferrer">Open live page ↗</a>
               </div>
               <div style=${{ fontSize: 12, color: "#475569", marginBottom: 10 }}>
@@ -606,7 +624,7 @@
               </div>
 
 
-              <div className="vv-grp">All states and cities (${TYPES.find((x) => x.key === ovType).label} schools)</div>
+              <div className="vv-grp">All states and cities (${TYPES.find((x) => x.key === ovType).label})</div>
               <input className="vv-inp" style=${{ maxWidth: 280, marginBottom: 8 }} placeholder="Search state or city..." value=${placeQ} onChange=${(e) => setPlaceQ(e.target.value)} />
               <div style=${{ maxHeight: 320, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
                 <table className="vv-tbl">
@@ -627,10 +645,10 @@
                 </table>
               </div>
 
-              ${Object.keys(overrides).filter((u) => /^\/(boarding|day|play)-schools\//.test(u)).length > 0 && html`
+              ${Object.keys(overrides).filter((u) => (/^\/(boarding|day)-schools\//.test(u) || /^\/schools\?.*type=(Engineering|Management)/i.test(u))).length > 0 && html`
                 <div className="vv-grp">Pages with an override</div>
                 <div style=${{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  ${Object.keys(overrides).filter((u) => /^\/(boarding|day|play)-schools\//.test(u)).sort().map((u) => html`
+                  ${Object.keys(overrides).filter((u) => (/^\/(boarding|day)-schools\//.test(u) || /^\/schools\?.*type=(Engineering|Management)/i.test(u))).sort().map((u) => html`
                     <button key=${u} type="button" className="vv-btn" onClick=${() => openOverrideUrl(u)}>${u}</button>`)}
                 </div>`}
             </div>
@@ -646,8 +664,7 @@
                     <option value="">All Categories</option>
                     <option value="Boarding School">Boarding School</option>
                     <option value="Day">Day School</option>
-                    <option value="Engineering">Play School</option>
-                  </select>
+                                      </select>
                   <input className="vv-inp" style=${{ width: 240 }} value=${q} placeholder="Search school, city, state..."
                     onChange=${(e) => setQ(e.target.value)}
                     onKeyDown=${(e) => { if (e.key === "Enter") fetchSchools(q, stype, 1); }} />

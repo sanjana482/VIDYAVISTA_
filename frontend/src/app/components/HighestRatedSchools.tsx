@@ -131,6 +131,7 @@ export default function HighestRatedSchools({
   const [loadingSec, setLoadingSec] = useState<HigherEdSection | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [savedKeys, setSavedKeys] = useState<string[]>([]);
+  const fetchedSecs = useRef<Record<HigherEdSection, boolean>>({ engineering: false, management: false });
 
   useEffect(() => {
     const sync = () => {
@@ -147,7 +148,8 @@ export default function HighestRatedSchools({
 
   useEffect(() => {
     if (activeTab !== "engineering" && activeTab !== "management") return;
-    if (collegesBySec[activeTab].length > 0) return;
+    if (fetchedSecs.current[activeTab]) return;
+    fetchedSecs.current[activeTab] = true;
     let alive = true;
     const sec: HigherEdSection = activeTab;
     setLoadingSec(sec);
@@ -162,7 +164,7 @@ export default function HighestRatedSchools({
     return () => {
       alive = false;
     };
-  }, [activeTab, collegesBySec, limit]);
+  }, [activeTab, limit]);
 
   const isHigherEd = activeTab === "engineering" || activeTab === "management";
   const pool = (allSchools.length > 0 ? allSchools : list).filter((s) => s.type !== "Play School");

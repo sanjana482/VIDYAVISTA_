@@ -163,11 +163,16 @@ export default function CollegeProfileClient({ college }: Props) {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
                 <div className="text-[10px] font-bold uppercase text-[#BAE6FD]">Rating</div>
                 <div className="text-xl font-extrabold text-white">
                   ★ {Number(college.effective_rating || 4.4).toFixed(1)}
+                  {Number(college.effective_reviews_count || 0) > 0 && (
+                    <span className="ml-1.5 text-xs font-semibold text-[#BAE6FD]">
+                      ({Number(college.effective_reviews_count).toLocaleString("en-IN")} reviews)
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
@@ -176,9 +181,26 @@ export default function CollegeProfileClient({ college }: Props) {
                   {college.average_package_lpa ? `₹${college.average_package_lpa} LPA` : "—"}
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
-                <div className="text-[10px] font-bold uppercase text-[#BAE6FD]">Views</div>
-                <div className="text-xl font-extrabold text-white">{views.toLocaleString("en-IN")}</div>
+              <div className="inline-flex items-center gap-2 rounded-2xl border border-white/25 bg-[#EEF6FC] px-4 py-3 text-[#0A5C91] shadow-sm">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5 text-[#0795DC]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-[#5C6A7B]">Campus Views</div>
+                  <div className="text-lg font-extrabold leading-tight text-[#0B2A47]">
+                    {views.toLocaleString("en-IN")} views
+                  </div>
+                </div>
               </div>
             </div>
           </div>

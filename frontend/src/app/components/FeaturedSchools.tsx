@@ -190,20 +190,19 @@ export default function FeaturedSchools({
     return () => window.removeEventListener(PREF_EVENT, sync);
   }, []);
 
+  const fetchedSecs = useRef<Record<HigherEdSection, boolean>>({ engineering: false, management: false });
+
   useEffect(() => {
     if (activeTab !== "engineering" && activeTab !== "management") return;
-    if (collegesBySec[activeTab].length > 0) return;
+    if (fetchedSecs.current[activeTab]) return;
+    fetchedSecs.current[activeTab] = true;
     let alive = true;
     const sec: HigherEdSection = activeTab;
     setLoadingSec(sec);
-    fetchCollegesClient({ section: sec, featured: 1, limit: 10, sort: "recommended" })
+    fetchCollegesClient({ section: sec, featured: 1, limit: 12, sort: "recommended" })
       .then((res) => {
-        if (res.data.length > 0) return res.data;
-        return fetchCollegesClient({ section: sec, limit: 10, sort: "recommended" }).then((fb) => fb.data);
-      })
-      .then((items) => {
         if (!alive) return;
-        setCollegesBySec((prev) => ({ ...prev, [sec]: items }));
+        setCollegesBySec((prev) => ({ ...prev, [sec]: res.data.filter((c) => c.is_featured) }));
       })
       .finally(() => {
         if (alive) setLoadingSec((curr) => (curr === sec ? null : curr));
@@ -211,7 +210,7 @@ export default function FeaturedSchools({
     return () => {
       alive = false;
     };
-  }, [activeTab, collegesBySec]);
+  }, [activeTab]);
 
   const isHigherEd = activeTab === "engineering" || activeTab === "management";
   const pool = (allSchools.length > 0 ? allSchools : list).filter((s) => s.type !== "Play School");
@@ -234,22 +233,18 @@ export default function FeaturedSchools({
       if (picked.length > 0) selectedList = picked;
     }
 
-    if (selectedList.length === 0) {
-      const fallbackType = pool
-        .filter((s) => s.type === targetType)
-        .sort((a, b) => (b.rating || 0) - (a.rating || 0));
-      const candidatePool = featuredOfType.length > 0 ? featuredOfType : fallbackType.slice(0, 8);
+    if (selectedList.length === 0 && featuredOfType.length > 0) {
       if (activeLoc) {
-        const locMatches = candidatePool.filter((s) =>
+        const locMatches = featuredOfType.filter((s) =>
           targetType === "Boarding School"
             ? stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
             : s.city.toLowerCase() === activeLoc ||
               (s.area && s.area.toLowerCase() === activeLoc) ||
               stateFor(s).toLowerCase() === activeLoc
         );
-        selectedList = locMatches.length > 0 ? locMatches : candidatePool.slice(0, 6);
+        selectedList = locMatches.length > 0 ? locMatches : featuredOfType;
       } else {
-        selectedList = candidatePool;
+        selectedList = featuredOfType;
       }
     }
     cards = selectedList.map(toSchoolCard);

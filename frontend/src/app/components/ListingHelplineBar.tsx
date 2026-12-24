@@ -29,7 +29,7 @@ export default function ListingHelplineBar() {
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#0A5C91]">Admission Helpline</p>
             <h2 className="mt-1 text-lg sm:text-xl font-extrabold text-[#0B2A47]">
-              Need help choosing a school? Call or WhatsApp us
+              Need help choosing {(rawType.includes("engineering") || rawType.includes("management")) ? "the right college" : "a school"}? Call or WhatsApp us
             </h2>
           </div>
           <div className="flex flex-wrap gap-2.5">

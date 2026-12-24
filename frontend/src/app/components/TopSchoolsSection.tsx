@@ -87,6 +87,7 @@ export default function TopSchoolsSection({
     // Agar rated schools kam hain (jaise 2), toh unhe top par rakh kar baaki normal schools se fill karo
     finalSchools = sorted.slice(0, minCards);
   }
+  finalSchools = finalSchools.slice(0, 10);
 
   if (!finalSchools.length) return null;
 

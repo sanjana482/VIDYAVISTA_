@@ -196,7 +196,10 @@ export async function fetchColleges(params: Record<string, string | number | und
   }
 }
 
-const _clientCache = new Map<string, Promise<{ data: CollegeListItem[]; meta: { total: number; page: number; limit: number; pages: number } }>>();
+const _clientCache = new Map<
+  string,
+  Promise<{ data: CollegeListItem[]; meta: { total: number; page: number; limit: number; pages: number } }>
+>();
 
 export function fetchCollegesClient(params: Record<string, string | number | undefined> = {}) {
   const q = buildCollegeQuery(params);
@@ -231,11 +234,31 @@ export async function fetchCollegeBySlug(slug: string): Promise<CollegeDetail | 
   }
 }
 
-export async function fetchCollegeFacets(section?: string): Promise<CollegeFacets> {
+export async function fetchCollegeFacets(section?: string, states?: string[]): Promise<CollegeFacets> {
   const base = API_URL.replace(/\/$/, "");
-  const qs = section ? `?section=${encodeURIComponent(section)}` : "";
+  const qp = new URLSearchParams();
+  if (section) qp.set("section", section);
+  if (states && states.length) qp.set("state", states.join(","));
+  const qs = qp.toString() ? `?${qp.toString()}` : "";
   try {
     const res = await fetch(`${base}/colleges/facets/${qs}`, { next: { revalidate: 180 } });
+    if (!res.ok) {
+      return { counts: { total: 0, engineering: 0, management: 0 }, states: [], cities: [], ownerships: [], institutionTypes: [], exams: [] };
+    }
+    return await res.json();
+  } catch {
+    return { counts: { total: 0, engineering: 0, management: 0 }, states: [], cities: [], ownerships: [], institutionTypes: [], exams: [] };
+  }
+}
+
+export async function fetchCollegeFacetsClient(section?: string, states?: string[]): Promise<CollegeFacets> {
+  const base = API_URL.replace(/\/$/, "");
+  const qp = new URLSearchParams();
+  if (section) qp.set("section", section);
+  if (states && states.length) qp.set("state", states.join(","));
+  const qs = qp.toString() ? `?${qp.toString()}` : "";
+  try {
+    const res = await fetch(`${base}/colleges/facets/${qs}`, { cache: "no-store" });
     if (!res.ok) {
       return { counts: { total: 0, engineering: 0, management: 0 }, states: [], cities: [], ownerships: [], institutionTypes: [], exams: [] };
     }

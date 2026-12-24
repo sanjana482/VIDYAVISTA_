@@ -635,7 +635,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                   </>
                 )}
 
-                <FilterGroup title="School type">
+                <FilterGroup title="Category / Type">
                   {TYPES.filter((c) => c !== "Play School").map((c) => (
                     <Radio
                       key={c}
@@ -644,6 +644,16 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                       onPick={() => pick("type", c)}
                     />
                   ))}
+                  <Radio
+                    label="Engineering Colleges"
+                    checked={false}
+                    onPick={() => router.push("/schools?type=Engineering")}
+                  />
+                  <Radio
+                    label="Management Colleges"
+                    checked={false}
+                    onPick={() => router.push("/schools?type=Management")}
+                  />
                 </FilterGroup>
 
                 <FilterGroup title="Class">
@@ -813,7 +823,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                     </>
                   )}
 
-                  <FilterGroup title="School type">
+                  <FilterGroup title="Category / Type">
                     {TYPES.filter((c) => c !== "Play School").map((c) => (
                       <Radio
                         key={c}
@@ -822,6 +832,16 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
                         onPick={() => pick("type", c)}
                       />
                     ))}
+                    <Radio
+                      label="Engineering Colleges"
+                      checked={false}
+                      onPick={() => { setShowFilters(false); router.push("/schools?type=Engineering"); }}
+                    />
+                    <Radio
+                      label="Management Colleges"
+                      checked={false}
+                      onPick={() => { setShowFilters(false); router.push("/schools?type=Management"); }}
+                    />
                   </FilterGroup>
 
                   <FilterGroup title="Class">

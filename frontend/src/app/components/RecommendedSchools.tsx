@@ -131,20 +131,19 @@ export default function RecommendedSchools({
     return () => window.removeEventListener(PREF_EVENT, sync);
   }, []);
 
+  const fetchedSecs = useRef<Record<HigherEdSection, boolean>>({ engineering: false, management: false });
+
   useEffect(() => {
     if (activeTab !== "engineering" && activeTab !== "management") return;
-    if (collegesBySec[activeTab].length > 0) return;
+    if (fetchedSecs.current[activeTab]) return;
+    fetchedSecs.current[activeTab] = true;
     let alive = true;
     const sec: HigherEdSection = activeTab;
     setLoadingSec(sec);
     fetchCollegesClient({ section: sec, recommended: 1, limit: 12, sort: "recommended" })
       .then((res) => {
-        if (res.data.length > 0) return res.data;
-        return fetchCollegesClient({ section: sec, limit: 12, sort: "recommended" }).then((fb) => fb.data);
-      })
-      .then((items) => {
         if (!alive) return;
-        setCollegesBySec((prev) => ({ ...prev, [sec]: items }));
+        setCollegesBySec((prev) => ({ ...prev, [sec]: res.data.filter((c) => c.is_recommended) }));
       })
       .finally(() => {
         if (alive) setLoadingSec((curr) => (curr === sec ? null : curr));
@@ -152,7 +151,7 @@ export default function RecommendedSchools({
     return () => {
       alive = false;
     };
-  }, [activeTab, collegesBySec]);
+  }, [activeTab]);
 
   const isHigherEd = activeTab === "engineering" || activeTab === "management";
   const pool = (allSchools.length > 0 ? allSchools : list).filter((s) => s.type !== "Play School");
@@ -164,65 +163,9 @@ export default function RecommendedSchools({
   } else {
     const isBoarding = activeTab === "boarding";
     const targetType = isBoarding ? "Boarding School" : "Day School";
-    let matches: School[] = [];
-    if (isBoarding) {
-      const boardingSchools = pool.filter((s) => s.type === "Boarding School");
-      if (activeLoc) {
-        const stateMatches = boardingSchools.filter(
-          (s) => stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
-        );
-        if (stateMatches.length >= 4) {
-          matches = stateMatches;
-        } else {
-          const otherBoarding = boardingSchools.filter(
-            (s) => stateFor(s).toLowerCase() !== activeLoc && s.city.toLowerCase() !== activeLoc
-          );
-          matches = [...stateMatches, ...otherBoarding];
-        }
-      } else {
-        matches = boardingSchools;
-      }
-    } else {
-      const daySchools = pool.filter((s) => s.type === "Day School");
-      if (activeLoc) {
-        const cityMatches = daySchools.filter(
-          (s) => s.city.toLowerCase() === activeLoc || (s.area && s.area.toLowerCase() === activeLoc)
-        );
-        if (cityMatches.length >= 4) {
-          matches = cityMatches;
-        } else {
-          const stateMatches = daySchools.filter(
-            (s) =>
-              s.city.toLowerCase() !== activeLoc &&
-              (!s.area || s.area.toLowerCase() !== activeLoc) &&
-              stateFor(s).toLowerCase() === activeLoc
-          );
-          const otherDay = daySchools.filter(
-            (s) =>
-              s.city.toLowerCase() !== activeLoc &&
-              (!s.area || s.area.toLowerCase() !== activeLoc) &&
-              stateFor(s).toLowerCase() !== activeLoc
-          );
-          matches = [...cityMatches, ...stateMatches, ...otherDay];
-        }
-      } else {
-        matches = daySchools;
-      }
-    }
-
-    matches.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviews || 0) - (a.reviews || 0));
-
-    const seen = new Set(matches.map((s) => s.id));
-    if (matches.length < 4) {
-      const fallbackPool = pool.filter((s) => s.type === targetType);
-      for (const s of fallbackPool) {
-        if (!seen.has(s.id)) {
-          seen.add(s.id);
-          matches.push(s);
-          if (matches.length >= 4) break;
-        }
-      }
-    }
+    const recSchools = pool
+      .filter((s) => s.isRecommended && s.type === targetType)
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviews || 0) - (a.reviews || 0));
 
     const manualIds = config?.schoolIds || [];
     let selectedList: School[] = [];
@@ -231,8 +174,20 @@ export default function RecommendedSchools({
       const picked = manualIds.map((id) => byId.get(id)).filter((s): s is School => Boolean(s && s.type === targetType));
       if (picked.length > 0) selectedList = picked;
     }
-    if (selectedList.length === 0) {
-      selectedList = matches.slice(0, Math.max(4, Math.min(12, matches.length)));
+    if (selectedList.length === 0 && recSchools.length > 0) {
+      if (activeLoc) {
+        const localRec = recSchools.filter((s) =>
+          isBoarding
+            ? stateFor(s).toLowerCase() === activeLoc || s.city.toLowerCase() === activeLoc
+            : s.city.toLowerCase() === activeLoc ||
+              (s.area && s.area.toLowerCase() === activeLoc) ||
+              stateFor(s).toLowerCase() === activeLoc
+        );
+        const otherRec = recSchools.filter((s) => !localRec.includes(s));
+        selectedList = (localRec.length > 0 ? [...localRec, ...otherRec] : recSchools).slice(0, 12);
+      } else {
+        selectedList = recSchools.slice(0, 12);
+      }
     }
     cards = selectedList.map(toSchoolCard);
   }
