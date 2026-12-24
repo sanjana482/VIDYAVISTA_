@@ -11,6 +11,7 @@ import { sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { getUiLabel } from "../lib/siteSettings";
 
+import BoardingExplorerFooterSection from "./BoardingExplorerFooterSection";
 type BrowseTab = "region" | "board" | "popular";
 
 const regions = [
@@ -528,6 +529,8 @@ export default function Footer({
             ))}
           </div>
         </div>
+
+        <BoardingExplorerFooterSection />
 
         {/* Disclaimer */}
         <div className="border-b border-white/10 py-6 text-xs leading-6 text-[#A5B0BD]">
