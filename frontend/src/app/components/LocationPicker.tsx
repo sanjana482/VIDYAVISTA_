@@ -12,7 +12,7 @@ import Icon from "./Icon";
 const TYPES = [
   { label: "Boarding Schools", type: "Boarding School", by: "state" as const },
   { label: "Day Schools", type: "Day School", by: "city" as const },
-  { label: "Play Schools", type: "Play School", by: "city" as const },
+  { label: "Engineering Colleges", type: "Engineering", by: "city" as const },
 ];
 const ACCENT = [
   "border-[#0A7BBF] bg-[#DDEAF2] text-[#0A5C91]",

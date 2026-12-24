@@ -56,7 +56,7 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
         pathname.startsWith("/schools") ||
         pathname.startsWith("/boarding-schools") ||
         pathname.startsWith("/day-schools") ||
-        pathname.startsWith("/play-schools")
+        (pathname.startsWith("/engineering-colleges") || pathname.startsWith("/management-colleges") || pathname.startsWith("/college"))
       );
     }
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -72,7 +72,9 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
     : [
         { name: "Home", href: "/" },
         { name: "Schools", href: schoolsHref },
-        { name: "Compare", href: "/compare" },
+        { name: "Engineering", href: "/schools?type=Engineering" },
+    { name: "Management", href: "/schools?type=Management" },
+    { name: "Compare", href: "/compare" },
         { name: "Blog", href: "/blog" },
       ]
   );

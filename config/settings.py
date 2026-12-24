@@ -104,6 +104,7 @@ JAZZMIN_SETTINGS = {
     "navigation_expanded": True,
     "order_with_respect_to": [
         "schools",
+    "colleges",
         "schools.counsellorlead",
         "schools.schoolaccount",
         "schools.parentprofile",
@@ -141,6 +142,8 @@ JAZZMIN_SETTINGS = {
             {"name": "Site: Email Settings", "url": "/admin/site-studio/?tab=emailSettings", "icon": "fas fa-at"},
             {"name": "Site: Basic (Footer, Tax, Contacts, Social)", "url": "/admin/site-studio/?tab=basicSettings", "icon": "fas fa-sliders-h"},
             {"name": "Site: View Count Settings", "url": "/admin/view-count-settings/", "icon": "fas fa-eye"},
+            {"name": "Colleges: Import JSON", "url": "/admin/colleges/import-json/", "icon": "fas fa-file-upload"},
+            {"name": "Categories: Remove Play", "url": "/admin/colleges/categories/", "icon": "fas fa-sliders-h"},
             {"name": "SEO: Listing SEO Studio", "url": "/admin/listing-seo-studio/", "icon": "fas fa-search-location"},
             {"name": "SEO: Landing Pages Hub", "url": "/admin/seo-landing-hub/", "icon": "fas fa-globe"},
             {"name": "SEO: Top School Page Landing", "url": "/admin/schools/curatedrankingpage/", "icon": "fas fa-trophy"},

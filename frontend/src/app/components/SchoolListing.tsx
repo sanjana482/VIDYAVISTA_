@@ -492,12 +492,12 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   const activeType = draft.type[0] || applied.type[0] || "";
   const isBoarding = activeType === "Boarding School";
   const isDay = activeType === "Day School";
-  const isPlay = activeType === "Play School";
+  const isPlay = activeType === "Boarding School";
 
   const typeScopedSchools = useMemo(() => {
     if (isBoarding) return schools.filter((s) => s.type === "Boarding School");
     if (isDay) return schools.filter((s) => s.type === "Day School");
-    if (isPlay) return schools.filter((s) => s.type === "Play School");
+    if (isPlay) return schools.filter((s) => s.type === "Engineering");
     return schools;
   }, [schools, isBoarding, isDay, isPlay]);
 

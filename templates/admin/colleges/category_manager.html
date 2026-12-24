@@ -1,0 +1,94 @@
+{% extends "admin/base_site.html" %}
+{% block title %}Category Manager (Remove Play School &rarr; Engineering &amp; Management) | VidyaVista Admin{% endblock %}
+{% block content %}
+<style>
+  .vv-box { max-width: 960px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0B2A47; }
+  .vv-hero { background: linear-gradient(135deg, #0B2A47 0%, #0795DC 100%); color: #fff; border-radius: 18px; padding: 24px 28px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .vv-hero h1 { margin: 0; font-size: 22px; font-weight: 800; color:#fff; }
+  .vv-card { background: #fff; border: 1px solid #E1E7EE; border-radius: 16px; padding: 22px; margin-top: 18px; }
+  .vv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .vv-toggle { border: 1px solid #E1E7EE; border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 13px; }
+  .vv-inp { width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 13px; margin-top: 4px; }
+  .vv-btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 12px; border: none; font-weight: 800; font-size: 13px; cursor: pointer; text-decoration: none; }
+</style>
+
+<div class="vv-box">
+  <div style="margin-bottom: 12px; display:flex; gap:14px; flex-wrap:wrap;">
+    <a href="/admin/" style="color:#0A5C91; font-weight:700; text-decoration:none;">&larr; Back to VidyaVista Admin</a>
+    <a href="/admin/colleges/import-json/" style="color:#0795DC; font-weight:700; text-decoration:none;">Import Colleges JSON &rarr;</a>
+  </div>
+
+  <div class="vv-hero">
+    <div>
+      <h1>Category Manager: Remove Play School &amp; Enable Engineering + Management</h1>
+      <p style="margin:6px 0 0; font-size:13px; color:#E0F2FE;">Active Engineering: <b>{{ eng_count }}</b> &bull; Active Management: <b>{{ mgmt_count }}</b> &bull; Legacy Active Play Schools: <b>{{ play_school_count }}</b></p>
+    </div>
+    <a href="/admin/colleges/import-json/" class="vv-btn" style="background:#EC0E58; color:#fff;">+ Upload Colleges JSON</a>
+  </div>
+
+  {% if cleanup_summary %}
+  <div style="margin-top:14px; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; padding:12px 16px; border-radius:12px; font-weight:700; font-size:13px;">
+    {{ cleanup_summary }}
+  </div>
+  {% endif %}
+
+  <form method="post" class="vv-card">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save" />
+    <h2 style="margin-top:0; font-size:16px; font-weight:800;">Active Site Categories</h2>
+    <div class="vv-grid">
+      <label class="vv-toggle" style="background:#FFF1F2; border-color:#FECDD3;">
+        <span>Play Schools (Recommended: OFF)</span>
+        <input type="checkbox" name="play_school_enabled" {% if cfg.play_school_enabled %}checked{% endif %} />
+      </label>
+      <label class="vv-toggle">
+        <span>Boarding Schools</span>
+        <input type="checkbox" name="boarding_enabled" {% if cfg.boarding_enabled %}checked{% endif %} />
+      </label>
+      <label class="vv-toggle">
+        <span>Day Schools</span>
+        <input type="checkbox" name="day_enabled" {% if cfg.day_enabled %}checked{% endif %} />
+      </label>
+      <label class="vv-toggle" style="background:#EEF8FE; border-color:#BAE6FD;">
+        <span>Engineering Colleges</span>
+        <input type="checkbox" name="engineering_enabled" {% if cfg.engineering_enabled %}checked{% endif %} />
+      </label>
+      <label class="vv-toggle" style="background:#FFF2F6; border-color:#FBCFE8;">
+        <span>Management Colleges</span>
+        <input type="checkbox" name="management_enabled" {% if cfg.management_enabled %}checked{% endif %} />
+      </label>
+    </div>
+
+    <div class="vv-grid" style="margin-top:18px;">
+      <div>
+        <label style="font-size:12px; font-weight:700;">Engineering Title</label>
+        <input class="vv-inp" type="text" name="engineering_title" value="{{ cfg.engineering_title }}" />
+        <label style="font-size:12px; font-weight:700; display:block; margin-top:10px;">Engineering Badge</label>
+        <input class="vv-inp" type="text" name="engineering_badge" value="{{ cfg.engineering_badge }}" />
+        <label style="font-size:12px; font-weight:700; display:block; margin-top:10px;">Engineering Subtitle</label>
+        <textarea class="vv-inp" rows="3" name="engineering_subtitle">{{ cfg.engineering_subtitle }}</textarea>
+      </div>
+      <div>
+        <label style="font-size:12px; font-weight:700;">Management Title</label>
+        <input class="vv-inp" type="text" name="management_title" value="{{ cfg.management_title }}" />
+        <label style="font-size:12px; font-weight:700; display:block; margin-top:10px;">Management Badge</label>
+        <input class="vv-inp" type="text" name="management_badge" value="{{ cfg.management_badge }}" />
+        <label style="font-size:12px; font-weight:700; display:block; margin-top:10px;">Management Subtitle</label>
+        <textarea class="vv-inp" rows="3" name="management_subtitle">{{ cfg.management_subtitle }}</textarea>
+      </div>
+    </div>
+
+    <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap;">
+      <button type="submit" class="vv-btn" style="background:#0B2A47; color:#fff;">Save Category Settings</button>
+    </div>
+  </form>
+
+  <form method="post" class="vv-card" style="border-color:#FECDD3; background:#FFF8F9;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="cleanup_play" />
+    <h2 style="margin-top:0; font-size:15px; font-weight:800; color:#9F1239;">One-Click Clean Legacy Play School Data</h2>
+    <p style="font-size:13px; color:#4E5A68; margin:6px 0 12px;">Archives any active Play School rows in database ({{ play_school_count }} found), removes Play School SEO keys, and turns Play School OFF.</p>
+    <button type="submit" class="vv-btn" style="background:#EC0E58; color:#fff;">Disable &amp; Archive Legacy Play Schools</button>
+  </form>
+</div>
+{% endblock %}

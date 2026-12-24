@@ -284,7 +284,7 @@ def render_vv_branded_email(badge: str, title: str, greeting: str, paragraphs, h
         '</td></tr>'
         '<tr><td style="background:#F8FAFC;padding:18px 32px;border-top:1px solid #E2E8F0;text-align:center;">'
         '<p style="margin:0 0 6px;font-size:12px;color:#64748B;">Need help? Write to us or visit <a href="https://vidyavista.vercel.app" style="color:#0A5C91;font-weight:700;text-decoration:none;">vidyavista.vercel.app</a></p>'
-        '<p style="margin:0;font-size:11px;color:#94A3B8;">&copy; VidyaVista &bull; Verified Boarding, Day &amp; Play Schools Across India</p>'
+        '<p style="margin:0;font-size:11px;color:#94A3B8;">&copy; VidyaVista &bull; Verified Schools, Engineering &amp; Management Colleges Across India</p>'
         '</td></tr></table></td></tr></table></body></html>'
     )
 
@@ -415,7 +415,7 @@ VV_BRANDED_DEFAULT_TEMPLATES = {
             "Hello {name},",
             [
                 "Welcome to <strong>VidyaVista</strong>! Your parent account has been created successfully.",
-                "Now you can shortlist top boarding, day, and play schools across India, compare verified fee structures, submit authentic parent reviews, and track admission enquiries from one dashboard.",
+                "Now you can shortlist top schools, engineering, and management colleges across India, compare verified fee structures, submit authentic parent reviews, and track admission enquiries from one dashboard.",
             ],
             highlights=[
                 ("Parent Name", "{name}"),
@@ -657,7 +657,7 @@ VV_BRANDED_DEFAULT_TEMPLATES = {
             "Discover Top Verified Schools Across India",
             "Hello {name},",
             [
-                "Admissions for the 2027-28 academic session are now open across top boarding, day, and play schools on VidyaVista.",
+                "Admissions for the 2027-28 academic session are now open across top schools, engineering, and management colleges on VidyaVista.",
                 "Compare verified fee structures, curriculum details, and authentic parent reviews today.",
             ],
             cta_label="Explore Schools on VidyaVista",

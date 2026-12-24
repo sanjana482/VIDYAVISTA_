@@ -1,3 +1,4 @@
+from colleges.admin_views import import_colleges_json_view, category_manager_view
 
 import os
 from django.conf import settings
@@ -34,9 +35,12 @@ urlpatterns = [
     path("admin/seo-landing-hub/", admin.site.admin_view(seo_landing_hub_view), name="vv_seo_landing_hub"),
     path("admin/email-templates-studio/", admin.site.admin_view(email_templates_studio_view), name="vv_email_templates_studio"),
     path("admin/broadcast-studio/", admin.site.admin_view(broadcast_studio_view), name="vv_broadcast_studio"),
+    path("admin/colleges/import-json/", admin.site.admin_view(import_colleges_json_view), name="vv_colleges_import_json"),
+    path("admin/colleges/categories/", admin.site.admin_view(category_manager_view), name="vv_colleges_category_manager"),
     path("admin/", admin.site.urls),   
     path("api/health/", health),
     path("api/", include("schools.urls")),
+    path("api/", include("colleges.urls")),
 ]
 
 # local /media serving (Cloudinary use ho raha ho to iski zarurat nahi)

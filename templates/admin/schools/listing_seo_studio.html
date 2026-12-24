@@ -56,7 +56,7 @@
     const TYPES = [
       { key: "boarding", db: "Boarding School", word: "Boarding", path: "boarding-schools", label: "Boarding" },
       { key: "day", db: "Day", word: "Day", path: "day-schools", label: "Day" },
-      { key: "play", db: "Play School", word: "Play", path: "play-schools", label: "Play" },
+      { key: "play", db: "Engineering", word: "Play", path: "play-schools", label: "Play" },
     ];
     const BLOCKS = [
       ["top", "Top schools list"], ["about", "About text"], ["highlights", "Key highlights"],
@@ -646,7 +646,7 @@
                     <option value="">All Categories</option>
                     <option value="Boarding School">Boarding School</option>
                     <option value="Day">Day School</option>
-                    <option value="Play School">Play School</option>
+                    <option value="Engineering">Play School</option>
                   </select>
                   <input className="vv-inp" style=${{ width: 240 }} value=${q} placeholder="Search school, city, state..."
                     onChange=${(e) => setQ(e.target.value)}

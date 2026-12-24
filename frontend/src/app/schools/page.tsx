@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Navbar from "../components/Navbar";
 import SchoolsHero from "../components/SchoolsHero";
 import SchoolListing from "../components/SchoolListing";
+import UnifiedSchoolsShell from "../components/UnifiedSchoolsShell";
 import SchoolSkeletonCard from "../components/SchoolSkeletonCard";
 import FeaturedSpotlight from "../components/FeaturedSpotlight";
 
@@ -85,9 +86,11 @@ export default async function Schools({ searchParams }: { searchParams?: Record<
           {Array.from({ length: 4 }).map((_, i) => <SchoolSkeletonCard key={i} />)}
         </div>
       }>
+        <UnifiedSchoolsShell>
         <SchoolsHero schools={schools} />
         <SchoolListing schools={schools} />
-      </Suspense>
+            </UnifiedSchoolsShell>
+</Suspense>
 
       {/* links that follow the selected state / city */}
       <RelatedLinks schools={schools} />

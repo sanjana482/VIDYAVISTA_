@@ -67,7 +67,7 @@ DEFAULT_LISTING_TEMPLATES = {
         "countTemplate": "{count} schools",
         "buttonText": "Open the full list →",
     },
-    "play": {
+    "engineering": {
         "pill": "WHICH SCHOOL FITS YOUR CHILD?",
         "countTemplate": "{count} schools",
         "buttonText": "Open the full list →",
@@ -130,7 +130,7 @@ def _get_templates(registry):
 
 
 # Page types the studio can preview, in the same words the website uses.
-PREVIEW_TYPES = [("Boarding School", "boarding"), ("Day", "day"), ("Play School", "play")]
+PREVIEW_TYPES = [("Boarding School", "boarding"), ("Day", "day"), ("Engineering & Management", "play")]
 
 
 def _locations_json():

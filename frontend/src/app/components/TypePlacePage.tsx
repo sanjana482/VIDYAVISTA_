@@ -1,4 +1,4 @@
-// /day-schools/pune, /boarding-schools/maharashtra, /play-schools/mumbai
+// /day-schools/pune, /boarding-schools/maharashtra, /schools?type=Engineering/mumbai
 // One shared server page. Google sees: title, heading, description, highlights, school names, reviews, FAQs.
 // Visitors get the interactive filter list on the same URL (filters change in place, no new page).
 import type { Metadata } from "next";
@@ -27,7 +27,7 @@ import { typePath } from "../lib/links";
 import { abs, jsonLd, schoolPath } from "../lib/seo";
 import { fetchListingSeo, resolveListing } from "../lib/listingTemplates";
 
-export type TypeKey = "Day School" | "Boarding School" | "Play School";
+export type TypeKey = "Day School" | "Boarding School" | "Engineering";
 
 async function load(typeKey: TypeKey, slug: string) {
   const schools = await fetchAllSchools();

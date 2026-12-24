@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import Categories from "./components/Categories";
+import HigherEdShowcaseSection from "./components/HigherEdShowcaseSection";
 import { FinderProvider } from "./components/home/FinderProvider";
 import BrowseSections from "./components/home/BrowseSections";
 import FeaturedSchools from "./components/FeaturedSchools";

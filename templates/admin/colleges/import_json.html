@@ -1,0 +1,223 @@
+{% extends "admin/base_site.html" %}
+{% block title %}Import Engineering &amp; Management Colleges JSON | VidyaVista Admin{% endblock %}
+{% block content %}
+<style>
+  .vv-box { max-width: 980px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0B2A47; }
+  .vv-hero { background: linear-gradient(135deg, #0B2A47 0%, #0A5C91 65%, #0795DC 100%); color: #fff; border-radius: 18px; padding: 24px 28px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+  .vv-hero h1 { margin: 0; font-size: 22px; font-weight: 800; color: #fff; }
+  .vv-hero p { margin: 6px 0 0; font-size: 13px; color: #BAE6FD; }
+  .vv-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 18px 0; }
+  .vv-stat { background: #fff; border: 1px solid #E1E7EE; border-radius: 14px; padding: 14px 16px; }
+  .vv-stat small { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #5C6A7B; }
+  .vv-stat strong { display: block; font-size: 26px; font-weight: 800; color: #0B2A47; margin-top: 4px; }
+  .vv-card { background: #fff; border: 1px solid #E1E7EE; border-radius: 16px; padding: 22px; margin-bottom: 18px; box-shadow: 0 4px 16px rgba(11,42,71,.04); }
+  .vv-btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 12px; border: none; font-weight: 800; font-size: 13px; cursor: pointer; text-decoration: none; }
+  .vv-btn-primary { background: #0795DC; color: #fff; }
+  .vv-btn-pink { background: #EC0E58; color: #fff; }
+  .vv-btn-outline { background: #fff; color: #0B2A47; border: 1px solid #CBD5E1; }
+  .vv-progress { height: 12px; background: #E2E8F0; border-radius: 999px; overflow: hidden; margin-top: 10px; }
+  .vv-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0795DC, #EC0E58); transition: width .2s; }
+</style>
+
+<div class="vv-box">
+  <div style="margin-bottom: 12px; display:flex; gap:14px; flex-wrap:wrap;">
+    <a href="/admin/" style="color:#0A5C91; font-weight:700; text-decoration:none;">&larr; Back to VidyaVista Admin</a>
+    <a href="/admin/colleges/categories/" style="color:#EC0E58; font-weight:700; text-decoration:none;">Category Manager (Play &rarr; Eng/Mgmt) &rarr;</a>
+  </div>
+
+  <div class="vv-hero">
+    <div>
+      <h1>Bulk Upload Colleges JSON (Engineering &amp; Management)</h1>
+      <p>Upload state-wise <code>colleges_clean.json</code> files directly (supports 500–5,000+ colleges in timeout-proof 25-row batches).</p>
+    </div>
+    <a href="/admin/colleges/college/" class="vv-btn vv-btn-pink">View Imported Colleges ({{ total_colleges }})</a>
+  </div>
+
+  <div class="vv-stats">
+    <div class="vv-stat"><small>Total Colleges</small><strong id="stTotal">{{ total_colleges }}</strong></div>
+    <div class="vv-stat"><small>Engineering Section</small><strong>{{ eng_count }}</strong></div>
+    <div class="vv-stat"><small>Management Section</small><strong>{{ mgmt_count }}</strong></div>
+    <div class="vv-stat"><small>States Loaded</small><strong>{{ states|length }}</strong></div>
+  </div>
+
+  <div class="vv-card">
+    <h2 style="margin-top:0; font-size:16px; font-weight:800;">1. Select JSON File &amp; Options</h2>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-top:12px;">
+      <div>
+        <label style="display:block; font-size:12px; font-weight:700; margin-bottom:6px;">Colleges JSON File (.json)</label>
+        <input id="jsonFile" type="file" accept=".json,application/json" style="width:100%; padding:8px; border:1px solid #CBD5E1; border-radius:10px;" />
+      </div>
+      <div>
+        <label style="display:block; font-size:12px; font-weight:700; margin-bottom:6px;">Section Handling</label>
+        <select id="sectionOverride" style="width:100%; padding:9px 12px; border:1px solid #CBD5E1; border-radius:10px;">
+          <option value="">Auto-detect from JSON sections[] (Recommended)</option>
+          <option value="engineering">Force Add to Engineering</option>
+          <option value="management">Force Add to Management</option>
+        </select>
+      </div>
+      <div style="display:flex; align-items:flex-end;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; padding-bottom:8px;">
+          <input id="markFeatured" type="checkbox" /> Mark imported colleges Featured
+        </label>
+      </div>
+    </div>
+
+    <div id="previewBox" style="display:none; margin-top:16px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:14px; font-size:13px;">
+      <strong id="previewTitle"></strong>
+      <div id="previewMeta" style="margin-top:4px; color:#4E5A68;"></div>
+    </div>
+
+    <div id="progressWrap" style="display:none; margin-top:16px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700;">
+        <span id="progressText">Preparing...</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="vv-progress"><div id="progressFill" class="vv-progress-fill"></div></div>
+    </div>
+
+    <div style="margin-top:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <button id="startBtn" type="button" class="vv-btn vv-btn-primary" disabled>Start Chunked JSON Import</button>
+      <span id="statusMsg" style="font-size:13px; font-weight:700; color:#059669;"></span>
+    </div>
+  </div>
+
+  {% if states %}
+  <div class="vv-card">
+    <h2 style="margin-top:0; font-size:16px; font-weight:800;">Loaded States (Click × to clear a state dataset)</h2>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+      {% for st in states %}
+      <span style="display:inline-flex; align-items:center; gap:8px; background:#EEF8FE; color:#0B2A47; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700;">
+        {{ st }}
+        <button type="button" data-delete-state="{{ st }}" title="Remove {{ st }} colleges" style="border:none; background:transparent; color:#EC0E58; font-weight:900; cursor:pointer; padding:0;">&times;</button>
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+(function() {
+  const fileEl = document.getElementById("jsonFile");
+  const startBtn = document.getElementById("startBtn");
+  const previewBox = document.getElementById("previewBox");
+  const previewTitle = document.getElementById("previewTitle");
+  const previewMeta = document.getElementById("previewMeta");
+  const progressWrap = document.getElementById("progressWrap");
+  const progressFill = document.getElementById("progressFill");
+  const progressText = document.getElementById("progressText");
+  const progressPct = document.getElementById("progressPct");
+  const statusMsg = document.getElementById("statusMsg");
+  let parsedRows = [];
+
+  function getCookie(name) {
+    const m = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+    return m ? decodeURIComponent(m[2]) : "";
+  }
+
+  fileEl.addEventListener("change", async function() {
+    const f = fileEl.files && fileEl.files[0];
+    parsedRows = [];
+    startBtn.disabled = true;
+    statusMsg.textContent = "";
+    if (!f) { previewBox.style.display = "none"; return; }
+    try {
+      const txt = await f.text();
+      const json = JSON.parse(txt);
+      parsedRows = Array.isArray(json) ? json : (json.colleges || json.data || json.rows || [json]);
+      const states = new Set();
+      let eng = 0, mgmt = 0;
+      parsedRows.forEach((r) => {
+        if (r && r.state) states.add(r.state);
+        const secs = Array.isArray(r && r.sections) ? r.sections : [];
+        if (secs.includes("engineering")) eng++;
+        if (secs.includes("management")) mgmt++;
+      });
+      previewBox.style.display = "block";
+      previewTitle.textContent = "Ready: " + parsedRows.length + " colleges detected in " + f.name;
+      previewMeta.textContent = "Engineering: " + eng + " • Management: " + mgmt + " • States: " + (Array.from(states).join(", ") || "Auto");
+      startBtn.disabled = parsedRows.length === 0;
+    } catch (e) {
+      previewBox.style.display = "block";
+      previewTitle.textContent = "Invalid JSON file";
+      previewMeta.textContent = String(e);
+    }
+  });
+
+  startBtn.addEventListener("click", async function() {
+    if (!parsedRows.length) return;
+    startBtn.disabled = true;
+    progressWrap.style.display = "block";
+    statusMsg.style.color = "#0A5C91";
+    statusMsg.textContent = "Importing batches...";
+
+    const sectionOverride = document.getElementById("sectionOverride").value;
+    const markFeatured = document.getElementById("markFeatured").checked;
+    const batchSize = 25;
+    let totalImported = 0, totalCreated = 0, totalUpdated = 0, totalSkipped = 0;
+
+    for (let i = 0; i < parsedRows.length; i += batchSize) {
+      const batch = parsedRows.slice(i, i + batchSize);
+      try {
+        const res = await fetch(window.location.pathname, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            action: "import",
+            records: batch,
+            section_override: sectionOverride,
+            mark_featured: markFeatured,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Batch failed (" + res.status + ")");
+        }
+        totalImported += data.imported || 0;
+        totalCreated += data.created || 0;
+        totalUpdated += data.updated || 0;
+        totalSkipped += data.skipped || 0;
+      } catch (err) {
+        statusMsg.style.color = "#DC2626";
+        statusMsg.textContent = "Stopped at row " + i + ": " + err.message;
+        startBtn.disabled = false;
+        return;
+      }
+      const done = Math.min(parsedRows.length, i + batch.length);
+      const pct = Math.round((done / parsedRows.length) * 100);
+      progressFill.style.width = pct + "%";
+      progressPct.textContent = pct + "%";
+      progressText.textContent = "Processed " + done + " / " + parsedRows.length + " colleges";
+    }
+
+    statusMsg.style.color = "#059669";
+    statusMsg.textContent = "Completed! Imported " + totalImported + " colleges (Created: " + totalCreated + ", Updated: " + totalUpdated + ", Skipped: " + totalSkipped + ").";
+    startBtn.disabled = false;
+  });
+
+  document.querySelectorAll("[data-delete-state]").forEach((btn) => {
+    btn.addEventListener("click", async function() {
+      const stateName = btn.getAttribute("data-delete-state");
+      if (!stateName) return;
+      const res = await fetch(window.location.pathname, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken"),
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({ action: "delete_state", state: stateName }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        window.location.reload();
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

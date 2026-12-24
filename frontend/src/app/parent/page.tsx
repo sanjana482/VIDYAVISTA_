@@ -1177,7 +1177,8 @@ export default function ParentPortalPage() {
                   >
                     <option value="Boarding School">Boarding School</option>
                     <option value="Day">Day School</option>
-                    <option value="Play School">Play School</option>
+                    <option value="Engineering">Engineering Colleges</option>
+                          <option value="Management">Management Colleges</option>
                   </select>
                 </div>
                 <div>

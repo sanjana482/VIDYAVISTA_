@@ -7,7 +7,7 @@
 //   3. Refresh / close & reopen / come back to Home or /schools -> readPreference()
 //      returns the saved values, so everything is pre-selected.
 
-export type SchoolTypeLabel = "Day Schools" | "Boarding Schools" | "Play School";
+export type SchoolTypeLabel = "Day Schools" | "Boarding Schools" | "Day - Boarding" | "Engineering Colleges" | "Management Colleges";
 
 export type Preference = {
   type: SchoolTypeLabel;
@@ -23,7 +23,7 @@ const MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
 export const DEFAULT_PREF: Preference = { type: "Boarding Schools", location: "" };
 
-const VALID_TYPES: SchoolTypeLabel[] = ["Day Schools", "Boarding Schools", "Play School"];
+const VALID_TYPES: SchoolTypeLabel[] = ["Day Schools", "Boarding Schools", "Day - Boarding", "Engineering Colleges", "Management Colleges"];
 
 export const isBoardingType = (t: string) => t === "Boarding Schools";
 
@@ -73,6 +73,9 @@ export function normalizeType(t: string): "Day School" | "Boarding School" | "Pl
 
 /** School data value -> Hero label (used when listing filters are saved back to the cookie). */
 export function toHeroType(t: string): SchoolTypeLabel {
+  const vv_low = (t || "").trim().toLowerCase();
+  if (vv_low.includes("engineering")) return "Engineering Colleges";
+  if (vv_low.includes("management")) return "Management Colleges";
   if (t === "Boarding School") return "Boarding Schools";
   if (t === "Play School") return "Play School";
   return "Day Schools";
@@ -92,12 +95,20 @@ export function typeRank(t: string): number {
 export function preferredSchoolsHref(pref?: Preference | null): string {
   const p = pref !== undefined ? pref : readPreference();
   if (!p) return "/schools";
+  const rawTypeLower = (p.type || "").toLowerCase();
+  const locVal = (p.location || "").trim();
+  if (rawTypeLower.includes("engineering")) {
+    return locVal ? `/schools?type=Engineering&state=${encodeURIComponent(locVal)}` : "/schools?type=Engineering";
+  }
+  if (rawTypeLower.includes("management")) {
+    return locVal ? `/schools?type=Management&state=${encodeURIComponent(locVal)}` : "/schools?type=Management";
+  }
   const norm = normalizeType(p.type);
   const typeSlug =
     norm === "Boarding School"
       ? "boarding-schools"
       : norm === "Play School"
-      ? "play-schools"
+      ? "schools?type=Engineering"
       : norm === "Day School"
       ? "day-schools"
       : "";
