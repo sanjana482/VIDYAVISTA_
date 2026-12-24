@@ -8,6 +8,7 @@ import {
   fetchBoardBoardingSchools,
   getBoardMeta,
   normalizeScope,
+  schoolsListingHref,
 } from "../../../lib/boardingExplorer";
 import { abs, jsonLd } from "../../../lib/seo";
 
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const scopeLabel = scope === "state" ? "State Wise" : "City Wise";
   const path = `/affilated/${board.slug}/${scope}`;
   const title = `${scopeLabel} ${board.label} Boarding Schools in India | VidyaVista`;
-  const description = `Explore ${board.label} boarding schools across India organized ${scopeLabel.toLowerCase()}. Compare fees, ratings, facilities, and admission info on VidyaVista.`;
+  const description = `Explore ${board.label} boarding schools across India organized ${scopeLabel.toLowerCase()}. Open filtered listings to compare fees, ratings, facilities, and admission info on VidyaVista.`;
   return {
     title,
     description,
@@ -59,8 +60,8 @@ export default async function AffiliatedScopePage({ params }: Props) {
         {
           "@type": "ListItem",
           position: 2,
-          name: "Boarding Schools",
-          item: abs("/schools?type=Boarding+School"),
+          name: `${board.label} Boarding Schools`,
+          item: abs(schoolsListingHref(board, scope)),
         },
         {
           "@type": "ListItem",
@@ -79,7 +80,7 @@ export default async function AffiliatedScopePage({ params }: Props) {
         "@type": "ListItem",
         position: idx + 1,
         name: `${board.label} Boarding Schools in ${it.name}`,
-        url: abs(`/affilated/${board.slug}/${scope}/${it.slug}`),
+        url: abs(schoolsListingHref(board, scope, it.name)),
       })),
     },
   ];

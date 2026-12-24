@@ -58,26 +58,9 @@ export type BoardingSchoolLite = {
   schoolId: number;
   slug?: string;
   name: string;
-  area?: string;
   city?: string;
   state?: string;
   board?: string;
-  grades?: string;
-  type?: string;
-  gender?: string;
-  rating?: number;
-  reviews?: number;
-  views?: number;
-  fee?: number;
-  feeMin?: number;
-  feeMax?: number;
-  facilities?: string[];
-  photos?: string[];
-  image?: string;
-  logo?: string;
-  logoUrl?: string;
-  topRated?: boolean;
-  verified?: boolean;
 };
 
 export type DirectoryItem = {
@@ -106,36 +89,23 @@ export function slugifyPlace(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-export function schoolProfileHref(school: BoardingSchoolLite): string {
-  if (school.slug && school.slug.trim()) {
-    return `/schools/${school.slug.trim()}`;
+/**
+ * Exact VidyaVista /schools listing URL with pre-applied filters.
+ * - Live API expects type="Boarding School" and board="Cambridge" for IGCSE.
+ * - Client normalizeType("Boarding School") also resolves cleanly.
+ */
+export function schoolsListingHref(
+  board: BoardExplorerMeta,
+  scope: ExplorerScope,
+  locationName?: string
+): string {
+  const qs = new URLSearchParams();
+  qs.set("type", "Boarding School");
+  qs.set("board", board.apiBoard);
+  if (locationName && locationName.trim()) {
+    qs.set(scope === "state" ? "state" : "city", locationName.trim());
   }
-  return `/schools/${school.schoolId}`;
-}
-
-export function formatInrCompact(amount?: number): string {
-  if (!amount || !Number.isFinite(amount) || amount <= 0) return "";
-  if (amount >= 100000) {
-    const lakhs = amount / 100000;
-    return `₹${lakhs >= 10 ? lakhs.toFixed(1).replace(/\.0$/, "") : lakhs.toFixed(2).replace(/\.?0+$/, "")}L`;
-  }
-  if (amount >= 1000) {
-    return `₹${Math.round(amount / 1000)}K`;
-  }
-  return `₹${Math.round(amount)}`;
-}
-
-export function formatBoardingFee(school: BoardingSchoolLite): string {
-  const min = Number(school.feeMin || 0);
-  const max = Number(school.feeMax || 0);
-  const single = Number(school.fee || 0);
-  if (min > 0 && max > 0 && max !== min) {
-    return `${formatInrCompact(min)} – ${formatInrCompact(max)} / yr`;
-  }
-  if (min > 0) return `${formatInrCompact(min)} / yr`;
-  if (max > 0) return `${formatInrCompact(max)} / yr`;
-  if (single > 0) return `${formatInrCompact(single)} / yr`;
-  return "Fee on enquiry";
+  return `/schools?${qs.toString()}`;
 }
 
 function normalizeSchool(raw: Record<string, unknown>): BoardingSchoolLite | null {
@@ -143,36 +113,13 @@ function normalizeSchool(raw: Record<string, unknown>): BoardingSchoolLite | nul
   const schoolId = Number(idRaw);
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   if (!name || !Number.isFinite(schoolId)) return null;
-  const photos = Array.isArray(raw.photos)
-    ? raw.photos.filter((p): p is string => typeof p === "string" && p.trim().length > 0)
-    : [];
-  const facilities = Array.isArray(raw.facilities)
-    ? raw.facilities.filter((f): f is string => typeof f === "string" && f.trim().length > 0)
-    : [];
   return {
     schoolId,
     slug: typeof raw.slug === "string" ? raw.slug.trim() : undefined,
     name,
-    area: typeof raw.area === "string" ? raw.area.trim() : "",
     city: typeof raw.city === "string" ? raw.city.trim() : "",
     state: typeof raw.state === "string" ? raw.state.trim() : "",
     board: typeof raw.board === "string" ? raw.board.trim() : "",
-    grades: typeof raw.grades === "string" ? raw.grades.trim() : "",
-    type: typeof raw.type === "string" ? raw.type.trim() : "",
-    gender: typeof raw.gender === "string" ? raw.gender.trim() : "",
-    rating: Number(raw.rating || 0),
-    reviews: Number(raw.reviews || 0),
-    views: Number(raw.views || 0),
-    fee: Number(raw.fee || 0),
-    feeMin: Number(raw.feeMin || 0),
-    feeMax: Number(raw.feeMax || 0),
-    facilities,
-    photos,
-    image: typeof raw.image === "string" ? raw.image.trim() : undefined,
-    logo: typeof raw.logo === "string" ? raw.logo.trim() : undefined,
-    logoUrl: typeof raw.logoUrl === "string" ? raw.logoUrl.trim() : undefined,
-    topRated: Boolean(raw.topRated),
-    verified: Boolean(raw.verified),
   };
 }
 
@@ -343,30 +290,23 @@ export function buildDirectoryItems(
   return items.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-export function matchSchoolsByLocation(
+export function resolveLocationName(
   schools: BoardingSchoolLite[],
   scope: ExplorerScope,
   locationSlug: string
-): { locationName: string; schools: BoardingSchoolLite[] } {
+): string {
   const target = (locationSlug || "").trim().toLowerCase();
-  const matched = schools.filter((s) => {
+  const match = schools.find((s) => {
     const val = scope === "state" ? s.state || "" : s.city || "";
     return slugifyPlace(val) === target;
   });
-
-  let locationName = "";
-  if (matched.length > 0) {
-    locationName = (
-      scope === "state" ? matched[0].state || "" : matched[0].city || ""
-    ).trim();
+  if (match) {
+    const found = (scope === "state" ? match.state || "" : match.city || "").trim();
+    if (found) return found;
   }
-  if (!locationName) {
-    locationName = target
-      .split("-")
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ");
-  }
-
-  return { locationName, schools: matched };
+  return target
+    .split("-")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }

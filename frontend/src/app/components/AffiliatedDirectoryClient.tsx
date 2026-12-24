@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BOARD_EXPLORER_ITEMS,
+  schoolsListingHref,
   type BoardExplorerMeta,
   type DirectoryItem,
   type ExplorerScope,
@@ -51,10 +52,10 @@ export default function AffiliatedDirectoryClient({
             </Link>
             <span aria-hidden="true">/</span>
             <Link
-              href="/schools?type=Boarding+School"
+              href={schoolsListingHref(board, scope)}
               className="transition hover:text-[#0795DC]"
             >
-              Boarding Schools
+              {board.label} Boarding Schools
             </Link>
             <span aria-hidden="true">/</span>
             <span className="font-semibold text-[#0B2A47]">
@@ -73,8 +74,9 @@ export default function AffiliatedDirectoryClient({
               </h1>
               <p className="mt-2.5 text-sm leading-6 text-[#4E5A68] sm:text-base">
                 Browse verified {board.label} residential &amp; boarding schools
-                grouped by {scope === "state" ? "state" : "city"}. Compare fees,
-                ratings, facilities, and shortlists across India.
+                grouped by {scope === "state" ? "state" : "city"}. Click any{" "}
+                {unitSingular.toLowerCase()} to open the filtered VidyaVista
+                listing page directly.
               </p>
             </div>
 
@@ -195,10 +197,10 @@ export default function AffiliatedDirectoryClient({
                 </button>
               )}
               <Link
-                href="/schools?type=Boarding+School"
+                href={schoolsListingHref(board, scope)}
                 className="rounded-full bg-[#EC0E58] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#c80c4b]"
               >
-                Browse all boarding schools
+                Browse {board.label} boarding schools
               </Link>
             </div>
           </div>
@@ -207,7 +209,7 @@ export default function AffiliatedDirectoryClient({
             {filtered.map((item) => (
               <Link
                 key={item.slug}
-                href={`/affilated/${board.slug}/${scope}/${item.slug}`}
+                href={schoolsListingHref(board, scope, item.name)}
                 className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E1E7EE] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#0795DC]/55 hover:shadow-md"
               >
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0795DC] via-[#38BDF8] to-[#EC0E58] opacity-85 transition group-hover:opacity-100" />
