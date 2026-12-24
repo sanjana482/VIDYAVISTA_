@@ -7,7 +7,7 @@ import Icon from "./Icon";
 const types = [
   { icon: "home", title: "Day School", text: "Students attend classes and return home every day. Best when you want your child close to family and a shorter school-hours routine." },
   { icon: "school", title: "Boarding School", text: "A fully residential campus with study hours, sports and activities built into the day. Good for independence and a structured routine." },
-  { icon: "graduation-cap", title: "Engineering & Management", text: "Compare top B.Tech, M.Tech, MBA & PGDM colleges across India by entrance cutoffs (JEE/CAT/MAT), annual fees and placement CTC." },
+  { icon: "graduation", title: "Engineering & Management", text: "Compare top B.Tech, M.Tech, MBA & PGDM colleges across India by entrance cutoffs (JEE/CAT/MAT), annual fees and placement CTC." },
 ];
 
 const boards = [

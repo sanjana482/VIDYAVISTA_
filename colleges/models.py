@@ -108,10 +108,10 @@ class College(models.Model):
         db_table = "colleges"
         ordering = ["name"]
         indexes = [
-            models.Index(fields=["name"]),
-            models.Index(fields=["city"]),
-            models.Index(fields=["state"]),
-            models.Index(fields=["slug"]),
+            models.Index(fields=["name"], name="colleges_name_idx"),
+            models.Index(fields=["city"], name="colleges_city_idx"),
+            models.Index(fields=["state"], name="colleges_state_idx"),
+            models.Index(fields=["slug"], name="colleges_slug_idx"),
         ]
 
     @property

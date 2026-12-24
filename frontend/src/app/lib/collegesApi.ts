@@ -167,19 +167,24 @@ export function formatCollegeFee(minFee?: number | null, maxFee?: number | null)
   return "On enquiry";
 }
 
-export async function fetchColleges(params: Record<string, string | number | undefined> = {}): Promise<{
-  data: CollegeListItem[];
-  meta: { total: number; page: number; limit: number; pages: number };
-}> {
+function buildCollegeQuery(params: Record<string, string | number | undefined>): string {
   const qs = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null && String(v).trim() !== "") {
       qs.set(k, String(v));
     }
   });
+  return qs.toString();
+}
+
+export async function fetchColleges(params: Record<string, string | number | undefined> = {}): Promise<{
+  data: CollegeListItem[];
+  meta: { total: number; page: number; limit: number; pages: number };
+}> {
+  const q = buildCollegeQuery(params);
   const base = API_URL.replace(/\/$/, "");
   try {
-    const res = await fetch(`${base}/colleges/?${qs.toString()}`, { next: { revalidate: 120 } });
+    const res = await fetch(`${base}/colleges/?${q}`, { next: { revalidate: 120 } });
     if (!res.ok) return { data: [], meta: { total: 0, page: 1, limit: 20, pages: 1 } };
     const json = await res.json();
     return {
@@ -189,6 +194,30 @@ export async function fetchColleges(params: Record<string, string | number | und
   } catch {
     return { data: [], meta: { total: 0, page: 1, limit: 20, pages: 1 } };
   }
+}
+
+const _clientCache = new Map<string, Promise<{ data: CollegeListItem[]; meta: { total: number; page: number; limit: number; pages: number } }>>();
+
+export function fetchCollegesClient(params: Record<string, string | number | undefined> = {}) {
+  const q = buildCollegeQuery(params);
+  const cached = _clientCache.get(q);
+  if (cached) return cached;
+  const base = API_URL.replace(/\/$/, "");
+  const req = fetch(`${base}/colleges/?${q}`, { cache: "no-store" })
+    .then(async (res) => {
+      if (!res.ok) return { data: [] as CollegeListItem[], meta: { total: 0, page: 1, limit: 20, pages: 1 } };
+      const json = await res.json();
+      return {
+        data: (Array.isArray(json?.data) ? json.data : []) as CollegeListItem[],
+        meta: json?.meta || { total: 0, page: 1, limit: 20, pages: 1 },
+      };
+    })
+    .catch(() => ({ data: [] as CollegeListItem[], meta: { total: 0, page: 1, limit: 20, pages: 1 } }));
+  _clientCache.set(q, req);
+  req.then((r) => {
+    if (!r.data.length) _clientCache.delete(q);
+  });
+  return req;
 }
 
 export async function fetchCollegeBySlug(slug: string): Promise<CollegeDetail | null> {
