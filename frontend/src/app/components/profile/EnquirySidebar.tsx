@@ -22,11 +22,13 @@ export default function EnquirySidebar({ schoolName, schoolId, schoolType, feeRa
   const [showPhone, setShowPhone] = useState(false);
 
   const catPhone =
-    schoolType === "Boarding School"
+    (schoolType === "Boarding School"
       ? basicSettings?.boardingPhone
       : schoolType === "Play School"
         ? basicSettings?.playPhone
-        : basicSettings?.dayPhone;
+        : basicSettings?.dayPhone) ||
+    basicSettings?.listingCallNumber ||
+    "+91 88289 12891";
   const waNum = (basicSettings?.listingWhatsappNumber || "").replace(/\D/g, "");
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");

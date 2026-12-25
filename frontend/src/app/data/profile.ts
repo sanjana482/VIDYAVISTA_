@@ -274,12 +274,27 @@ const facilitiesList: string[] = Array.isArray(s.facilities)
     { q: `Is ${s.name} a day school or a boarding school?`, a: `${s.name} is a ${s.type.toLowerCase()}. ${boarding ? "Hostel facilities are available on campus." : "Hostel facilities are not available."}` },
     { q: `How can I apply for admission to ${s.name} for 2027-28?`, a: `Send an enquiry using the form on this page or call the school. ${isDelhi ? "Nursery, KG and Class 1 admissions follow the Delhi DoE schedule." : "The admissions office will share the application process and key dates."}` },
     { q: `What documents are needed for admission to ${s.name}?`, a: admissionAuto.documents.replace("Documents commonly asked: ", "Commonly asked documents include ") },
+    { q: `What is the student-teacher ratio at ${s.name}?`, a: `${ratio ? `${s.name} maintains an approximate student-teacher ratio of ${ratio}:1` : `Class sizes at ${s.name} are structured for focused teacher attention`}, supporting personalised academic guidance.` },
+    { q: `What facilities are available on the ${s.name} campus?`, a: `${facilities.length ? `${s.name} offers ${facilities.slice(0, 6).join(", ")} and more campus facilities.` : `${s.name} provides classrooms, labs, library, and student activity spaces.`}` },
+    { q: `Does ${s.name} provide transport or residential hostel facilities?`, a: `${boarding ? `${s.name} provides residential boarding and supervised hostel accommodation with dining and study support.` : `${s.name} is a day school in ${s.city}; confirm bus routes and transport coverage directly with the school office.`}` },
+    { q: `What is the academic session and timing at ${s.name}?`, a: `${s.name} follows the 2027-28 academic session (${contactAuto.session || "April to March"}). Contact the school office for grade-wise reporting and dispersal timings.` },
+    { q: `How can parents schedule a campus visit at ${s.name}?`, a: `Parents can book a campus visit by submitting the enquiry form on this page or calling the admission helpline.` },
   ];
 
   // ---- anything the admin typed in /admin wins over the generated text ----
   const about = s.about?.trim() ? s.about.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : aboutAuto;
   const highlights = s.highlights?.length ? s.highlights : [];
-  const faqs = s.faqs?.length ? s.faqs : faqsAuto;
+  const seenFaqQ = new Set<string>();
+  const faqs: { q: string; a: string }[] = [];
+  for (const item of [...(s.faqs ?? []), ...faqsAuto]) {
+    const q = (item?.q || "").trim();
+    const a = (item?.a || "").trim();
+    if (!q || !a) continue;
+    const key = q.toLowerCase();
+    if (seenFaqQ.has(key)) continue;
+    seenFaqQ.add(key);
+    faqs.push({ q, a });
+  }
   const admission = {
     ...admissionAuto,
     status: o.admissionStatus || admissionAuto.status,

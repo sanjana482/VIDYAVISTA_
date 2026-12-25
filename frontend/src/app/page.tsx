@@ -72,15 +72,54 @@ export default async function Home() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: jsonLd({
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: faqItems.map((f) => ({
-              "@type": "Question",
-              name: f.question,
-              acceptedAnswer: { "@type": "Answer", text: f.answer },
-            })),
-          }),
+          __html: jsonLd([
+            {
+              "@context": "https://schema.org",
+              "@type": "Organization",
+              name: "VidyaVista",
+              url: "https://www.vidyavista.com",
+              logo: "https://www.vidyavista.com/logo.png",
+              contactPoint: {
+                "@type": "ContactPoint",
+                telephone: "+91-88289-12891",
+                contactType: "admissions",
+                areaServed: "IN",
+                availableLanguage: ["English", "Hindi"],
+              },
+            },
+            {
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: "VidyaVista",
+              url: "https://www.vidyavista.com",
+              potentialAction: {
+                "@type": "SearchAction",
+                target: "https://www.vidyavista.com/schools?q={search_term_string}",
+                "query-input": "required name=search_term_string",
+              },
+            },
+            {
+              "@context": "https://schema.org",
+              "@type": "ItemList",
+              name: "Featured Schools in India on VidyaVista",
+              numberOfItems: Math.min(schools.length, 12),
+              itemListElement: schools.slice(0, 12).map((s, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                name: s.name,
+                url: `https://www.vidyavista.com/schools/${s.slug || s.id}`,
+              })),
+            },
+            {
+              "@context": "https://schema.org",
+              "@type": "FAQPage",
+              mainEntity: faqItems.map((f) => ({
+                "@type": "Question",
+                name: f.question,
+                acceptedAnswer: { "@type": "Answer", text: f.answer },
+              })),
+            },
+          ]),
         }}
       />
       {/* 1. Navbar */}

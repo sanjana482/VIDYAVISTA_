@@ -13,11 +13,15 @@ export default function ListingHelplineBar() {
   const rawType = (searchParams.get("type") || "").toLowerCase();
   const activePhone = rawType.includes("boarding")
     ? bs.boardingPhone || bs.listingCallNumber
-    : rawType.includes("play")
-      ? bs.playPhone || bs.listingCallNumber
-      : rawType.includes("day")
-        ? bs.dayPhone || bs.listingCallNumber
-        : bs.listingCallNumber;
+    : rawType.includes("engineering")
+      ? bs.engineeringPhone || bs.listingCallNumber
+      : rawType.includes("management")
+        ? bs.managementPhone || bs.listingCallNumber
+        : rawType.includes("play")
+          ? bs.playPhone || bs.listingCallNumber
+          : rawType.includes("day")
+            ? bs.dayPhone || bs.listingCallNumber
+            : bs.listingCallNumber;
 
   const waDigits = (bs.listingWhatsappNumber || "").replace(/\D/g, "");
   if (!activePhone && !waDigits) return null;

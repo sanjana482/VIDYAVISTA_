@@ -28,6 +28,8 @@ export interface SiteSettings {
     boardingPhone: string;
     dayPhone: string;
     playPhone: string;
+    engineeringPhone: string;
+    managementPhone: string;
     listingCallNumber: string;
     listingWhatsappNumber: string;
   };
@@ -128,11 +130,13 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   basicSettings: {
     domainName: "VidyaVista",
     gstPercent: 18,
-    boardingPhone: "+91 91723 93083",
-    dayPhone: "+91 91723 93083",
-    playPhone: "+91 91723 93083",
-    listingCallNumber: "+91 91723 93083",
-    listingWhatsappNumber: "9172393083",
+    boardingPhone: "+91 88289 12891",
+    dayPhone: "+91 88289 12891",
+    playPhone: "+91 88289 12891",
+    engineeringPhone: "+91 88289 12891",
+    managementPhone: "+91 88289 12891",
+    listingCallNumber: "+91 88289 12891",
+    listingWhatsappNumber: "918828912891",
   },
   emailSettings: {
     toEmail: "hello@vidyavista.in",
