@@ -70,7 +70,53 @@ def _post_json_https(url: str, payload: dict, headers: dict, timeout: int = 18):
         return resp.status, raw
 
 
-def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_body: str = "", from_email: str = "", bcc_list=None):
+def _vv_clean_hdr(val: str) -> str:
+    return re.sub(r"[\r\n]+", " ", str(val or "")).strip()
+
+
+def _vv_clean_name(val: str) -> str:
+    return re.sub(r"[\r\n<>\"]+", " ", str(val or "")).strip()[:100]
+
+
+def _vv_inject_attribution(
+    html_body: str,
+    sender_label: str,
+    sender_email: str,
+    official_from: str,
+    reply_to_email: str = "",
+) -> str:
+    import html as _html_mod
+    if not html_body or 'data-vv-attribution="1"' in html_body:
+        return html_body
+    s_lbl = _html_mod.escape(sender_label or "VidyaVista")
+    s_mail = _html_mod.escape(sender_email or "")
+    o_mail = _html_mod.escape(official_from or "noreply@vidyavista.in")
+    r_mail = _html_mod.escape(reply_to_email or official_from or "")
+    who = f"<strong>{s_lbl}</strong>" + (f" ({s_mail})" if s_mail else "")
+    box = (
+        '<div data-vv-attribution="1" style="margin:18px 0 6px;padding:12px 14px;background:#F6FAFD;'
+        'border:1px solid #DCE8F4;border-left:4px solid #0795DC;border-radius:10px;font-size:12px;line-height:1.55;color:#475569;">'
+        f'<div><strong>From:</strong> {who}</div>'
+        f'<div><strong>Delivered via:</strong> VidyaVista Official Mail (<code>{o_mail}</code>)</div>'
+        + (f'<div><strong>Reply-To:</strong> Clicking <em>Reply</em> sends directly to <code>{r_mail}</code></div>' if r_mail else '')
+        + '</div>'
+    )
+    if "</body>" in html_body:
+        return html_body.replace("</body>", box + "</body>", 1)
+    return html_body + box
+
+
+def send_vidyavista_email(
+    to_email: str,
+    subject: str,
+    html_body: str,
+    plain_body: str = "",
+    from_email: str = "",
+    bcc_list=None,
+    reply_to: str = "",
+    reply_to_name: str = "",
+    from_name: str = "",
+):
     """
     Render-safe email sender for VidyaVista:
     1. EMAIL_WEBHOOK_URL (Google Apps Script HTTPS Port 443)
@@ -101,6 +147,10 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
         pure_sender = sender_email.split("<", 1)[1].split(">", 1)[0].strip()
     else:
         pure_sender = sender_email
+    resolved_from_name = _vv_clean_name(from_name) or "VidyaVista"
+    explicit_reply = _vv_clean_hdr(reply_to)
+    resolved_reply_to = explicit_reply if ("@" in explicit_reply and explicit_reply.lower() != "not provided") else pure_sender
+    resolved_reply_name = _vv_clean_name(reply_to_name) or resolved_from_name
 
     # 1. Google Apps Script / Generic HTTPS Webhook
     webhook_url = (_os_mod.environ.get("EMAIL_WEBHOOK_URL") or "").strip()
@@ -113,9 +163,10 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
                     "subject": subject,
                     "html": html_body,
                     "text": plain_body,
-                    "from_name": "VidyaVista",
+                    "from_name": resolved_from_name,
                     "from_email": pure_sender,
-                    "reply_to": pure_sender,
+                    "reply_to": resolved_reply_to,
+                    "reply_to_name": resolved_reply_name,
                     "secret": _os_mod.environ.get("EMAIL_WEBHOOK_SECRET", ""),
                 },
                 {},
@@ -152,8 +203,8 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
             _free_d = ("@gmail.com", "@yahoo.com", "@outlook.com", "@hotmail.com")
             _use_brevo_sender = _env_brevo_s if (_env_brevo_s and "@" in _env_brevo_s and not _env_brevo_s.lower().endswith(_free_d) and (pure_sender.lower() == "noreply@vidyavista.in" or pure_sender.lower().endswith(_free_d))) else pure_sender
             body = {
-                "sender": {"name": "VidyaVista", "email": _use_brevo_sender},
-                "replyTo": {"name": "VidyaVista", "email": pure_sender if "@" in pure_sender else _use_brevo_sender},
+                "sender": {"name": resolved_from_name, "email": _use_brevo_sender},
+                "replyTo": {"name": resolved_reply_name, "email": resolved_reply_to if "@" in resolved_reply_to else _use_brevo_sender},
                 "to": [{"email": to_email}],
                 "subject": subject,
                 "htmlContent": html_body,
@@ -178,12 +229,14 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
             _env_rs = (_os_mod.environ.get("RESEND_FROM_EMAIL") or "").strip()
             _free_dr = ("@gmail.com", "@yahoo.com", "@outlook.com", "@hotmail.com")
             if _env_rs and not _env_rs.lower().endswith(_free_dr) and (not custom_from or custom_from.lower() == "noreply@vidyavista.in" or custom_from.lower().endswith(_free_dr)):
-                from_hdr = _env_rs if "<" in _env_rs else f"VidyaVista <{_env_rs}>"
+                rs_addr = _env_rs.split("<", 1)[1].split(">", 1)[0].strip() if "<" in _env_rs else _env_rs
+                from_hdr = f"{resolved_from_name} <{rs_addr}>"
             elif custom_from and custom_from.lower() != "noreply@vidyavista.in":
-                from_hdr = custom_from if "<" in custom_from else f"VidyaVista <{pure_sender}>"
+                from_hdr = custom_from if "<" in custom_from else f"{resolved_from_name} <{pure_sender}>"
             else:
-                from_hdr = _env_rs or f"VidyaVista <{pure_sender}>"
-            body = {"from": from_hdr, "reply_to": pure_sender, "to": [to_email], "subject": subject, "html": html_body, "text": plain_body}
+                from_hdr = _env_rs or f"{resolved_from_name} <{pure_sender}>"
+            rs_reply = f"{resolved_reply_name} <{resolved_reply_to}>" if (resolved_reply_name and "@" in resolved_reply_to) else resolved_reply_to
+            body = {"from": from_hdr, "reply_to": rs_reply, "to": [to_email], "subject": subject, "html": html_body, "text": plain_body}
             if bcc_list:
                 valid_bcc = [b for b in bcc_list if b and "@" in b and b.lower() != to_email.lower()]
                 if valid_bcc:
@@ -210,8 +263,8 @@ def send_vidyavista_email(to_email: str, subject: str, html_body: str, plain_bod
         msg = _MIMEMultipart("alternative")
         msg["Subject"] = subject
         from email.utils import formatdate as _fmt_date, make_msgid as _mk_msgid
-        msg["From"] = f"VidyaVista <{pure_sender}>"
-        msg["Reply-To"] = pure_sender
+        msg["From"] = f"{resolved_from_name} <{pure_sender}>"
+        msg["Reply-To"] = f"{resolved_reply_name} <{resolved_reply_to}>" if (resolved_reply_name and "@" in resolved_reply_to) else resolved_reply_to
         msg["To"] = to_email
         msg["Date"] = _fmt_date(localtime=True)
         msg["Message-ID"] = _mk_msgid(domain=pure_sender.split("@")[-1] if "@" in pure_sender else "vidyavista.in")
@@ -1226,8 +1279,16 @@ _VV_V4_EXTRA_TEMPLATES = {
 DEFAULT_EMAIL_TEMPLATES.update(_VV_V4_EXTRA_TEMPLATES)
 
 
-def send_templated_email(template_key, recipient_email, context=None, cc_lead=False):
-    """Send an email using editable template + dynamic Admin Site Settings (From Email, Logo, Site URL)."""
+def send_templated_email(
+    template_key,
+    recipient_email,
+    context=None,
+    cc_lead=False,
+    reply_to: str = "",
+    reply_to_name: str = "",
+    from_name_override: str = "",
+):
+    """Send an email using editable template + dynamic Admin Site Settings (From Email, Logo, Site URL) + Reply-To routing."""
     recipient_email = (recipient_email or "").strip()
     if not recipient_email or "@" not in recipient_email:
         return False
@@ -1248,19 +1309,59 @@ def send_templated_email(template_key, recipient_email, context=None, cc_lead=Fa
         bcc_list.append(routing["lead_email"])
     subj = _render_str(tpl.get("subject", ""), ctx)
     html_body = _vv_apply_logo_and_site_url(_render_str(tpl.get("body", ""), ctx), routing)
+
+    official_from = routing["from_email"]
+    rt_addr = _vv_clean_hdr(reply_to or ctx.get("reply_to") or "")
+    rt_name = _vv_clean_name(reply_to_name or ctx.get("reply_to_name") or "")
+    fn_ovr = _vv_clean_name(from_name_override or ctx.get("from_name_override") or "")
+
+    # Add clear Reply-To and sender attribution on enquiry/counselling/review emails (leave OTP templates untouched)
+    if template_key in ("enquiry_received", "admin_new_lead", "counsellor_request_admin", "review_submitted_admin"):
+        sender_mail = _vv_clean_hdr(ctx.get("parent_email") or ctx.get("email") or "")
+        sender_lbl = _vv_clean_name(ctx.get("parent_name") or ctx.get("name") or "Parent / Student")
+        if not rt_addr and "@" in sender_mail and sender_mail.lower() != "not provided":
+            rt_addr = sender_mail
+            rt_name = sender_lbl
+        if not fn_ovr:
+            fn_ovr = f"{sender_lbl} via VidyaVista"
+        html_body = _vv_inject_attribution(
+            html_body,
+            sender_label=sender_lbl,
+            sender_email=sender_mail if "@" in sender_mail else "",
+            official_from=official_from,
+            reply_to_email=rt_addr,
+        )
+    elif template_key in ("enquiry_confirmation", "counsellor_request"):
+        inst_lbl = _vv_clean_name(ctx.get("school_name") or "VidyaVista Admissions")
+        if not rt_addr:
+            rt_addr = _vv_clean_hdr(ctx.get("school_reply_email") or routing.get("to_email") or official_from)
+            rt_name = inst_lbl
+        if not fn_ovr:
+            fn_ovr = f"{inst_lbl} via VidyaVista" if ctx.get("school_name") else "VidyaVista Admissions"
+        html_body = _vv_inject_attribution(
+            html_body,
+            sender_label=inst_lbl,
+            sender_email=official_from,
+            official_from=official_from,
+            reply_to_email=rt_addr,
+        )
+
     plain_body = strip_tags(re.sub(r"<br\s*/?>|</p>|</div>|</tr>", "\n", html_body))
     ok, _err = send_vidyavista_email(
         to_email=recipient_email,
         subject=subj,
         html_body=html_body,
         plain_body=plain_body,
-        from_email=routing["from_email"],
+        from_email=official_from,
         bcc_list=bcc_list,
+        reply_to=rt_addr,
+        reply_to_name=rt_name,
+        from_name=fn_ovr,
     )
     return ok
 
 
-def send_admin_notification(template_key, context=None, is_lead=False):
+def send_admin_notification(template_key, context=None, is_lead=False, reply_to: str = "", reply_to_name: str = "", from_name_override: str = ""):
     """Always routes admin/lead alerts to dynamic Admin Email (toEmail / leadEmail) configured in Admin Panel."""
     routing = get_email_routing()
     targets = []
@@ -1275,7 +1376,15 @@ def send_admin_notification(template_key, context=None, is_lead=False):
     sent_any = False
     for target in targets:
         try:
-            if send_templated_email(template_key, target, context=context, cc_lead=False):
+            if send_templated_email(
+                template_key,
+                target,
+                context=context,
+                cc_lead=False,
+                reply_to=reply_to,
+                reply_to_name=reply_to_name,
+                from_name_override=from_name_override,
+            ):
                 sent_any = True
         except Exception:
             pass

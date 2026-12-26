@@ -274,7 +274,9 @@ class EnquiryViewSet(viewsets.ModelViewSet):
         obj = s.save(parent_user=parent_user)
         try:
             from .email_studio import send_templated_email
-            school_email = (obj.school.email if obj.school and obj.school.email else "")
+            school_email = (obj.school.email if obj.school and obj.school.email else "").strip()
+            parent_email = (getattr(obj, "email", "") or (parent_user.email if parent_user else "") or "").strip()
+            parent_name_val = getattr(obj, "parentName", "") or getattr(obj, "name", "") or "Parent"
             if school_email:
                 send_templated_email(
                     "enquiry_received",
@@ -283,20 +285,26 @@ class EnquiryViewSet(viewsets.ModelViewSet):
                         "school_name": obj.schoolName or (obj.school.name if obj.school else "Your School"),
                         "class_name": obj.className or "Admissions",
                         "city": obj.city or "",
+                        "parent_name": parent_name_val,
+                        "parent_email": parent_email,
                     },
                     cc_lead=True,
+                    reply_to=parent_email if "@" in parent_email else "",
+                    reply_to_name=parent_name_val,
                 )
-            parent_email = (getattr(obj, "email", "") or (parent_user.email if parent_user else "") or "").strip()
             if parent_email and "@" in parent_email:
                 send_templated_email(
                     "enquiry_confirmation",
                     parent_email,
                     {
-                        "name": getattr(obj, "parentName", "") or getattr(obj, "name", "") or "Parent",
+                        "name": parent_name_val,
                         "school_name": obj.schoolName or (obj.school.name if obj.school else "Selected School"),
                         "class_name": obj.className or "Admissions",
                         "city": obj.city or "",
+                        "school_reply_email": school_email,
                     },
+                    reply_to=school_email if "@" in school_email else "",
+                    reply_to_name=obj.schoolName or (obj.school.name if obj.school else "VidyaVista"),
                 )
             from .email_studio import send_admin_notification
             send_admin_notification(
