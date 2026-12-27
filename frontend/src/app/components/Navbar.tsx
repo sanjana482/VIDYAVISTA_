@@ -1,23 +1,71 @@
 "use client";
-
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import LocationPicker from "./LocationPicker";
 import { openLocationPicker } from "../lib/places";
-import { normalizeType, PREF_EVENT, preferredSchoolsHref, readPreference } from "../lib/preferences";
-import { typePath } from "../lib/links";
+import { PREF_EVENT, preferredSchoolsHref, readPreference, savePreference } from "../lib/preferences";
 import { clearPortalSession, getStoredPortalUser, type PortalUser } from "../lib/portalApi";
 import { openCounsellorModal } from "../lib/counsellor";
 import Icon from "./Icon";
 import { buttonStyle, headingStyle, sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
 
+const INSTITUTION_OPTIONS = [
+  {
+    key: "boarding",
+    label: "Boarding Schools",
+    subtitle: "Residential campuses across India",
+    href: "/schools?type=Boarding+School",
+    prefType: "Boarding Schools" as const,
+    icon: "school",
+    iconBg: "bg-[#FDE8EF] text-[#EC0E58]",
+    hoverBg: "hover:bg-[#FDF2F4] hover:text-[#EC0E58]",
+  },
+  {
+    key: "day",
+    label: "Day Schools",
+    subtitle: "Top city-based day schools",
+    href: "/schools?type=Day+School",
+    prefType: "Day Schools" as const,
+    icon: "sun",
+    iconBg: "bg-[#E1F1FA] text-[#0A5C91]",
+    hoverBg: "hover:bg-[#F0F8FF] hover:text-[#0A5C91]",
+  },
+  {
+    key: "engineering",
+    label: "Engineering Colleges",
+    subtitle: "B.Tech & M.Tech campuses across India",
+    href: "/schools?type=Engineering",
+    prefType: "Engineering Colleges" as const,
+    icon: "graduation",
+    iconBg: "bg-[#E1F1FA] text-[#0795DC]",
+    hoverBg: "hover:bg-[#F0F8FF] hover:text-[#0795DC]",
+  },
+  {
+    key: "management",
+    label: "Management Colleges",
+    subtitle: "MBA & PGDM B-Schools across India",
+    href: "/schools?type=Management",
+    prefType: "Management Colleges" as const,
+    icon: "trending",
+    iconBg: "bg-[#FDE8EF] text-[#C8104F]",
+    hoverBg: "hover:bg-[#FDF2F4] hover:text-[#C8104F]",
+  },
+];
+
 export default function Navbar({ config }: { config?: HomepageConfig["navbar"] } = {}) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [institutionsDropdownOpen, setInstitutionsDropdownOpen] = useState(false);
   const [schoolDropdownOpen, setSchoolDropdownOpen] = useState(false);
   const [user, setUser] = useState<PortalUser | null>(null);
   const pathname = usePathname();
   const router = useRouter();
+
+  useEffect(() => {
+    setInstitutionsDropdownOpen(false);
+    setSchoolDropdownOpen(false);
+    setMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const sync = () => setUser(getStoredPortalUser());
@@ -50,54 +98,40 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
     setSchoolsHref(target);
     router.push(target);
   };
-  const isActive = (href: string, name?: string) => {
-    if (name === "Schools") {
-      return (
-        pathname.startsWith("/schools") ||
-        pathname.startsWith("/boarding-schools") ||
-        pathname.startsWith("/day-schools") ||
-        (pathname.startsWith("/engineering-colleges") || pathname.startsWith("/management-colleges") || pathname.startsWith("/college"))
-      );
-    }
-    return href === "/" ? pathname === "/" : pathname.startsWith(href);
-  };
 
-  const rawNavLinks = (config?.items && config.items.length > 0
+  const isInstitutionsActive =
+    pathname.startsWith("/schools") ||
+    pathname.startsWith("/boarding-schools") ||
+    pathname.startsWith("/day-schools") ||
+    pathname.startsWith("/engineering-colleges") ||
+    pathname.startsWith("/management-colleges") ||
+    pathname.startsWith("/college") ||
+    institutionsDropdownOpen;
+
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  const secondaryLinks = (config?.items && config.items.length > 0
     ? config.items
-        .filter((it) => it.visible !== false && it.label.toLowerCase() !== "for schools" && !it.label.toLowerCase().includes("play"))
-        .map((it) => ({
-          name: it.label,
-          href: it.label === "Schools" ? schoolsHref : it.link,
-        }))
+        .filter((it) => {
+          if (it.visible === false) return false;
+          const low = it.label.trim().toLowerCase();
+          return (
+            low !== "home" &&
+            low !== "schools" &&
+            low !== "institution" &&
+            low !== "institutions" &&
+            low !== "engineering" &&
+            low !== "management" &&
+            low !== "for schools" &&
+            !low.includes("play")
+          );
+        })
+        .map((it) => ({ name: it.label, href: it.link }))
     : [
-        { name: "Home", href: "/" },
-        { name: "Schools", href: schoolsHref },
-        { name: "Engineering", href: "/schools?type=Engineering" },
-        { name: "Management", href: "/schools?type=Management" },
         { name: "Compare", href: "/compare" },
         { name: "Blog", href: "/blog" },
       ]
   );
-  const mainLinks = (() => {
-    const hasEng = rawNavLinks.some((l) => l.name.toLowerCase() === "engineering" || l.href.includes("Engineering"));
-    const hasMgmt = rawNavLinks.some((l) => l.name.toLowerCase() === "management" || l.href.includes("Management"));
-    if (hasEng && hasMgmt) return rawNavLinks;
-    const out: { name: string; href: string }[] = [];
-    let injected = false;
-    for (const item of rawNavLinks) {
-      out.push(item);
-      if (!injected && item.name.toLowerCase() === "schools") {
-        if (!hasEng) out.push({ name: "Engineering", href: "/schools?type=Engineering" });
-        if (!hasMgmt) out.push({ name: "Management", href: "/schools?type=Management" });
-        injected = true;
-      }
-    }
-    if (!injected) {
-      if (!hasEng) out.push({ name: "Engineering", href: "/schools?type=Engineering" });
-      if (!hasMgmt) out.push({ name: "Management", href: "/schools?type=Management" });
-    }
-    return out;
-  })();
 
   if (config?.visible === false) return null;
 
@@ -105,6 +139,12 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
     clearPortalSession();
     setUser(null);
     router.push("/login");
+  };
+
+  const handleInstitutionPick = (opt: (typeof INSTITUTION_OPTIONS)[number]) => {
+    savePreference({ type: opt.prefType, location: "" });
+    setInstitutionsDropdownOpen(false);
+    setMenuOpen(false);
   };
 
   return (
@@ -134,27 +174,82 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
 
             {/* Logo */}
             <Link href="/" className="flex items-center" aria-label="VidyaVista home">
-            <img
-              src={config?.logo || "/logo.png"}
-              alt="VidyaVista - Discover | Learn | Grow"
-              className="h-8 w-auto object-contain sm:h-9 transition hover:opacity-95"
-            />
-          </Link>
+              <img
+                src={config?.logo || "/logo.png"}
+                alt="VidyaVista - Discover | Learn | Grow"
+                className="h-8 w-auto object-contain sm:h-9 transition hover:opacity-95"
+              />
+            </Link>
           </div>
 
           {/* Desktop Navigation Links */}
           <div className="hidden items-center gap-6 lg:gap-8 md:flex">
-            {mainLinks.map((link) => (
+            <Link
+              href="/"
+              className={`border-b-2 pb-0.5 text-xs sm:text-[13.5px] font-semibold transition hover:text-[#0A7BBF] ${
+                isActive("/") ? "border-[#EC0E58] text-[#0B2A47]" : "border-transparent text-[#4E5A68]"
+              }`}
+            >
+              Home
+            </Link>
+
+            {/* Institutions Dropdown (Hover + Click) */}
+            <div
+              className="relative"
+              onMouseEnter={() => setInstitutionsDropdownOpen(true)}
+              onMouseLeave={() => setInstitutionsDropdownOpen(false)}
+            >
+              <button
+                type="button"
+                aria-expanded={institutionsDropdownOpen}
+                onClick={() => setInstitutionsDropdownOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 border-b-2 pb-0.5 text-xs sm:text-[13.5px] font-semibold transition hover:text-[#0A7BBF] ${
+                  isInstitutionsActive
+                    ? "border-[#EC0E58] text-[#0B2A47]"
+                    : "border-transparent text-[#4E5A68]"
+                }`}
+              >
+                <span>Institutions</span>
+                <svg
+                  className={`h-4 w-4 transition-transform duration-200 ${institutionsDropdownOpen ? "rotate-180 text-[#EC0E58]" : "text-[#707E8F]"}`}
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              {institutionsDropdownOpen && (
+                <div className="absolute left-0 top-full z-50 pt-2 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="w-72 rounded-2xl border border-[#D6DDE5] bg-white p-2.5 shadow-2xl ring-1 ring-black/5">
+                    {INSTITUTION_OPTIONS.map((opt, idx) => (
+                      <Link
+                        key={opt.key}
+                        href={opt.href}
+                        onClick={() => handleInstitutionPick(opt)}
+                        className={`${idx > 0 ? "mt-1 " : ""}flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-[#1E3A5F] transition ${opt.hoverBg}`}
+                      >
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${opt.iconBg}`}>
+                          <Icon name={opt.icon} className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <div className="font-bold text-sm text-[#0B2A47]">{opt.label}</div>
+                          <div className="text-xs text-[#6E7C87]">{opt.subtitle}</div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {secondaryLinks.map((link) => (
               <Link
                 key={link.name}
                 href={link.href}
-                onClick={
-                  link.name === "Schools"
-                    ? (e) => { e.preventDefault(); goSchools(); }
-                    : undefined
-                }
                 className={`border-b-2 pb-0.5 text-xs sm:text-[13.5px] font-semibold transition hover:text-[#0A7BBF] ${
-                  isActive(link.href, link.name) ? "border-[#EC0E58] text-[#0B2A47]" : "border-transparent text-[#4E5A68]"
+                  isActive(link.href) ? "border-[#EC0E58] text-[#0B2A47]" : "border-transparent text-[#4E5A68]"
                 }`}
               >
                 {link.name}
@@ -302,17 +397,37 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
               <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#0795DC]">Request Call</span>
             </button>
 
-            {mainLinks.map((link) => (
+            <Link
+              href="/"
+              onClick={() => setMenuOpen(false)}
+              className="block rounded-lg px-3 py-2 font-semibold text-[#4E5A68] hover:bg-[#E5EDF2] hover:text-[#0A5C91]"
+            >
+              Home
+            </Link>
+
+            {/* Institutions in Mobile Nav */}
+            <div className="rounded-xl border border-[#E1E7EE] bg-[#F8FBFE] p-3 space-y-2">
+              <p className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]">Institutions</p>
+              <div className="grid grid-cols-2 gap-2">
+                {INSTITUTION_OPTIONS.map((opt) => (
+                  <Link
+                    key={opt.key}
+                    href={opt.href}
+                    onClick={() => handleInstitutionPick(opt)}
+                    className="flex items-center gap-2 rounded-lg border border-[#D6DDE5] bg-white px-2.5 py-2 text-xs font-bold text-[#0B2A47] hover:border-[#0795DC]"
+                  >
+                    <Icon name={opt.icon} className="h-4 w-4 shrink-0 text-[#0795DC]" />
+                    <span className="truncate">{opt.label.replace(" Colleges", "")}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {secondaryLinks.map((link) => (
               <Link
                 key={link.name}
                 href={link.href}
-                onClick={(e) => {
-                  setMenuOpen(false);
-                  if (link.name === "Schools") {
-                    e.preventDefault();
-                    goSchools();
-                  }
-                }}
+                onClick={() => setMenuOpen(false)}
                 className="block rounded-lg px-3 py-2 font-semibold text-[#4E5A68] hover:bg-[#E5EDF2] hover:text-[#0A5C91]"
               >
                 {link.name}
@@ -407,23 +522,29 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
             </span>
           </Link>
 
-          {/* 2. Schools */}
+          {/* 2. Institutions */}
           <button
             type="button"
             onClick={goSchools}
             className={`group flex flex-col items-center justify-center py-1 transition-all ${
-              pathname.startsWith("/schools") || pathname.includes("-schools") ? "text-[#0795DC]" : "text-[#64748B] hover:text-[#0B2A47]"
+              pathname.startsWith("/schools") || pathname.includes("-schools") || pathname.includes("-colleges") || pathname.startsWith("/college")
+                ? "text-[#0795DC]"
+                : "text-[#64748B] hover:text-[#0B2A47]"
             }`}
           >
             <span className={`flex h-7 w-7 items-center justify-center rounded-xl transition-all ${
-              pathname.startsWith("/schools") || pathname.includes("-schools") ? "bg-[#E1F1FA] text-[#0795DC]" : "group-hover:text-[#0B2A47]"
+              pathname.startsWith("/schools") || pathname.includes("-schools") || pathname.includes("-colleges") || pathname.startsWith("/college")
+                ? "bg-[#E1F1FA] text-[#0795DC]"
+                : "group-hover:text-[#0B2A47]"
             }`}>
               <Icon name="school" className="h-5 w-5" />
             </span>
             <span className={`text-[10.5px] tracking-tight transition-all ${
-              pathname.startsWith("/schools") || pathname.includes("-schools") ? "font-bold text-[#0795DC]" : "font-medium text-[#64748B]"
+              pathname.startsWith("/schools") || pathname.includes("-schools") || pathname.includes("-colleges") || pathname.startsWith("/college")
+                ? "font-bold text-[#0795DC]"
+                : "font-medium text-[#64748B]"
             }`}>
-              Schools
+              Institutions
             </span>
           </button>
 
