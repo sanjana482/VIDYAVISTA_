@@ -18,9 +18,18 @@ import { pretty } from "../lib/places";
 import ShowMore from "../components/ShowMore";
 
 export const metadata: Metadata = {
-  title: "Best Schools in India 2027-28",
+  title: "Best Schools & Colleges in India 2027-28 – Fees, Reviews & Admissions | VidyaVista",
   description:
-    "Compare CBSE, ICSE, IB, Cambridge and State Board schools across major Indian cities by fees, facilities and parent reviews on VidyaVista.",
+    "Compare CBSE, ICSE, IB, Cambridge, State Board schools, plus Engineering and Management colleges across India by fees, facilities, cutoffs and reviews on VidyaVista.",
+  keywords: [
+    "best schools in India 2027-28",
+    "boarding schools in India",
+    "day schools in India",
+    "engineering colleges in India",
+    "management colleges in India",
+    "CBSE ICSE IB schools",
+    "VidyaVista",
+  ],
   alternates: { canonical: "/schools" },
   openGraph: {
     title: "Best Schools in India 2027-28",

@@ -79,9 +79,18 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
       f.min ? `, annual fees from ${formatFee(f.min)}` : ""
     }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;
   const path = typePath(typeKey, data.place.name);
+  const keywords = [
+    `best ${seo.plural.toLowerCase()} in ${P}`,
+    `${seo.plural.toLowerCase()} in ${P} 2027-28`,
+    `${seo.plural.toLowerCase()} in ${P} fees`,
+    `${seo.plural.toLowerCase()} in ${P} admission`,
+    ...f.boards.map((b) => `${b} ${f.label}s in ${P}`),
+    "VidyaVista",
+  ];
   return {
     title,
     description,
+    keywords,
     alternates: { canonical: path },
     openGraph: { title, description, url: path, type: "website" },
   };

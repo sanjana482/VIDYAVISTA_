@@ -30,9 +30,24 @@ import { resolveHomepageConfig } from "./lib/homepageConfig";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const DEFAULT_HOME_TITLE = "VidyaVista | Find the Best Day & Boarding Schools in India";
+const DEFAULT_HOME_TITLE =
+  "VidyaVista | Best Day Schools, Boarding Schools, Engineering & Management Colleges in India (2027-28)";
 const DEFAULT_HOME_DESC =
-  "Search day, boarding and day-cum-boarding schools across India. Compare fees, CBSE / ICSE / IB boards, facilities and parent reviews, then enquire for 2027-28 admission.";
+  "Discover and compare verified Day Schools, Boarding Schools, Engineering Colleges & Management Institutes across India. Check 2027-28 fees, boards, cutoffs, placements, and parent reviews on VidyaVista.";
+const DEFAULT_HOME_KEYWORDS = [
+  "VidyaVista",
+  "best schools in India 2027-28",
+  "boarding schools in India",
+  "day schools in India",
+  "CBSE schools",
+  "ICSE schools",
+  "IB schools",
+  "IGCSE schools",
+  "top engineering colleges in India",
+  "top management colleges in India",
+  "MBA PGDM colleges India",
+  "school admission 2027-28",
+];
 
 export async function generateMetadata(): Promise<Metadata> {
   const cms = await fetchCMSPage("homepage").catch(() => null);
@@ -43,6 +58,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { absolute: title },
     description,
+    keywords: DEFAULT_HOME_KEYWORDS,
     alternates: { canonical: "/" },
     openGraph: {
       title,
