@@ -7,7 +7,8 @@ import type { School } from "../../data/schools";
 import { openEnquiry } from "./enquiry";
 import { portalApi } from "../../lib/portalApi";
 import { BACKEND_ORIGIN } from "../../lib/api";
-import { getCategoryHelpline } from "../../lib/editorialPlaceholders";
+import { fullInstitutionName, getCategoryHelpline } from "../../lib/editorialPlaceholders";
+import { stateFor } from "../../data/schools";
 import { useSiteSettings } from "../../lib/useSiteSettings";
 import Icon from "../Icon";
 import AdmissionBadge from "../AdmissionBadge";
@@ -41,6 +42,8 @@ function resolveMediaUrl(url?: string): string {
 export default function ProfileHero({ school: s, intro, phoneHref, stats, viewsAlreadyTracked = false }: Props) {
   const router = useRouter();
   const { basicSettings } = useSiteSettings();
+  const stName = stateFor(s);
+  const fullName = fullInstitutionName(s.name, s.city, stName);
   const catHelpline = getCategoryHelpline(basicSettings, s.type);
   const [saved, setSaved] = useState(false);
   const [toast, setToast] = useState("");
@@ -155,10 +158,10 @@ export default function ProfileHero({ school: s, intro, phoneHref, stats, viewsA
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-[#0B2A47] sm:text-3xl lg:text-[2.4rem]">
-                  {s.name}
+                <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-[#0B2A47] sm:text-3xl lg:text-[2.25rem]">
+                  {fullName}
                 </h1>
-                <p className="mt-1 text-sm text-[#5C6A7B]"><Icon name="mapPin" className="mr-1 inline h-4 w-4 text-[#EC0E58]" /> {s.area}, {s.city}</p>
+                <p className="mt-1 text-sm text-[#5C6A7B]"><Icon name="mapPin" className="mr-1 inline h-4 w-4 text-[#EC0E58]" /> {[s.area, s.city, stName].filter(Boolean).join(", ")}</p>
               </div>
             </div>
 

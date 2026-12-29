@@ -162,3 +162,33 @@ export function renderLocationEditorialHtml(
   }
   return out;
 }
+
+export function fullInstitutionName(
+  name?: string | null,
+  city?: string | null,
+  state?: string | null
+): string {
+  const n = (name || "").trim();
+  const c = (city || "").trim();
+  const s = (state || "").trim();
+  if (!n) return [c, s].filter(Boolean).join(", ");
+  const nLow = n.toLowerCase();
+  const parts: string[] = [n];
+  if (
+    c &&
+    !nLow.endsWith(c.toLowerCase()) &&
+    !nLow.includes(`, ${c.toLowerCase()}`) &&
+    !nLow.includes(` ${c.toLowerCase()},`)
+  ) {
+    parts.push(c);
+  }
+  if (
+    s &&
+    s.toLowerCase() !== c.toLowerCase() &&
+    !nLow.endsWith(s.toLowerCase()) &&
+    !nLow.includes(`, ${s.toLowerCase()}`)
+  ) {
+    parts.push(s);
+  }
+  return parts.join(", ");
+}

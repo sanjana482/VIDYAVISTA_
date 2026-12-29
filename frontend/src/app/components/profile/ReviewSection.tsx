@@ -48,6 +48,7 @@ type Props = {
   schoolId: number;
   schoolSlug?: string;
   schoolName: string;
+  headingName?: string;
   rating: number;
   count: number;
   reviews?: ReviewItem[];
@@ -73,6 +74,7 @@ export default function ReviewSection({
   schoolId,
   schoolSlug,
   schoolName,
+  headingName,
   rating: initialRating,
   count: initialCount,
   reviews = [],
@@ -454,7 +456,7 @@ export default function ReviewSection({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
-            Parent ratings &amp; reviews
+            Parent ratings &amp; reviews for {headingName || schoolName}
           </h2>
           <p className="mt-1 text-xs text-[#5C6A7B]">
             Authentic, verified reviews from parents, students, and alumni of {schoolName}.

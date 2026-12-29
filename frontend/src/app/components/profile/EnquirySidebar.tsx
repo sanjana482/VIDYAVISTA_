@@ -18,9 +18,8 @@ type Props = {
   classes: string[];
 };
 
-export default function EnquirySidebar({ schoolName, schoolId, schoolType, feeRange, phone, phoneHref, classes }: Props) {
-  const { profile, basicSettings } = useSiteSettings();
-  const [showPhone, setShowPhone] = useState(false);
+export default function EnquirySidebar({ schoolName, schoolId, schoolType, feeRange, phone, classes }: Props) {
+  const { basicSettings } = useSiteSettings();
 
   const helpline = getCategoryHelpline(basicSettings, schoolType);
   const catPhone = helpline.phone;
@@ -107,19 +106,9 @@ export default function EnquirySidebar({ schoolName, schoolId, schoolType, feeRa
           </form>
         )}
 
-        {profile.maskContacts && !showPhone ? (
-          <button
-            type="button"
-            onClick={() => setShowPhone(true)}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] transition hover:bg-[#D7EEFA] cursor-pointer"
-          >
-            <Icon name="phone" className="h-4 w-4" /> Call: {maskPhoneNumber(phone.split(" / ")[0])} (Show)
-          </button>
-        ) : (
-          <a href={`tel:${phoneHref}`} className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-[#9ED8F5] bg-[#EAF6FD] px-4 py-3.5 text-sm font-extrabold text-[#0A5C91] transition hover:bg-[#D7EEFA]">
-            <Icon name="phone" className="h-4 w-4" /> Or call the school: {phone.split(" / ")[0]}
-          </a>
-        )}
+        <div className="mt-4 rounded-xl border border-[#DCE8F3] bg-[#F8FAFC] px-4 py-2.5 text-center text-xs font-semibold text-[#5C6A7B]">
+          Direct School Phone: <span className="font-mono font-bold text-[#0B2A47]">{maskPhoneNumber(phone.split(" / ")[0])}</span> (Protected)
+        </div>
 
         {catPhone && (
           <div className="mt-3 rounded-xl border border-[#DCE8F3] bg-[#F8FBFE] p-3 text-xs">

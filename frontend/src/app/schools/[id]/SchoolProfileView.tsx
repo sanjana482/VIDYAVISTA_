@@ -27,6 +27,7 @@ import {
 } from "../../lib/seo";
 import { classList, feeRange, feeSlabs, getProfile, lakh, rupee } from "../../data/profile";
 import SchoolPreferenceSaver from "../../components/profile/SchoolPreferenceSaver";
+import { fullInstitutionName } from "../../lib/editorialPlaceholders";
 
 type SchoolWithViews = School & { views?: number };
 
@@ -112,6 +113,8 @@ export default async function SchoolProfileView({ param, section }: { param: str
 
   const show: Section | "about" = section ?? "about";
   const basePath = schoolPath(s);
+  const stName = stateFor(s);
+  const fullName = fullInstitutionName(s.name, s.city, stName);
 
   const p = getProfile(s);
   const range = feeRange(s);
@@ -208,7 +211,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
           <Section id="about">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
-                {siteProfile.aboutHeadingPrefix || "About"} {s.name}
+                {siteProfile.aboutHeadingPrefix || "About"} {fullName}
               </h2>
               
             </div>
@@ -228,6 +231,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
           <Section id="fees">
             <FeeSection
               schoolName={s.name}
+              headingName={fullName}
               slabs={slabs}
               updated={p.feeUpdated}
               source={p.feeSource}
@@ -238,18 +242,18 @@ export default async function SchoolProfileView({ param, section }: { param: str
 
           {p.facilities.length > 0 && (
             <Section id="facilities">
-              <Facilities p={p} heading={siteProfile.facilitiesHeading} subtitle={siteProfile.facilitiesSubtitle} />
+              <Facilities p={p} heading={`${siteProfile.facilitiesHeading || "Facilities"} at ${fullName}`} subtitle={siteProfile.facilitiesSubtitle} />
             </Section>
           )}
           <Section id="admission">
-            <Admission p={p} heading={siteProfile.admissionHeading} />
+            <Admission p={p} heading={`${siteProfile.admissionHeading || "Admission process 2027-28"} at ${fullName}`} />
           </Section>
           <Section id="contact">
             <Contact
               p={p}
               name={s.name}
               social={s.social}
-              heading={siteProfile.contactHeading}
+              heading={`${siteProfile.contactHeading || "Contact & location"} of ${fullName}`}
               maskContacts={siteProfile.maskContacts}
               maskLabel={siteProfile.maskLabel}
             />
@@ -257,18 +261,18 @@ export default async function SchoolProfileView({ param, section }: { param: str
 
           {p.gallery.length > 0 && (
             <Section id="photos">
-              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.photosHeading}</h2>
+              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.photosHeading || "Photos"} of {fullName}</h2>
               <PhotoGallery images={p.gallery} name={s.name} />
             </Section>
           )}
 
           <Section id="reviews">
-            <ReviewSection schoolId={s.id} schoolSlug={s.slug} schoolName={s.name} rating={s.rating} count={s.reviews} reviews={s.reviewList ?? []} />
+            <ReviewSection schoolId={s.id} schoolSlug={s.slug} schoolName={s.name} headingName={fullName} rating={s.rating} count={s.reviews} reviews={s.reviewList ?? []} />
           </Section>
 
           {p.faqs.length > 0 && (
             <Section id="faqs">
-              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.faqsHeadingPrefix || "FAQs about"} {s.name}</h2>
+              <h2 className="mb-6 text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">{siteProfile.faqsHeadingPrefix || "FAQs about"} {fullName}</h2>
               <FaqList faqs={p.faqs} />
             </Section>
           )}

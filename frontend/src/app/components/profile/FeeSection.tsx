@@ -20,12 +20,13 @@ const FREQ_STYLE: Record<string, string> = {
 
 export default function FeeSection({
   schoolName,
+  headingName,
   slabs,
   updated,
   source,
   goodToKnowLabel = "Good to know:",
   sourceLabel = "",
-}: Props & { goodToKnowLabel?: string; sourceLabel?: string }) {
+}: Props & { headingName?: string; goodToKnowLabel?: string; sourceLabel?: string }) {
   const [session, setSession] = useState<"2027-28" | "2026-27">("2027-28");
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -60,7 +61,7 @@ export default function FeeSection({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Fee structure of {schoolName}</h2>
+          <h2 className="text-3xl font-extrabold tracking-tight text-[#0B2A47]">Fee structure of {headingName || schoolName}</h2>
           <p className="mt-2 text-[#5C6A7B]">Class-wise fees with a full component breakdown for every class.</p>
         </div>
         <div className="flex items-center gap-3">
