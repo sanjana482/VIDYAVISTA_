@@ -89,7 +89,15 @@ export async function facetMetadata(args: Args): Promise<Metadata> {
     `Compare ${d.list.length} ${typePlural(args.typeKey).toLowerCase()} ${d.fx?.where ?? whereText(d.scope)}${
       d.fx?.suffix ? d.fx.suffix.toLowerCase() : ""
     }: ${f.boards.slice(0, 4).join(", ")}${f.min ? `, annual fees from ${formatFee(f.min)}` : ""}, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;
-  return { title, description, alternates: { canonical: d.path }, openGraph: { title, description, url: d.path, type: "website" } };
+  const keywords = [
+    `best ${d.heading.toLowerCase()}`,
+    `${d.heading.toLowerCase()} 2027-28`,
+    `${d.heading.toLowerCase()} fees`,
+    `${d.heading.toLowerCase()} admission`,
+    ...f.boards.slice(0, 4).map((b) => `${b} ${typePlural(args.typeKey).toLowerCase()}`),
+    "VidyaVista",
+  ];
+  return { title, description, keywords, alternates: { canonical: d.path }, openGraph: { title, description, url: d.path, type: "website" } };
 }
 
 export default async function FacetPage(args: Args) {

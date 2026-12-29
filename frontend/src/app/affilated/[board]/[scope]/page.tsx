@@ -26,11 +26,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const scopeLabel = scope === "state" ? "State Wise" : "City Wise";
   const path = `/affilated/${board.slug}/${scope}`;
-  const title = `${scopeLabel} ${board.label} Boarding Schools in India | VidyaVista`;
-  const description = `Explore ${board.label} boarding schools across India organized ${scopeLabel.toLowerCase()}. Open filtered listings to compare fees, ratings, facilities, and admission info on VidyaVista.`;
+  const title = `Best ${board.label} Boarding Schools in India (${scopeLabel}) 2027-28 | VidyaVista`;
+  const description = `Explore verified ${board.label} affiliated boarding schools across India organized ${scopeLabel.toLowerCase()}. Compare 2027-28 annual fees, ratings, campus facilities, and admission details on VidyaVista.`;
+  const keywords = [
+    `${board.label} boarding schools in India`,
+    `best ${board.label} schools ${scopeLabel.toLowerCase()}`,
+    `${board.label} residential schools 2027-28`,
+    `${board.label} boarding school fees`,
+    `top ${board.label} schools India`,
+    "VidyaVista",
+  ];
   return {
     title,
     description,
+    keywords,
     alternates: { canonical: path },
     openGraph: {
       title,
