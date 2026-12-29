@@ -5,10 +5,8 @@ import SchoolsHero from "../components/SchoolsHero";
 import SchoolListing from "../components/SchoolListing";
 import UnifiedSchoolsShell from "../components/UnifiedSchoolsShell";
 import SchoolSkeletonCard from "../components/SchoolSkeletonCard";
-import ParentGuide from "../components/ParentGuide";
 import ListingBelowSeo from "../components/ListingBelowSeo";
 import ListingHelplineBar from "../components/ListingHelplineBar";
-import SchoolsFAQ from "../components/SchoolsFAQ";
 import RelatedLinks from "../components/RelatedLinks";
 import Footer from "../components/Footer";
 import Link from "next/link";
@@ -72,6 +70,9 @@ export default async function Schools() {
 
   const schoolsFooter = (
     <>
+      <Suspense fallback={null}>
+        <ListingBelowSeo schools={schools} />
+      </Suspense>
       <RelatedLinks schools={schools} />
       <nav aria-label="Browse schools by city" className="mx-auto max-w-[1720px] px-4 sm:px-6 pb-10 lg:px-8 xl:px-12">
         <h2 className="text-xl font-extrabold text-[#0B2A47]">Browse schools by city</h2>
@@ -88,12 +89,9 @@ export default async function Schools() {
           ))}
         </ShowMore>
       </nav>
-      <ParentGuide />
-      <ListingBelowSeo />
       <Suspense fallback={null}>
         <ListingHelplineBar />
       </Suspense>
-      <SchoolsFAQ />
     </>
   );
 

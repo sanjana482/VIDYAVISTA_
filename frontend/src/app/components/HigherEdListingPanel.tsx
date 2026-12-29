@@ -1071,6 +1071,16 @@ export default function HigherEdListingPanel({ initialSection, onSwitchCategory 
               </button>
             </div>
           </form>
+          <div className="mx-auto mt-5 max-w-5xl relative z-10">
+            <ListingEditorialBlock
+              variant="top"
+              category={typeKey === "Management" ? "management" : "engineering"}
+              locationTitle={applied.cities[0] || applied.states[0] || "India"}
+              stateTitle={applied.states[0] || ""}
+              cityName={applied.cities[0] || ""}
+              isAllIndia={!applied.cities[0] && !applied.states[0]}
+            />
+          </div>
         </div>
       </section>
 
@@ -1273,14 +1283,6 @@ export default function HigherEdListingPanel({ initialSection, onSwitchCategory 
               </div>
             )}
 
-            <ListingEditorialBlock
-              variant="top"
-              category={typeKey === "Management" ? "management" : "engineering"}
-              locationTitle={applied.cities[0] || applied.states[0] || "India"}
-              stateTitle={applied.states[0] || ""}
-              cityName={applied.cities[0] || ""}
-              isAllIndia={!applied.cities[0] && !applied.states[0]}
-            />
 
             {/* Cards Stack */}
             <div className="mt-4 space-y-3.5">

@@ -13,12 +13,7 @@
   --font-merriweather: 'Fraunces', Georgia, Cambria, 'Times New Roman', serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0A0A0A;
-    --foreground: #EDEDED;
-  }
-}
+/* Keep consistent light foreground/background across all OS themes */
 
 body {
   color: var(--foreground);

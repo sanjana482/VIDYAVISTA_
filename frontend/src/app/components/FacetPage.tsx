@@ -12,6 +12,7 @@ import { notFound } from "next/navigation";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import ListingHelplineBar from "./ListingHelplineBar";
+import ListingEditorialBlock from "./ListingEditorialBlock";
 import SchoolListing from "./SchoolListing";
 import FaqList from "./profile/FaqList";
 import Icon from "./Icon";
@@ -251,6 +252,16 @@ export default async function FacetPage(args: Args) {
         </section>
       )}
 
+      <Suspense fallback={null}>
+        <ListingEditorialBlock
+          variant="bottom"
+          category={scope.type === "Day School" ? "day" : "boarding"}
+          locationTitle={scope.place?.name ? pretty(scope.place.name) : "India"}
+          stateTitle={scope.place?.kind === "state" ? pretty(scope.place.name) : ""}
+          cityName={scope.place?.kind === "city" ? pretty(scope.place.name) : ""}
+          isAllIndia={!scope.place}
+        />
+      </Suspense>
       <ListingHelplineBar category={scope.type === "Day School" ? "day" : "boarding"} />
       <Footer />
     </main>

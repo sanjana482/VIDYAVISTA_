@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL } from "../../lib/api";
 import Icon from "../Icon";
@@ -98,295 +99,318 @@ export default function CollegeApplyModal({
   const close = useCallback(() => {
     onClose();
     if (done) {
-      setStep(0);
-      setDone(false);
-      setErrors({});
-      setSendError("");
+      setTimeout(() => {
+        setDone(false);
+        setStep(0);
+        setErrors({});
+        setSendError("");
+      }, 200);
     }
-  }, [done, onClose]);
+  }, [onClose, done]);
 
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const t = setTimeout(
-      () => dialog.current?.querySelector<HTMLElement>("input,select,textarea,button[data-autofocus]")?.focus(),
-      60
-    );
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
-    document.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey);
     return () => {
-      clearTimeout(t);
       document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey);
     };
   }, [open, close]);
 
-  function validate(s: number) {
+  if (!open) return null;
+
+  const validate = (targetStep: number) => {
     const e: Record<string, string> = {};
-    if (s === 0) {
-      if (studentName.trim().length < 2) e.studentName = "Please enter the applicant's full name.";
-      if (!program.trim()) e.program = "Please choose a program / branch.";
+    if (targetStep === 0) {
+      if (!studentName.trim()) e.studentName = "Please enter the student/applicant name";
+      if (!program.trim()) e.program = "Please select a program";
     }
-    if (s === 1) {
-      if (!/^[6-9]\d{9}$/.test(mobile)) e.mobile = "Enter a valid 10-digit Indian mobile number.";
-      if (email && !/^\S+@\S+\.\S+$/.test(email)) e.email = "Enter a valid email address.";
-      if (applicantCity.trim().length < 2) e.applicantCity = "Please enter your current city.";
+    if (targetStep === 1) {
+      if (!/^[6-9]\d{9}$/.test(mobile)) e.mobile = "Enter a valid 10-digit Indian mobile number";
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) e.email = "Enter a valid email address";
+      if (!applicantCity.trim()) e.applicantCity = "Please enter your current city";
     }
-    if (s === 2 && !terms) {
-      e.terms = "Please accept the Terms & Privacy Policy to submit.";
+    if (targetStep === 2) {
+      if (!terms) e.terms = "Please accept the Terms & Privacy Policy before submitting";
     }
     setErrors(e);
     return Object.keys(e).length === 0;
-  }
+  };
 
-  async function submit() {
+  const goto = (n: number) => {
+    setErrors({});
+    setStep(n);
+  };
+
+  const submit = async () => {
     if (!validate(2)) return;
     setSending(true);
     setSendError("");
+    const details = [
+      `Category: ${category}`,
+      `Program: ${program}`,
+      `Entrance Exam: ${exam}${score.trim() ? ` (${score.trim()})` : ""}`,
+      `Session: ${session}`,
+      city || state ? `College Location: ${[city, state].filter(Boolean).join(", ")}` : "",
+      note.trim() ? `Note: ${note.trim()}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
     try {
-      const base = API_URL.replace(/\/$/, "");
-      const detailsNote = [
-        `College Enquiry (${category}) — ${collegeSlug}`,
-        `Program: ${program}`,
-        `Entrance Exam: ${exam}${score.trim() ? ` (${score.trim()})` : ""}`,
-        `Session: ${session}`,
-        note.trim() ? `Notes: ${note.trim()}` : "",
-      ]
-        .filter(Boolean)
-        .join(" | ");
-      const res = await fetch(`${base}/enquiries/`, {
+      const res = await fetch(`${API_URL}/enquiries/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          schoolName: collegeName,
-          parentName: studentName.trim(),
-          childName: studentName.trim(),
-          mobile: mobile.trim(),
-          email: email.trim(),
-          city: applicantCity.trim() || city || state,
-          className: program,
+          school_name: collegeName,
+          school_slug: collegeSlug,
+          parent_name: studentName.trim(),
+          child_name: studentName.trim(),
+          child_class: program,
           session,
-          note: detailsNote,
+          mobile,
+          email: email.trim(),
+          city: applicantCity.trim(),
+          message: details,
         }),
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) throw new Error("Failed to submit enquiry");
       setDone(true);
     } catch {
-      setSendError("Could not submit enquiry right now. Please try again.");
+      setSendError("Could not send enquiry right now. Please try again in a moment.");
     } finally {
       setSending(false);
     }
-  }
+  };
 
-  if (!open) return null;
-
-  const field = (bad?: string) =>
-    `mt-2 h-12 w-full rounded-xl border bg-white px-4 text-[15px] text-[#0B2A47] outline-none transition placeholder:text-[#8896A6] focus:ring-4 ${
-      bad ? "border-[#EC0E58] focus:ring-[#EC0E58]/15" : "border-[#D6DDE5] focus:border-[#0795DC] focus:ring-[#0795DC]/15"
+  const field = (err?: string) =>
+    `mt-1.5 h-12 w-full rounded-xl border px-4 text-[15px] text-[#0B2A47] outline-none transition placeholder:text-[#8896A6] bg-white ${
+      err
+        ? "border-[#EC0E58] ring-4 ring-[#EC0E58]/15"
+        : "border-[#D6DDE5] focus:border-[#0795DC] focus:ring-4 focus:ring-[#0795DC]/15"
     }`;
-  const labelCls = "block text-sm font-bold text-[#0B2A47]";
+  const labelCls = "block text-sm font-semibold text-[#0B2A47]";
   const Err = ({ k }: { k: string }) =>
     errors[k] ? (
-      <p role="alert" className="mt-1.5 text-[13px] font-semibold text-[#C8104F]">
+      <p role="alert" className="mt-1.5 text-xs font-semibold text-[#C8104F]">
         {errors[k]}
       </p>
     ) : null;
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center bg-[#071b2e]/70 backdrop-blur-sm sm:items-center sm:p-6"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0B2A47]/65 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={close}
     >
       <div
         ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="college-apply-title"
-        className="flex max-h-[94vh] w-full max-w-[700px] flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl shadow-[#0B2A47]/40 sm:rounded-[28px]"
+        onClick={(e) => e.stopPropagation()}
+        className="vv-pop flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-white text-[#0B2A47] shadow-2xl sm:rounded-3xl"
       >
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#0795DC] to-[#EC0E58]" />
-
-        <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-6 sm:px-8">
-          <div>
-            <h2 id="college-apply-title" className="text-xl font-extrabold leading-tight tracking-tight text-[#0B2A47] sm:text-2xl">
-              {done ? "Admission Enquiry Sent" : `Apply to ${displayTitle || collegeName}`}
-            </h2>
-            <p className="mt-1 text-sm text-[#5C6A7B]">
-              {category} Admissions · Session {session} · {feeRangeText}
-            </p>
+        {/* Header */}
+        <div className="border-b border-[#E1E7EE] bg-white px-6 pb-4 pt-6 sm:px-8">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 id="college-apply-title" className="text-2xl font-extrabold text-[#0B2A47] leading-snug">
+                Apply to {displayTitle || collegeName}
+              </h2>
+              <p className="mt-1 text-sm text-[#707E8F]">
+                {category} Admissions · Session {session}
+                {feeRangeText ? ` · ${feeRangeText}` : " · Admissions Open"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E1F1FA] text-[#0A5C91] transition hover:bg-[#0795DC] hover:text-white"
+            >
+              <Icon name="x" className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E9F3FA] text-lg text-[#0A5C91] transition hover:bg-[#FDE8EF] hover:text-[#C8104F]"
-          >
-            <Icon name="x" className="h-5 w-5" />
-          </button>
-        </div>
 
-        {!done && (
-          <ol className="grid grid-cols-3 gap-3 px-6 pt-4 sm:px-8" aria-label="Progress">
-            {STEPS.map((s, i) => {
-              const st = i < step ? "done" : i === step ? "now" : "todo";
-              return (
+          {!done && (
+            <ol className="mt-5 grid grid-cols-3 gap-2">
+              {STEPS.map((s, i) => (
                 <li key={s}>
                   <button
                     type="button"
-                    disabled={st !== "done"}
-                    onClick={() => {
-                      if (st === "done") {
-                        setErrors({});
-                        setStep(i);
-                      }
-                    }}
-                    className="block w-full text-left disabled:cursor-default"
+                    disabled={i > step}
+                    onClick={() => i < step && goto(i)}
+                    className={`w-full border-t-[3px] pt-2 text-left text-xs font-extrabold transition ${
+                      i === step
+                        ? "border-[#EC0E58] text-[#0B2A47]"
+                        : i < step
+                          ? "border-[#0795DC] text-[#0A7BBF]"
+                          : "border-[#E1E7EE] text-[#8896A6]"
+                    }`}
                   >
-                    <span
-                      className={`block h-1 rounded-full transition-colors ${
-                        st === "done" ? "bg-[#0795DC]" : st === "now" ? "bg-[#EC0E58]" : "bg-[#E1E7EE]"
-                      }`}
-                    />
-                    <span
-                      className={`mt-2 flex items-center gap-1.5 text-[13px] font-bold ${
-                        st === "now" ? "text-[#0B2A47]" : st === "done" ? "text-[#0A7BBF]" : "text-[#8896A6]"
-                      }`}
-                    >
-                      {st === "done" ? <Icon name="check" className="h-3.5 w-3.5" /> : null}
-                      {i + 1}. {s}
-                    </span>
+                    {i < step ? "✓ " : `${i + 1}. `}
+                    {s}
                   </button>
                 </li>
-              );
-            })}
-          </ol>
-        )}
+              ))}
+            </ol>
+          )}
+        </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-6 text-[#0B2A47] sm:px-8">
           {done ? (
-            <div role="status" className="py-4 text-center">
-              <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#0795DC] to-[#EC0E58] text-white shadow-xl shadow-[#0795DC]/30">
-                <Icon name="check" className="h-10 w-10" />
-              </span>
-              <h3 className="mt-6 text-2xl font-extrabold text-[#0B2A47]">
-                Thank you, {studentName.split(" ")[0]}!
-              </h3>
-              <p className="mx-auto mt-3 max-w-md leading-7 text-[#5C6A7B]">
-                Your {category.toLowerCase()} admission enquiry for <strong className="text-[#0B2A47]">{program}</strong> at{" "}
-                <strong className="text-[#0B2A47]">{collegeName}</strong> has been received. Expect a call on{" "}
-                <strong className="text-[#0B2A47]">+91 {mobile}</strong>.
+            <div className="py-6 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E1F1FA] text-[#0A7BBF]">
+                <Icon name="check" className="h-8 w-8" />
+              </div>
+              <h3 className="mt-5 text-2xl font-extrabold text-[#0B2A47]">Admission Enquiry Received</h3>
+              <p className="mx-auto mt-3 max-w-md leading-7 text-[#4E5A68]">
+                Thank you, <strong className="text-[#0B2A47]">{studentName}</strong>. Our{" "}
+                {category.toLowerCase()} admissions team for{" "}
+                <strong className="text-[#0B2A47]">{displayTitle || collegeName}</strong> will contact you on{" "}
+                <strong className="text-[#0B2A47]">+91 {mobile}</strong> with fee details, cutoffs and counselling dates.
               </p>
               <button
                 type="button"
-                data-autofocus
                 onClick={close}
-                className="mt-7 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-8 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#0A5C91]/25"
+                className="vv-btn mt-7 rounded-xl bg-[#EC0E58] px-8 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#EC0E58]/30 hover:bg-[#C8104F]"
               >
                 Done
               </button>
             </div>
           ) : step === 0 ? (
-            <div className="space-y-4">
+            <div>
               <h3 className="text-xl font-extrabold text-[#0B2A47]">
-                {isMgmt ? "MBA / PGDM Program & Entrance Details" : "Engineering Branch & Entrance Details"}
+                {isMgmt ? "Program & Management Exam Details" : "Branch & Entrance Exam Details"}
               </h3>
-              <div>
-                <label htmlFor="ca-name" className={labelCls}>Applicant&apos;s Full Name *</label>
-                <input
-                  id="ca-name"
-                  value={studentName}
-                  onChange={(e) => {
-                    setStudentName(e.target.value);
-                    if (errors.studentName) setErrors((p) => ({ ...p, studentName: "" }));
-                  }}
-                  placeholder="Enter candidate name"
-                  className={field(errors.studentName)}
-                />
-                <Err k="studentName" />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="mt-5 space-y-5">
                 <div>
-                  <label htmlFor="ca-prog" className={labelCls}>
-                    {isMgmt ? "Management Program *" : "Engineering Course / Branch *"}
-                  </label>
-                  <select
-                    id="ca-prog"
-                    value={program}
-                    onChange={(e) => setProgram(e.target.value)}
-                    className={field(errors.program)}
-                  >
-                    {programOptions.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                  <Err k="program" />
-                </div>
-                <div>
-                  <label htmlFor="ca-session" className={labelCls}>Admission Session</label>
-                  <select
-                    id="ca-session"
-                    value={session}
-                    onChange={(e) => setSession(e.target.value as "2027-28" | "2026-27")}
-                    className={field()}
-                  >
-                    <option value="2027-28">2027-28</option>
-                    <option value="2026-27">2026-27</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="ca-exam" className={labelCls}>Entrance Exam</label>
-                  <select id="ca-exam" value={exam} onChange={(e) => setExam(e.target.value)} className={field()}>
-                    {examOptions.map((ex) => (
-                      <option key={ex} value={ex}>
-                        {ex}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="ca-score" className={labelCls}>
-                    {isMgmt ? "Percentile / Score (optional)" : "Rank / Percentile (optional)"}
+                  <label htmlFor="ca-name" className={labelCls}>
+                    Student / Applicant full name
                   </label>
                   <input
-                    id="ca-score"
-                    value={score}
-                    onChange={(e) => setScore(e.target.value)}
-                    placeholder={isMgmt ? "e.g. 92 percentile" : "e.g. 95%ile / AIR 18500"}
-                    className={field()}
+                    id="ca-name"
+                    value={studentName}
+                    onChange={(e) => {
+                      setStudentName(e.target.value);
+                      if (errors.studentName) setErrors((p) => ({ ...p, studentName: "" }));
+                    }}
+                    placeholder="Enter student full name"
+                    className={field(errors.studentName)}
+                    autoComplete="name"
                   />
+                  <Err k="studentName" />
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="ca-prog" className={labelCls}>
+                      {isMgmt ? "Management program" : "Engineering course / branch"}
+                    </label>
+                    <select
+                      id="ca-prog"
+                      value={program}
+                      onChange={(e) => setProgram(e.target.value)}
+                      className={field(errors.program)}
+                    >
+                      {programOptions.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                    <Err k="program" />
+                  </div>
+                  <div>
+                    <label htmlFor="ca-session" className={labelCls}>
+                      Academic session
+                    </label>
+                    <select
+                      id="ca-session"
+                      value={session}
+                      onChange={(e) => setSession(e.target.value as "2027-28" | "2026-27")}
+                      className={field()}
+                    >
+                      <option value="2027-28">2027-28</option>
+                      <option value="2026-27">2026-27</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="ca-exam" className={labelCls}>
+                      Entrance exam
+                    </label>
+                    <select id="ca-exam" value={exam} onChange={(e) => setExam(e.target.value)} className={field()}>
+                      {examOptions.map((ex) => (
+                        <option key={ex} value={ex}>
+                          {ex}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="ca-score" className={labelCls}>
+                      {isMgmt ? "Percentile / score (optional)" : "Rank / percentile (optional)"}
+                    </label>
+                    <input
+                      id="ca-score"
+                      value={score}
+                      onChange={(e) => setScore(e.target.value)}
+                      placeholder={isMgmt ? "e.g. 92 percentile" : "e.g. 95%ile / AIR 18500"}
+                      className={field()}
+                    />
+                  </div>
                 </div>
               </div>
+              {feeRangeText && (
+                <div role="status" className="vv-pop mt-6 rounded-2xl bg-gradient-to-br from-[#E6F4FC] to-[#FDE8EF] px-5 py-4">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0A5C91]">
+                    Indicative fee · {program} · {session}
+                  </p>
+                  <p className="mt-1.5 text-[15px] font-extrabold text-[#0B2A47]">{feeRangeText}</p>
+                  <p className="mt-1 text-[13px] text-[#5C6A7B]">
+                    Final tuition &amp; hostel fees are confirmed directly by the college.
+                  </p>
+                </div>
+              )}
             </div>
           ) : step === 1 ? (
-            <div className="space-y-4">
-              <h3 className="text-xl font-extrabold text-[#0B2A47]">Contact &amp; Location Details</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <h3 className="text-xl font-extrabold text-[#0B2A47]">Contact &amp; location details</h3>
+              <div className="mt-5 grid gap-5 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="ca-mob" className={labelCls}>10-Digit Mobile Number *</label>
-                  <input
-                    id="ca-mob"
-                    inputMode="numeric"
-                    value={mobile}
-                    onChange={(e) => {
-                      setMobile(e.target.value.replace(/\D/g, "").slice(0, 10));
-                      if (errors.mobile) setErrors((p) => ({ ...p, mobile: "" }));
-                    }}
-                    placeholder="9876543210"
-                    className={field(errors.mobile)}
-                  />
+                  <label htmlFor="ca-mob" className={labelCls}>
+                    Mobile number
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-4 top-[1.15rem] text-[15px] font-semibold text-[#5C6A7B]">
+                      +91
+                    </span>
+                    <input
+                      id="ca-mob"
+                      inputMode="numeric"
+                      value={mobile}
+                      onChange={(e) => {
+                        setMobile(e.target.value.replace(/\D/g, "").slice(0, 10));
+                        if (errors.mobile) setErrors((p) => ({ ...p, mobile: "" }));
+                      }}
+                      placeholder="10-digit number"
+                      className={`${field(errors.mobile)} pl-14`}
+                      autoComplete="tel-national"
+                    />
+                  </div>
                   <Err k="mobile" />
                 </div>
                 <div>
-                  <label htmlFor="ca-email" className={labelCls}>Email Address (optional)</label>
+                  <label htmlFor="ca-email" className={labelCls}>
+                    Email (optional)
+                  </label>
                   <input
                     id="ca-email"
                     type="email"
@@ -397,12 +421,15 @@ export default function CollegeApplyModal({
                     }}
                     placeholder="name@example.com"
                     className={field(errors.email)}
+                    autoComplete="email"
                   />
                   <Err k="email" />
                 </div>
               </div>
-              <div>
-                <label htmlFor="ca-city" className={labelCls}>Your Current City / State *</label>
+              <div className="mt-5">
+                <label htmlFor="ca-city" className={labelCls}>
+                  Your city
+                </label>
                 <input
                   id="ca-city"
                   value={applicantCity}
@@ -412,33 +439,74 @@ export default function CollegeApplyModal({
                   }}
                   placeholder={city ? `e.g. ${city}` : "e.g. Hyderabad, Pune, Bengaluru"}
                   className={field(errors.applicantCity)}
+                  autoComplete="address-level2"
                 />
                 <Err k="applicantCity" />
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              <h3 className="text-xl font-extrabold text-[#0B2A47]">Review &amp; Submit Enquiry</h3>
-              <div className="rounded-2xl border border-[#DCE8F3] bg-[#F8FBFE] p-4 text-sm space-y-1.5">
-                <p><strong className="text-[#0B2A47]">College:</strong> {collegeName}</p>
-                <p><strong className="text-[#0B2A47]">Applicant:</strong> {studentName}</p>
-                <p><strong className="text-[#0B2A47]">Program:</strong> {program} ({session})</p>
-                <p><strong className="text-[#0B2A47]">Entrance Exam:</strong> {exam}{score.trim() ? ` (${score.trim()})` : ""}</p>
-                <p><strong className="text-[#0B2A47]">Mobile:</strong> +91 {mobile} · <strong className="text-[#0B2A47]">City:</strong> {applicantCity}</p>
-              </div>
-              <div>
-                <label htmlFor="ca-note" className={labelCls}>Hostel, Scholarship or Fee Question (optional)</label>
+            <div>
+              <h3 className="text-xl font-extrabold text-[#0B2A47]">Review and submit</h3>
+              <dl className="mt-5 divide-y divide-[#E1E7EE] overflow-hidden rounded-2xl border border-[#E1E7EE] bg-[#F6FAFD]">
+                {[
+                  ["College", collegeName, null],
+                  ["Applicant", studentName, 0],
+                  ["Program", program, 0],
+                  ["Session", session, 0],
+                  ["Exam", score.trim() ? `${exam} (${score.trim()})` : exam, 0],
+                  ["Mobile", `+91 ${mobile}`, 1],
+                  ["Email", email.trim() || "Not provided", 1],
+                  ["City", applicantCity, 1],
+                ].map(([k, v, s]) => (
+                  <div
+                    key={k as string}
+                    className="grid grid-cols-[100px_1fr_auto] items-center gap-3 px-5 py-3 text-[15px]"
+                  >
+                    <dt className="text-[#5C6A7B]">{k}</dt>
+                    <dd className="min-w-0 break-words font-bold text-[#0B2A47]">{v}</dd>
+                    {s !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => goto(s as number)}
+                        className="text-xs font-extrabold text-[#0A7BBF] hover:text-[#EC0E58]"
+                      >
+                        Edit
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                ))}
+              </dl>
+
+              <div className="mt-6">
+                <label htmlFor="ca-note" className={labelCls}>
+                  Message for the college <span className="font-semibold text-[#8896A6]">(optional)</span>
+                </label>
                 <textarea
                   id="ca-note"
-                  rows={3}
+                  rows={4}
                   maxLength={NOTE_MAX}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Ask about placements, hostel fees, merit scholarship or counselling dates..."
-                  className="mt-2 w-full rounded-xl border border-[#D6DDE5] bg-white p-3.5 text-sm text-[#0B2A47] outline-none focus:border-[#0795DC] focus:ring-4 focus:ring-[#0795DC]/15"
+                  placeholder="Write a short message for the college, e.g. questions about placements, hostel fees, scholarships or counselling."
+                  className="mt-2 w-full resize-none rounded-xl border border-[#D6DDE5] bg-white px-4 py-3 text-[15px] text-[#0B2A47] outline-none transition placeholder:text-[#8896A6] focus:border-[#0795DC] focus:ring-4 focus:ring-[#0795DC]/15"
                 />
+                <p className="mt-1 text-right text-xs text-[#8896A6]">
+                  {note.length}/{NOTE_MAX}
+                </p>
               </div>
-              <label className="flex items-start gap-2.5 text-xs text-[#4E5A68] cursor-pointer">
+
+              <label
+                id="ca-terms"
+                className={`mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm leading-6 transition ${
+                  errors.terms
+                    ? "border-[#EC0E58] bg-[#FDF0F5]"
+                    : terms
+                      ? "border-[#0795DC] bg-[#F1F9FE]"
+                      : "border-[#E1E7EE] bg-white hover:border-[#9ED8F5]"
+                }`}
+              >
                 <input
                   type="checkbox"
                   checked={terms}
@@ -446,52 +514,70 @@ export default function CollegeApplyModal({
                     setTerms(e.target.checked);
                     if (errors.terms) setErrors((p) => ({ ...p, terms: "" }));
                   }}
-                  className="mt-0.5 h-4 w-4 rounded accent-[#EC0E58]"
+                  className="mt-1 h-[18px] w-[18px] shrink-0 accent-[#0795DC]"
                 />
-                <span>
-                  I authorize VidyaVista and {collegeName} admission counsellors to contact me via phone, SMS or WhatsApp regarding {session} admissions.
+                <span className="text-[#4E5A68]">
+                  I agree to the{" "}
+                  <Link
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#0A7BBF] underline underline-offset-2 hover:text-[#EC0E58]"
+                  >
+                    Terms &amp; Conditions
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#0A7BBF] underline underline-offset-2 hover:text-[#EC0E58]"
+                  >
+                    Privacy Policy
+                  </Link>
+                  , and allow VidyaVista and this college to contact me about this enquiry.
                 </span>
               </label>
               <Err k="terms" />
-              {sendError && <p role="alert" className="text-sm font-bold text-[#C8104F]">{sendError}</p>}
+              {sendError && (
+                <p role="alert" className="mt-3 text-sm font-semibold text-[#C8104F]">
+                  {sendError}
+                </p>
+              )}
             </div>
           )}
         </div>
 
+        {/* Footer */}
         {!done && (
-          <div className="flex items-center justify-between gap-3 border-t border-[#E1E7EE] bg-[#F8FAFC] px-6 py-4 sm:px-8">
+          <div className="flex items-center justify-between gap-3 border-t border-[#E1E7EE] bg-white px-6 py-4 sm:px-8">
             {step > 0 ? (
               <button
                 type="button"
-                onClick={() => {
-                  setErrors({});
-                  setStep(step - 1);
-                }}
-                className="rounded-xl border border-[#D6DDE5] bg-white px-5 py-3 text-sm font-bold text-[#0B2A47] hover:border-[#0795DC]"
+                onClick={() => goto(step - 1)}
+                className="rounded-xl border border-[#D6DDE5] bg-white px-6 py-3.5 text-sm font-bold text-[#0B2A47] transition hover:border-[#0795DC] hover:text-[#0A7BBF]"
               >
-                ← Back
+                Back
               </button>
             ) : (
-              <span className="text-xs font-semibold text-[#5C6A7B]">100% Free Admission Support</span>
+              <span />
             )}
             {step < 2 ? (
               <button
                 type="button"
-                onClick={() => {
-                  if (validate(step)) setStep(step + 1);
-                }}
-                className="rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-7 py-3 text-sm font-extrabold text-white shadow-md"
+                onClick={() => validate(step) && setStep(step + 1)}
+                className="vv-btn rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-9 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#0A5C91]/25 transition hover:-translate-y-0.5"
               >
-                Continue →
+                Continue
               </button>
             ) : (
               <button
                 type="button"
                 disabled={sending}
                 onClick={submit}
-                className="rounded-xl bg-[#EC0E58] px-7 py-3 text-sm font-extrabold text-white shadow-lg shadow-[#EC0E58]/25 hover:bg-[#C8104F] disabled:opacity-60"
+                className="vv-btn rounded-xl bg-[#EC0E58] px-8 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#EC0E58]/30 transition hover:-translate-y-0.5 hover:bg-[#C8104F] disabled:cursor-wait disabled:opacity-70"
               >
-                {sending ? "Submitting..." : "Submit Enquiry →"}
+                {sending ? "Sending…" : "Submit enquiry"}
               </button>
             )}
           </div>

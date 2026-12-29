@@ -9,6 +9,7 @@ import Navbar from "./Navbar";
 import Footer from "./Footer";
 import SchoolListing from "./SchoolListing";
 import RelatedLinks from "./RelatedLinks";
+import ListingEditorialBlock from "./ListingEditorialBlock";
 import ScopeSections from "./browse/ScopeSections";
 import SchoolsHero from "./SchoolsHero";
 import LocationReviews from "./LocationReviews";
@@ -286,6 +287,16 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
         </section>
       )}
 
+      <Suspense fallback={null}>
+        <ListingEditorialBlock
+          variant="bottom"
+          category={typeKey === "Day School" || typeKey === "Play School" ? "day" : "boarding"}
+          locationTitle={P}
+          stateTitle={place.kind === "state" ? P : ""}
+          cityName={place.kind === "city" ? P : ""}
+          isAllIndia={false}
+        />
+      </Suspense>
       <RelatedLinks schools={schools} initial={{ kind: place.kind, name: place.name }} />
       <Footer />
     </main>

@@ -175,7 +175,7 @@ export default function ListingEditorialBlock({
 
   if (variant === "top") {
     return (
-      <div className="mt-4 rounded-2xl border border-[#DCE8F3] bg-[#F8FBFE] p-4 shadow-sm sm:p-5">
+      <div className="rounded-2xl border border-[#DCE8F3] bg-white/95 backdrop-blur-sm p-4 shadow-md shadow-[#0B2A47]/5 sm:px-6 sm:py-4">
         {sharedStyles}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">

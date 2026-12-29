@@ -17,6 +17,7 @@ import { useListingSeo, useListingSeoPayload } from "../lib/useListingSeo";
 import { resolveListing, type TypeKey } from "../lib/listingTemplates";
 import { listingHref } from "../lib/links";
 import FeaturedSpotlight from "./FeaturedSpotlight";
+import ListingEditorialBlock from "./ListingEditorialBlock";
 
 export default function SchoolsHero({
   schools,
@@ -348,6 +349,16 @@ export default function SchoolsHero({
             schoolType={activeType || type || "Day School"}
             location={activePlace?.name || (loc ? loc.split(":")[1] : "") || ""}
             initialQuery={q}
+          />
+        </div>
+        <div className="mx-auto mt-5 max-w-5xl relative z-10">
+          <ListingEditorialBlock
+            variant="top"
+            category={activeType === "Day School" || activeType === "Play School" ? "day" : "boarding"}
+            locationTitle={activePlace?.name || "India"}
+            stateTitle={activePlace?.kind === "state" ? activePlace.name : ""}
+            cityName={activePlace?.kind === "city" ? activePlace.name : ""}
+            isAllIndia={!activePlace || activePlace.name.toLowerCase() === "india"}
           />
         </div>
       </div>

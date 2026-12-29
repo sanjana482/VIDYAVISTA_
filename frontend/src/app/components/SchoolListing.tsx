@@ -28,7 +28,6 @@ import ApplyModal from "./profile/ApplyModal";
 import CornerRibbon from "./CornerRibbon";
 import AdmissionBadge from "./AdmissionBadge";
 import SchoolSkeletonCard from "./SchoolSkeletonCard";
-import ListingEditorialBlock from "./ListingEditorialBlock";
 import Watermark from "./Watermark";
 
 const PAGE_SIZE = 5;
@@ -951,14 +950,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
             </label>
           </div>
 
-          <ListingEditorialBlock
-            variant="top"
-            category={isDay ? "day" : "boarding"}
-            locationTitle={applied.city[0] || applied.state[0] || place || "India"}
-            stateTitle={applied.state[0] || (place && applied.city.length === 0 ? place : "")}
-            cityName={applied.city[0] || ""}
-            isAllIndia={!applied.city[0] && !applied.state[0] && (!place || place.toLowerCase() === "india")}
-          />
 
           <div className="mt-4 space-y-3.5">
             {loading ? (
@@ -1163,14 +1154,6 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
         </div>
       </div>
 
-      <ListingEditorialBlock
-        variant="bottom"
-        category={isDay ? "day" : "boarding"}
-        locationTitle={applied.city[0] || applied.state[0] || place || "India"}
-        stateTitle={applied.state[0] || (place && applied.city.length === 0 ? place : "")}
-        cityName={applied.city[0] || ""}
-        isAllIndia={!applied.city[0] && !applied.state[0] && (!place || place.toLowerCase() === "india")}
-      />
 
       {showReviews && place && (
         <LocationReviews
