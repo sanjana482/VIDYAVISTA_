@@ -14,6 +14,7 @@ from schools.site_studio_admin import site_studio_view, view_count_settings_view
 from schools.listing_seo_admin import listing_seo_studio_view
 from schools.seo_landing_hub_admin import seo_landing_hub_view
 from schools.email_studio import email_templates_studio_view, broadcast_studio_view
+from schools.mailcow_admin import mailboxes_studio_view
 import schools.admin_accounts  # noqa: F401
 
 def home(request):
@@ -34,6 +35,7 @@ urlpatterns = [
     path("admin/listing-seo-studio/", admin.site.admin_view(listing_seo_studio_view), name="vv_listing_seo_studio"),
     path("admin/seo-landing-hub/", admin.site.admin_view(seo_landing_hub_view), name="vv_seo_landing_hub"),
     path("admin/email-templates-studio/", admin.site.admin_view(email_templates_studio_view), name="vv_email_templates_studio"),
+    path("admin/mailboxes-studio/", admin.site.admin_view(mailboxes_studio_view), name="vv_mailboxes_studio"),
     path("admin/broadcast-studio/", admin.site.admin_view(broadcast_studio_view), name="vv_broadcast_studio"),
     path("admin/colleges/import-json/", admin.site.admin_view(import_colleges_json_view), name="vv_colleges_import_json"),
     path("admin/colleges/categories/", admin.site.admin_view(category_manager_view), name="vv_colleges_category_manager"),

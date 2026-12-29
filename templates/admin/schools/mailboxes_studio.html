@@ -1,0 +1,165 @@
+{% extends "admin/base_site.html" %}
+{% block extrahead %}
+{{ block.super }}
+<style>
+  .vv-mb { max-width: 1140px; margin: 16px auto; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
+  .vv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+  .vv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .vv-lbl { display: block; font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; }
+  .vv-inp, .vv-ta { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; box-sizing: border-box; }
+  .vv-btn { padding: 7px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .vv-btn-pri { background: #0a5c91; color: #fff; border-color: #0a5c91; }
+  .vv-btn-del { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+  .vv-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .vv-tbl th, .vv-tbl td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+  .vv-tbl th { background: #f8fafc; font-size: 11px; text-transform: uppercase; color: #475569; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="vv-mb">
+  <div class="vv-card">
+    <h2 style="margin:0 0 6px;font-size:18px;font-weight:800;">Email Accounts &amp; Compose Studio</h2>
+    <p style="margin:0;color:#64748b;font-size:13px;">Create, manage &amp; send emails directly from VidyaVista Admin (Mailcow API connected).</p>
+    <div id="vv-mb-status" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="vv-card">
+    <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;">Create New Email Account (1 GB Default Quota)</h3>
+    <div class="vv-grid">
+      <div><label class="vv-lbl">Username (before @)</label><input id="c-local" class="vv-inp" placeholder="e.g. admissions" /></div>
+      <div><label class="vv-lbl">Domain</label><input id="c-domain" class="vv-inp" /></div>
+      <div><label class="vv-lbl">Display Name</label><input id="c-name" class="vv-inp" placeholder="e.g. Admissions Desk" /></div>
+      <div><label class="vv-lbl">Quota (MiB)</label><input id="c-quota" type="number" class="vv-inp" value="1024" /></div>
+      <div><label class="vv-lbl">Password</label><input id="c-pass" type="password" class="vv-inp" placeholder="Min 6 chars" /></div>
+    </div>
+    <button type="button" class="vv-btn vv-btn-pri" style="margin-top:12px;" onclick="createMailbox()">+ Create Email Account</button>
+  </div>
+
+  <div class="vv-card">
+    <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;">Existing Email Accounts</h3>
+    <div style="overflow-x:auto;">
+      <table class="vv-tbl">
+        <thead><tr><th>Email</th><th>Name</th><th>Usage (1 GB Limit)</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="vv-mb-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="vv-card">
+    <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;">Compose &amp; Send Email</h3>
+    <div class="vv-grid">
+      <div><label class="vv-lbl">From Email</label><select id="s-from" class="vv-inp"></select></div>
+      <div><label class="vv-lbl">Sender Password</label><input id="s-pass" type="password" class="vv-inp" placeholder="Password for selected From email" /></div>
+      <div><label class="vv-lbl">To Email</label><input id="s-to" class="vv-inp" placeholder="recipient@example.com" /></div>
+      <div><label class="vv-lbl">Subject</label><input id="s-sub" class="vv-inp" placeholder="Subject line" /></div>
+    </div>
+    <div style="margin-top:10px;"><label class="vv-lbl">Message</label><textarea id="s-msg" rows="4" class="vv-ta" placeholder="Write your message..."></textarea></div>
+    <button type="button" class="vv-btn vv-btn-pri" style="margin-top:10px;" onclick="sendMail()">Send Email →</button>
+  </div>
+</div>
+
+<script>
+const CSRF = "{{ csrf_token }}";
+let STATE = {{ init_json|safe }};
+const INIT_ERR = "{{ init_error|escapejs }}";
+
+function showMsg(txt, ok = true) {
+  const el = document.getElementById("vv-mb-status");
+  el.innerHTML = `<div style="padding:8px 12px;border-radius:8px;font-size:13px;font-weight:700;background:${ok ? '#ecfdf5' : '#fef2f2'};color:${ok ? '#065f46' : '#991b1b'};">${txt}</div>`;
+}
+
+async function apiCall(payload) {
+  const res = await fetch(window.location.pathname, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+function render() {
+  document.getElementById("c-domain").value = STATE.domain || "proeduserv.com";
+  const rows = document.getElementById("vv-mb-rows");
+  const sel = document.getElementById("s-from");
+  const mbs = STATE.mailboxes || [];
+  rows.innerHTML = mbs.length ? mbs.map(m => `
+    <tr>
+      <td><strong>${m.email}</strong></td>
+      <td>${m.name || "-"}</td>
+      <td>${m.used_mb} MB / ${m.quota_mb} MB (${m.percent_in_use}%)</td>
+      <td>${m.active ? "Active" : "Disabled"}</td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="vv-btn" onclick="resetPw('${m.email}')">Reset Password</button>
+        <button class="vv-btn" onclick="toggleMb('${m.email}', ${!m.active})">${m.active ? "Disable" : "Enable"}</button>
+        <button class="vv-btn vv-btn-del" onclick="delMb('${m.email}')">Delete</button>
+      </td>
+    </tr>
+  `).join("") : `<tr><td colspan="5" style="color:#64748b;">No mailboxes found.</td></tr>`;
+
+  sel.innerHTML = mbs.map(m => `<option value="${m.email}">${m.email}</option>`).join("");
+  if (INIT_ERR) showMsg("Mailcow note: " + INIT_ERR, false);
+  else if (!STATE.configured) showMsg("Set MAILCOW_URL, MAILCOW_API_KEY and MAIL_DOMAIN in .env to connect.", false);
+}
+
+async function createMailbox() {
+  try {
+    const data = await apiCall({
+      action: "create",
+      local_part: document.getElementById("c-local").value,
+      domain: document.getElementById("c-domain").value,
+      name: document.getElementById("c-name").value,
+      quota_mb: document.getElementById("c-quota").value,
+      password: document.getElementById("c-pass").value,
+    });
+    STATE = data;
+    document.getElementById("c-local").value = "";
+    document.getElementById("c-pass").value = "";
+    render();
+    showMsg(data.message);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+async function resetPw(email) {
+  const pw = prompt("Enter new password for " + email + " (min 6 chars):");
+  if (!pw) return;
+  try {
+    const data = await apiCall({ action: "reset_password", email, password: pw });
+    STATE = data; render(); showMsg(data.message);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+async function toggleMb(email, active) {
+  try {
+    const data = await apiCall({ action: "toggle_active", email, active });
+    STATE = data; render(); showMsg(data.message);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+async function delMb(email) {
+  if (!confirm("Delete mailbox " + email + "?")) return;
+  try {
+    const data = await apiCall({ action: "delete", email });
+    STATE = data; render(); showMsg(data.message);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+async function sendMail() {
+  try {
+    const data = await apiCall({
+      action: "send_email",
+      from_email: document.getElementById("s-from").value,
+      from_password: document.getElementById("s-pass").value,
+      to_email: document.getElementById("s-to").value,
+      subject: document.getElementById("s-sub").value,
+      message: document.getElementById("s-msg").value,
+    });
+    showMsg(data.message);
+  } catch (e) { showMsg(e.message, false); }
+}
+
+render();
+</script>
+{% endblock %}

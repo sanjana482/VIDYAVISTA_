@@ -64,6 +64,7 @@ ADMIN_MENU = [
             {"name": "Info Pages", "icon": "fas fa-file-alt", "path": "/admin/cms-pages-studio/"},
         ],
     },
+    {"name": "Email Accounts (Mailboxes)", "icon": "fas fa-mail-bulk", "path": "/admin/mailboxes-studio/"},
     {"name": "Email Templates", "icon": "fas fa-envelope", "path": "/admin/email-templates-studio/"},
     {"name": "Broadcast", "icon": "fas fa-bullhorn", "path": "/admin/broadcast-studio/"},
     {"name": "Blog", "icon": "fas fa-newspaper", "model": "blogpost"},
