@@ -205,6 +205,14 @@ export type HomepageConfig = {
     cards: { icon: string; title: string; description: string }[];
     style: SectionStyle;
   };
+  homeEditorial?: {
+    visible?: boolean;
+    badge?: string;
+    title?: string;
+    subtitle?: string;
+    html?: string;
+    style?: SectionStyle;
+  };
   footer: {
     visible: boolean;
     tagline: string;

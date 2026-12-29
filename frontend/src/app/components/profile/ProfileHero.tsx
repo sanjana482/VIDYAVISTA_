@@ -7,6 +7,8 @@ import type { School } from "../../data/schools";
 import { openEnquiry } from "./enquiry";
 import { portalApi } from "../../lib/portalApi";
 import { BACKEND_ORIGIN } from "../../lib/api";
+import { getCategoryHelpline } from "../../lib/editorialPlaceholders";
+import { useSiteSettings } from "../../lib/useSiteSettings";
 import Icon from "../Icon";
 import AdmissionBadge from "../AdmissionBadge";
 import Watermark from "../Watermark";
@@ -38,6 +40,8 @@ function resolveMediaUrl(url?: string): string {
 
 export default function ProfileHero({ school: s, intro, phoneHref, stats, viewsAlreadyTracked = false }: Props) {
   const router = useRouter();
+  const { basicSettings } = useSiteSettings();
+  const catHelpline = getCategoryHelpline(basicSettings, s.type);
   const [saved, setSaved] = useState(false);
   const [toast, setToast] = useState("");
   const [logoFailed, setLogoFailed] = useState(false);
@@ -193,8 +197,8 @@ export default function ProfileHero({ school: s, intro, phoneHref, stats, viewsA
             </div>
 
             <div className="mt-5 flex flex-wrap gap-3">
-              <a href={`tel:${phoneHref}`} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#0A5C91]/25 transition hover:-translate-y-0.5 vv-btn">
-                <Icon name="phone" className="h-4 w-4" /> Call Now
+              <a href={`tel:${catHelpline.telHref}`} title={`${catHelpline.label}: ${catHelpline.phone}`} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#0A5C91]/25 transition hover:-translate-y-0.5 vv-btn">
+                <Icon name="phone" className="h-4 w-4" /> Call Helpline: {catHelpline.phone}
               </a>
               <button type="button" onClick={() => openEnquiry()} className="rounded-xl bg-[#EC0E58] px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#EC0E58]/25 transition hover:-translate-y-0.5 hover:bg-[#C8104F] vv-btn">
                 Enquire for 2027-28

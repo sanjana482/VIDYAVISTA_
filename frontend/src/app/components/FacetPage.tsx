@@ -11,6 +11,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import ListingHelplineBar from "./ListingHelplineBar";
 import SchoolListing from "./SchoolListing";
 import FaqList from "./profile/FaqList";
 import Icon from "./Icon";
@@ -250,6 +251,7 @@ export default async function FacetPage(args: Args) {
         </section>
       )}
 
+      <ListingHelplineBar category={scope.type === "Day School" ? "day" : "boarding"} />
       <Footer />
     </main>
   );

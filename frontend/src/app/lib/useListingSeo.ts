@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { API_URL } from "./api";
+import type { ListingEditorialConfig } from "./editorialPlaceholders";
 
 export interface ListingSeoData {
   url?: string;
@@ -29,13 +30,13 @@ export function useListingSeo(): ListingSeoData | null {
   return payload?.data ?? null;
 }
 
-export function useListingSeoPayload(): { url: string; data: ListingSeoData | null; templates: Record<string, any> } | null {
+export function useListingSeoPayload(): { url: string; data: ListingSeoData | null; templates: Record<string, any>; editorial?: ListingEditorialConfig; helplines?: Record<string, string> } | null {
   const pathname = usePathname() || "/schools";
   const searchParams = useSearchParams();
   const qStr = searchParams ? searchParams.toString() : "";
   const fullUrl = qStr ? `${pathname}?${qStr}` : pathname;
 
-  const [payload, setPayload] = useState<{ url: string; data: ListingSeoData | null; templates: Record<string, any> } | null>(null);
+  const [payload, setPayload] = useState<{ url: string; data: ListingSeoData | null; templates: Record<string, any>; editorial?: ListingEditorialConfig; helplines?: Record<string, string> } | null>(null);
 
   useEffect(() => {
     let active = true;

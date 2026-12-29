@@ -1,5 +1,6 @@
 """Complete 23-section Homepage Configuration Schema & Defaults for VidyaVista."""
 import copy
+from .editorial_defaults import DEFAULT_HOME_EDITORIAL
 
 DEFAULT_STYLE = {
     "headingColor": "",
@@ -316,6 +317,10 @@ DEFAULT_HOMEPAGE_CONFIG = {
         {"q": "Can I speak to a school counsellor?", "a": "Yes, you can use the counselling request form on VidyaVista. Once the form is connected to the backend, your request can be sent to the counselling team."},
         {"q": "Are the school ratings and reviews verified?", "a": "Review and rating availability depends on the data displayed on each school profile. Check the review source and date, and confirm important information with the school."},
     ],
+    "homeEditorial": {
+        **copy.deepcopy(DEFAULT_HOME_EDITORIAL),
+        "style": {**DEFAULT_STYLE, "bgColor": "#F8FBFE", "headingColor": "#0B2A47", "subtextColor": "#475569", "badgeColor": "#EC0E58"},
+    },
     "featuresStrip": {
         "visible": True,
         "ctaText": "Talk to a counsellor →",

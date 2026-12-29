@@ -11,7 +11,9 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from .editorial_defaults import DEFAULT_CATEGORY_HELPLINES, DEFAULT_LISTING_EDITORIAL, merge_listing_editorial
 from .models import CMSPage, LocationPage, School, SchoolFAQ, SchoolHighlight
+from .site_studio_admin import get_site_settings
 
 DEFAULT_LISTING_TEMPLATES = {
     "global": {
@@ -154,6 +156,47 @@ def _get_templates(registry):
             _merge(out[k], raw_t[k])
     out["_saved"] = [k for k in raw_t.get("_saved", []) if k in TEMPLATE_KEYS] if isinstance(raw_t.get("_saved"), list) else []
     return out
+
+
+def _get_editorial(registry):
+    return merge_listing_editorial(registry.get("__editorial__"))
+
+
+def _get_helplines_payload():
+    _, cfg = get_site_settings()
+    bs = cfg.get("basicSettings") if isinstance(cfg.get("basicSettings"), dict) else {}
+    fallback = (bs.get("listingCallNumber") or "+91 88289 12891").strip() or "+91 88289 12891"
+    return {
+        "boarding": (bs.get("boardingPhone") or DEFAULT_CATEGORY_HELPLINES["boarding"]["phone"] or fallback).strip(),
+        "day": (bs.get("dayPhone") or DEFAULT_CATEGORY_HELPLINES["day"]["phone"] or fallback).strip(),
+        "engineering": (bs.get("engineeringPhone") or DEFAULT_CATEGORY_HELPLINES["engineering"]["phone"] or fallback).strip(),
+        "management": (bs.get("managementPhone") or DEFAULT_CATEGORY_HELPLINES["management"]["phone"] or fallback).strip(),
+        "whatsapp": (bs.get("listingWhatsappNumber") or "918828912891").strip(),
+    }
+
+
+def _save_helplines_payload(data):
+    page, cfg = get_site_settings()
+    bs = dict(cfg.get("basicSettings") or {})
+    mapping = {
+        "boarding": "boardingPhone",
+        "day": "dayPhone",
+        "engineering": "engineeringPhone",
+        "management": "managementPhone",
+        "whatsapp": "listingWhatsappNumber",
+    }
+    for k, field in mapping.items():
+        if k in (data or {}) and isinstance(data.get(k), str):
+            val = data[k].strip()
+            if k == "whatsapp":
+                val = "".join(ch for ch in val if ch.isdigit())
+            if val:
+                bs[field] = val
+    cfg["basicSettings"] = bs
+    page.sections = cfg
+    page.is_published = True
+    page.save()
+    return _get_helplines_payload()
 
 
 PREVIEW_TYPES = [
@@ -313,13 +356,40 @@ def listing_seo_studio_view(request):
 
             return JsonResponse({"ok": True, "message": f'Saved SEO & content for "{school.name}"!', "school": _school_row_json(school)})
 
+        if action == "save_editorial":
+            ed = merge_listing_editorial(payload.get("data"))
+            registry["__editorial__"] = ed
+            page.sections = registry
+            page.is_published = True
+            page.save()
+            return JsonResponse({"ok": True, "message": "Saved category editorial guides!", "editorial": ed})
+
+        if action == "reset_editorial":
+            cat = (payload.get("category") or "").strip()
+            pos = (payload.get("position") or "").strip()
+            cur = _get_editorial(registry)
+            if cat in ("boarding", "day", "engineering", "management") and pos in ("top", "bottom"):
+                bucket = "topByCategory" if pos == "top" else "bottomByCategory"
+                cur[bucket][cat] = DEFAULT_LISTING_EDITORIAL[bucket][cat]
+            else:
+                cur = copy.deepcopy(DEFAULT_LISTING_EDITORIAL)
+            registry["__editorial__"] = cur
+            page.sections = registry
+            page.is_published = True
+            page.save()
+            return JsonResponse({"ok": True, "message": "Reset editorial guide to VidyaVista default!", "editorial": cur})
+
+        if action == "save_helplines":
+            saved_hl = _save_helplines_payload(payload.get("data") or {})
+            return JsonResponse({"ok": True, "message": "Saved category admission helpline numbers!", "helplines": saved_hl})
+
         url_key = normalize_listing_url(payload.get("url"))
 
         if action == "delete":
             registry.pop(url_key, None)
             page.sections = registry
             page.save()
-            return JsonResponse({"ok": True, "message": f"Removed override for {url_key}", "registry": {k: v for k, v in registry.items() if k != "__templates__"}})
+            return JsonResponse({"ok": True, "message": f"Removed override for {url_key}", "registry": {k: v for k, v in registry.items() if k not in ("__templates__", "__editorial__")}})
 
         if action == "save":
             entry = payload.get("data") or {}
@@ -328,18 +398,23 @@ def listing_seo_studio_view(request):
             page.sections = registry
             page.is_published = True
             page.save()
-            return JsonResponse({"ok": True, "message": f"Saved SEO & content for {url_key}!", "registry": {k: v for k, v in registry.items() if k != "__templates__"}})
+            return JsonResponse({"ok": True, "message": f"Saved SEO & content for {url_key}!", "registry": {k: v for k, v in registry.items() if k not in ("__templates__", "__editorial__")}})
 
         return JsonResponse({"ok": False, "error": "Unsupported action"}, status=400)
 
     templates = _get_templates(registry)
+    editorial = _get_editorial(registry)
+    helplines = _get_helplines_payload()
     schools_init = _schools_page_json("", "", 1, 25)
     context = {
         **admin.site.each_context(request),
-        "title": "Listing SEO Studio (Default Templates + Per-School & College SEO)",
+        "title": "Listing SEO & Editorial Studio (Guides, Helplines, Templates & Per-Institution SEO)",
         "templates_json": json.dumps(templates),
+        "editorial_json": json.dumps(editorial),
+        "editorial_defaults_json": json.dumps(DEFAULT_LISTING_EDITORIAL),
+        "helplines_json": json.dumps(helplines),
         "schools_init_json": json.dumps(schools_init),
-        "overrides_json": json.dumps({k: v for k, v in registry.items() if k != "__templates__"}),
+        "overrides_json": json.dumps({k: v for k, v in registry.items() if k not in ("__templates__", "__editorial__")}),
         "locations_json": json.dumps(_locations_json()),
     }
     return render(request, "admin/schools/listing_seo_studio.html", context)
@@ -365,4 +440,6 @@ def listing_seo_lookup(request):
         if not entry:
             entry = registry.get(parsed.path or "/schools")
     templates = _get_templates(registry)
-    return Response({"ok": True, "url": norm, "data": entry or None, "templates": templates})
+    editorial = _get_editorial(registry)
+    helplines = _get_helplines_payload()
+    return Response({"ok": True, "url": norm, "data": entry or None, "templates": templates, "editorial": editorial, "helplines": helplines})

@@ -15,6 +15,7 @@ import SchoolGuidance from "./components/SchoolGuidance";
 import RecommendedSchools from "./components/RecommendedSchools";
 import BlogSection from "./components/home/BlogSection";
 import ForSchoolsBand from "./components/ForSchoolsBand";
+import HomeEditorialSection from "./components/HomeEditorialSection";
 import FAQ from "./components/FAQ";
 import Footer from "./components/Footer";
 import Reveal from "./components/Reveal";
@@ -202,6 +203,11 @@ export default async function Home() {
 
       {/* 14. Partner / For Schools Band */}
       <ForSchoolsBand config={cfg.forSchoolsCta} />
+
+      {/* 14b. Homepage Editorial Guide */}
+      <Reveal>
+        <HomeEditorialSection config={cfg.homeEditorial} />
+      </Reveal>
 
       {/* 15. FAQs */}
       <Reveal>

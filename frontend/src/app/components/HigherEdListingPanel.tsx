@@ -22,6 +22,7 @@ import CornerRibbon from "./CornerRibbon";
 import Icon, { Stars } from "./Icon";
 import ListingDescription from "./ListingDescription";
 import ListingHelplineBar from "./ListingHelplineBar";
+import ListingEditorialBlock from "./ListingEditorialBlock";
 import SchoolSkeletonCard from "./SchoolSkeletonCard";
 
 type SwitchCat = "all" | "boarding" | "day" | "engineering" | "management";
@@ -1272,6 +1273,15 @@ export default function HigherEdListingPanel({ initialSection, onSwitchCategory 
               </div>
             )}
 
+            <ListingEditorialBlock
+              variant="top"
+              category={typeKey === "Management" ? "management" : "engineering"}
+              locationTitle={applied.cities[0] || applied.states[0] || "India"}
+              stateTitle={applied.states[0] || ""}
+              cityName={applied.cities[0] || ""}
+              isAllIndia={!applied.cities[0] && !applied.states[0]}
+            />
+
             {/* Cards Stack */}
             <div className="mt-4 space-y-3.5">
               {loading ? (
@@ -1689,7 +1699,16 @@ export default function HigherEdListingPanel({ initialSection, onSwitchCategory 
         </section>
       )}
 
-      <ListingHelplineBar />
+      <ListingEditorialBlock
+        variant="bottom"
+        category={typeKey === "Management" ? "management" : "engineering"}
+        locationTitle={applied.cities[0] || applied.states[0] || "India"}
+        stateTitle={applied.states[0] || ""}
+        cityName={applied.cities[0] || ""}
+        isAllIndia={!applied.cities[0] && !applied.states[0]}
+      />
+
+            <ListingHelplineBar category={typeKey === "Management" ? "management" : "engineering"} />
 
       {/* ================= QUICK ADMISSION ENQUIRY MODAL ================= */}
       {enquireCollege && (

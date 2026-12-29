@@ -13,6 +13,7 @@ import { buildCollegeFaqs } from "../lib/collegeFaqs";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import PhotoGallery from "./profile/PhotoGallery";
 import Icon from "./Icon";
+import ListingHelplineBar from "./ListingHelplineBar";
 
 type Props = {
   college: CollegeDetail;
@@ -698,6 +699,8 @@ export default function CollegeProfileClient({ college }: Props) {
           </a>
         </div>
       </section>
+
+      <ListingHelplineBar category={primarySec} />
 
       {/* Mobile Sticky Action Bar — matching SchoolProfileView */}
       <div className="fixed inset-x-0 bottom-0 z-50 flex gap-3 border-t border-[#E1E7EE] bg-white/95 p-3 shadow-[0_-8px_24px_rgba(11,42,71,0.08)] backdrop-blur lg:hidden">

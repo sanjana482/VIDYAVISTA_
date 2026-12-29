@@ -6,6 +6,7 @@ import { postEnquiry } from "../../lib/api";
 import Icon from "../Icon";
 import { useSiteSettings } from "../../lib/useSiteSettings";
 import { maskPhoneNumber } from "../../lib/siteSettings";
+import { getCategoryHelpline } from "../../lib/editorialPlaceholders";
 
 type Props = {
   schoolName: string;
@@ -21,15 +22,9 @@ export default function EnquirySidebar({ schoolName, schoolId, schoolType, feeRa
   const { profile, basicSettings } = useSiteSettings();
   const [showPhone, setShowPhone] = useState(false);
 
-  const catPhone =
-    (schoolType === "Boarding School"
-      ? basicSettings?.boardingPhone
-      : schoolType === "Play School"
-        ? basicSettings?.playPhone
-        : basicSettings?.dayPhone) ||
-    basicSettings?.listingCallNumber ||
-    "+91 88289 12891";
-  const waNum = (basicSettings?.listingWhatsappNumber || "").replace(/\D/g, "");
+  const helpline = getCategoryHelpline(basicSettings, schoolType);
+  const catPhone = helpline.phone;
+  const waNum = helpline.whatsappDigits;
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [cls, setCls] = useState("");

@@ -10,6 +10,7 @@ import { API_URL } from "../lib/api";
 import { sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { getUiLabel } from "../lib/siteSettings";
+import { getCategoryHelpline, type EditorialCategory } from "../lib/editorialPlaceholders";
 
 import BoardingExplorerFooterSection from "./BoardingExplorerFooterSection";
 type BrowseTab = "region" | "board" | "popular";
@@ -363,6 +364,24 @@ export default function Footer({
                 <Icon name="phone" className="h-4 w-4" />
                 <a href={`tel:${supportPhone.replace(/[^+\d]/g, "")}`} className="hover:text-white transition">{supportPhone}</a>
               </p>
+              <div className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#7DD3FC]">
+                  Admission Helplines
+                </p>
+                <div className="mt-1.5 space-y-1 text-xs">
+                  {(["boarding", "day", "engineering", "management"] as EditorialCategory[]).map((cat) => {
+                    const hl = getCategoryHelpline(siteSettings.basicSettings, cat);
+                    return (
+                      <div key={cat} className="flex items-center justify-between gap-2">
+                        <span className="text-[#C5CED8]">{hl.label.replace(" Admission Helpline", "").replace(" Helpline", "")}:</span>
+                        <a href={`tel:${hl.telHref}`} className="font-bold text-white hover:text-[#7DD3FC] transition">
+                          {hl.phone}
+                        </a>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 

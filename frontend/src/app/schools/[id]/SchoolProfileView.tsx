@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import ListingHelplineBar, { CategoryCallButton } from "../../components/ListingHelplineBar";
 import ProfileHero from "../../components/profile/ProfileHero";
 import ProfileTabs from "../../components/profile/ProfileTabs";
 import EnquirySidebar from "../../components/profile/EnquirySidebar";
@@ -332,6 +333,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
         </div>
       </section>
 
+      <ListingHelplineBar category={s.type} />
       <Footer
         context={{
           state: stateFor(s),
@@ -352,7 +354,7 @@ export default async function SchoolProfileView({ param, section }: { param: str
 
       {/* Mobile action bar */}
       <div className="fixed inset-x-0 bottom-0 z-50 flex gap-3 border-t border-[#E1E7EE] bg-white/95 p-3 shadow-[0_-8px_24px_rgba(11,42,71,0.08)] backdrop-blur lg:hidden">
-        <a href={`tel:${p.contact.phoneHref}`} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] py-3.5 text-center text-sm font-extrabold text-white vv-btn"><Icon name="phone" className="h-4 w-4" /> Call Now</a>
+        <CategoryCallButton category={s.type} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0A5C91] to-[#0795DC] py-3.5 text-center text-sm font-extrabold text-white vv-btn" label="Call Now" />
         <MobileEnquire />
       </div>
     </main>
