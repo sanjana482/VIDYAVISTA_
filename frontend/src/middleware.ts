@@ -72,13 +72,59 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  // 3. Rewrite /boarding-school-in-<state-or-city> -> /boarding-schools/<place>
+  // 3. Rewrite /boarding-school-in-<place>, /day-school-in-<place>, /play-school-in-<place>
   if (pl.startsWith("/boarding-school-in-") && p.length > "/boarding-school-in-".length) {
     const slugPart = p.slice("/boarding-school-in-".length);
     const url = req.nextUrl.clone();
     url.pathname = `/boarding-schools/${encodeURIComponent(slugPart)}`;
     url.searchParams.set("seoPath", pl);
     return NextResponse.rewrite(url);
+  }
+  if (pl.startsWith("/day-school-in-") && p.length > "/day-school-in-".length) {
+    const slugPart = p.slice("/day-school-in-".length);
+    const url = req.nextUrl.clone();
+    url.pathname = `/day-schools/${encodeURIComponent(slugPart)}`;
+    url.searchParams.set("seoPath", pl);
+    return NextResponse.rewrite(url);
+  }
+  if (pl.startsWith("/play-school-in-") && p.length > "/play-school-in-".length) {
+    const slugPart = p.slice("/play-school-in-".length);
+    const isState = INDIAN_STATE_SLUGS.has(slugPart.toLowerCase());
+    const url = req.nextUrl.clone();
+    url.pathname = "/schools";
+    url.searchParams.set("type", "Play School");
+    url.searchParams.set(isState ? "state" : "city", toTitleWords(slugPart));
+    url.searchParams.set("seoPath", pl);
+    return NextResponse.rewrite(url);
+  }
+
+  // 4. Category-prefixed detail profile URLs -> rewrite to /schools/[id] or /college/[slug]
+  const schoolDetailPrefixes: Array<[string, string]> = [
+    ["/boarding-school/", "boarding-school"],
+    ["/day-school/", "day-school"],
+    ["/play-school/", "play-school"],
+  ];
+  for (const [pre, tag] of schoolDetailPrefixes) {
+    if (pl.startsWith(pre) && p.length > pre.length) {
+      const slugPart = p.slice(pre.length);
+      const url = req.nextUrl.clone();
+      url.pathname = `/schools/${encodeURIComponent(slugPart)}`;
+      url.searchParams.set("fromPrefix", tag);
+      return NextResponse.rewrite(url);
+    }
+  }
+  const collegeDetailPrefixes: Array<[string, string]> = [
+    ["/engineering-college/", "engineering-college"],
+    ["/management-college/", "management-college"],
+  ];
+  for (const [pre, tag] of collegeDetailPrefixes) {
+    if (pl.startsWith(pre) && p.length > pre.length) {
+      const slugPart = p.slice(pre.length);
+      const url = req.nextUrl.clone();
+      url.pathname = `/college/${encodeURIComponent(slugPart)}`;
+      url.searchParams.set("fromPrefix", tag);
+      return NextResponse.rewrite(url);
+    }
   }
 
   // 4. Rewrite /engineering-college-in-<state-or-city> and /management-college-in-<state-or-city>

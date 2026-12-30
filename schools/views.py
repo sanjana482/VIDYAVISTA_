@@ -233,8 +233,28 @@ class SchoolViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path=r'by-slug/(?P<slug>[^/.]+)')
     def by_slug(self, request, slug=None):
-        """GET /api/schools/by-slug/<slug>/ -> one school (this is what the school page uses)."""
-        obj = get_object_or_404(self.get_queryset(), slug=slug)
+        """GET /api/schools/by-slug/<slug>/ -> one school (supports <slug> or <slug>-<city>-<state>)."""
+        qs = self.get_queryset()
+        obj = qs.filter(slug=slug).first()
+        if obj is None:
+            from django.utils.text import slugify as _dj_slugify
+            norm = _dj_slugify(str(slug or '').replace('&', ' and '))
+            parts = [p for p in norm.split('-') if p]
+            for take in (3, 2, 1):
+                if len(parts) >= take:
+                    prefix = '-'.join(parts[:take])
+                    for cand in qs.filter(slug__istartswith=prefix)[:40]:
+                        c_slug = _dj_slugify((cand.slug or '').replace('&', ' and '))
+                        if c_slug and (norm == c_slug or norm.startswith(f'{c_slug}-')):
+                            st_slug = _dj_slugify((cand.state or '').replace('&', ' and '))
+                            if not st_slug or norm.endswith(f'-{st_slug}'):
+                                obj = cand
+                                break
+                    if obj is not None:
+                        break
+        if obj is None:
+            from django.http import Http404
+            raise Http404('School not found')
         if request.query_params.get('track') == '1':
             School.objects.filter(pk=obj.pk).update(views=F('views') + 1)
             obj.refresh_from_db(fields=['views', 'manual_views_boost'])

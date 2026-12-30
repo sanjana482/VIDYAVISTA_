@@ -1,4 +1,5 @@
 import { API_URL } from "./api";
+import { buildCollegeDetailPath } from "./urlHelpers";
 
 export type HigherEdSection = "engineering" | "management";
 
@@ -142,8 +143,8 @@ export type CollegeFacets = {
   exams: Array<{ name: string; count: number }>;
 };
 
-export function collegePath(c: Pick<CollegeListItem, "slug" | "id">): string {
-  return `/college/${c.slug || c.id}`;
+export function collegePath(c: Pick<CollegeListItem, "slug" | "id" | "name" | "city" | "state" | "sections">): string {
+  return buildCollegeDetailPath(c);
 }
 
 export function formatInrCompact(amount?: number | null): string {

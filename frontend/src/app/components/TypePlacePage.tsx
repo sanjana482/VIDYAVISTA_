@@ -31,13 +31,19 @@ import { getLegacyVidyaVistaSeo } from "../data/legacyVidyaVistaSeo";
 
 export type TypeKey = "Day School" | "Boarding School" | "Play School";
 
-async function load(typeKey: TypeKey, slug: string) {
+async function load(typeKey: TypeKey, slug: string, boardFilter?: string) {
   const schools = await fetchAllSchools();
   const place = resolvePlace(slug, schools);
   if (!place) return null;
-  const list = schools.filter(
-    (s) => s.type === typeKey && (place.kind === "city" ? s.city === place.name : stateFor(s) === place.name)
-  );
+  const boardNorm = (boardFilter || "").trim().toLowerCase();
+  const list = schools.filter((s) => {
+    if (s.type !== typeKey) return false;
+    if (!(place.kind === "city" ? s.city === place.name : stateFor(s) === place.name)) return false;
+    if (boardNorm && (s.board || "").toLowerCase() !== boardNorm && (BOARD_LABEL[s.board] || "").toLowerCase() !== boardNorm) {
+      return false;
+    }
+    return true;
+  });
   const path = typePath(typeKey, place.name).replace(/^\//, "");
   const [content, curated, listingSeo, siteCms] = await Promise.all([
     fetchLocationContent(place.kind, place.name).catch(() => null),
@@ -61,17 +67,25 @@ const placeVars = (place: { kind: "state" | "city"; name: string }, P: string, c
   location: P, count, ...(place.kind === "city" ? { city: P } : { state: P }),
 });
 
-export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise<Metadata> {
-  const data = await load(typeKey, slug);
+export async function typePlaceMetadata(
+  typeKey: TypeKey,
+  slug: string,
+  searchParams?: { board?: string; seoPath?: string }
+): Promise<Metadata> {
+  const data = await load(typeKey, slug, searchParams?.board);
   if (!data) return { title: "Page not found", robots: { index: false } };
   const P = pretty(data.place.name);
   const seo = resolveListing(data.listingSeo, typeKey, placeVars(data.place, P, data.list.length));
-  if (!data.list.length) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
+  const lookupSeoPath =
+    searchParams?.seoPath ||
+    (typeKey === "Boarding School"
+      ? searchParams?.board
+        ? `/${searchParams.board.toLowerCase().replace(/\s+/g, "-")}/boarding-school-in-${slug}`
+        : `/boarding-school-in-${slug}`
+      : "");
+  const legacy = lookupSeoPath ? getLegacyVidyaVistaSeo(lookupSeoPath) : null;
+  if (!data.list.length && !legacy) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
   const f = facts(typeKey, P, data.list);
-  const legacy =
-    typeKey === "Boarding School"
-      ? getLegacyVidyaVistaSeo(`/boarding-school-in-${slug}`)
-      : null;
   const title =
     legacy?.title ||
     seo.manual.metaTitle ||
@@ -110,8 +124,16 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
   };
 }
 
-export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKey; slug: string }) {
-  const data = await load(typeKey, slug);
+export default async function TypePlacePage({
+  typeKey,
+  slug,
+  searchParams,
+}: {
+  typeKey: TypeKey;
+  slug: string;
+  searchParams?: { board?: string; seoPath?: string };
+}) {
+  const data = await load(typeKey, slug, searchParams?.board);
   if (!data) notFound();
   const { schools, place, list, content, curated, listingSeo, siteCms } = data;
   const siteSettings = resolveSiteSettings(siteCms);
@@ -220,12 +242,16 @@ export default async function TypePlacePage({ typeKey, slug }: { typeKey: TypeKe
       <Suspense fallback={null}>
         <SchoolsHero
           schools={schools}
-          initial={{ type: typeKey, [kindKey]: place.name }}
+          initial={{ type: typeKey, [kindKey]: place.name, ...(searchParams?.board ? { board: searchParams.board } : {}) }}
           heading={pageTitle}
           initialContent={content}
           initialDescription={heroDescription}
         />
-        <SchoolListing schools={orderedSchools} initial={{ type: typeKey, [kindKey]: place.name }} showReviews={false} />
+        <SchoolListing
+          schools={orderedSchools}
+          initial={{ type: typeKey, [kindKey]: place.name, ...(searchParams?.board ? { board: searchParams.board } : {}) }}
+          showReviews={false}
+        />
       </Suspense>
 
       {list.length === 0 && (

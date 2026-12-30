@@ -18,13 +18,13 @@ export function listingHref(p: ListingFilters) {
   return q ? `/schools?${q}` : "/schools";
 }
 
-/** Clean, Google-friendly URLs: /day-schools/pune, /boarding-schools/maharashtra, /play-schools/mumbai */
+/** Clean, Google-friendly URLs: /day-school-in-pune, /boarding-school-in-maharashtra */
 export const TYPE_PATH: Record<string, string> = {
-  "Day School": "day-schools",
-  "Boarding School": "boarding-schools",
-  "Play School": "play-schools",
+  "Day School": "day-school-in",
+  "Boarding School": "boarding-school-in",
+  "Play School": "play-school-in",
 };
-export const typePath = (type: string, place: string) => `/${TYPE_PATH[type] ?? "day-schools"}/${slugify(place)}`;
+export const typePath = (type: string, place: string) => `/${TYPE_PATH[type] ?? "day-school-in"}-${slugify(place)}`;
 
 /** "Day School" -> "Day Schools" (used in headings) */
 export const typePlural = (t: string) => (t ? `${t}s` : "Schools");

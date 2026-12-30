@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import CollegeProfileClient from "../../components/CollegeProfileClient";
-import { fetchCollegeBySlug } from "../../lib/collegesApi";
+import { collegePath, fetchCollegeBySlug } from "../../lib/collegesApi";
 import { buildCollegeFaqs } from "../../lib/collegeFaqs";
+import { buildDetailSlug, getCollegeCategoryPrefix } from "../../lib/urlHelpers";
 import { abs, jsonLd } from "../../lib/seo";
 
 type Props = {
   params: { slug: string };
+  searchParams?: { fromPrefix?: string };
 };
 
 export const dynamic = "force-dynamic";
@@ -26,11 +28,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: `/college/${college.slug}` },
+    alternates: { canonical: collegePath(college) },
     openGraph: {
       title,
       description,
-      url: `/college/${college.slug}`,
+      url: collegePath(college),
       type: "website",
       ...(college.cover_image_url || college.logo_url
         ? { images: [{ url: college.cover_image_url || college.logo_url || "", alt: college.name }] }
@@ -39,9 +41,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function CollegeProfilePage({ params }: Props) {
+export default async function CollegeProfilePage({ params, searchParams }: Props) {
   const college = await fetchCollegeBySlug(params.slug);
   if (!college) notFound();
+  const expectedPrefix = getCollegeCategoryPrefix(college.sections);
+  const expectedSlug = buildDetailSlug(college);
+  if (searchParams?.fromPrefix !== expectedPrefix || params.slug !== expectedSlug) {
+    permanentRedirect(collegePath(college));
+  }
   const primarySec = (college.sections || [])[0] === "management" ? "Management" : "Engineering";
   const faqs = buildCollegeFaqs(college);
   const loc = [college.city, college.state].filter(Boolean).join(", ");
@@ -49,7 +56,7 @@ export default async function CollegeProfilePage({ params }: Props) {
     college.short_description ||
     college.description ||
     `Explore ${college.name}${loc ? ` in ${loc}` : ""}: courses, annual fees, cutoffs, placements and admission process.`;
-  const pageUrl = abs(`/college/${college.slug}`);
+  const pageUrl = abs(collegePath(college));
   const ratingVal = Number(college.effective_rating || 0);
   const reviewCnt = Number(college.effective_reviews_count || 0);
 

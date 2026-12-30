@@ -240,7 +240,26 @@ class CollegeDetailView(APIView):
         if ident.isdigit():
             college = get_object_or_404(qs, pk=int(ident))
         else:
-            college = get_object_or_404(qs, slug=ident)
+            college = qs.filter(slug=ident).first()
+            if college is None:
+                from django.utils.text import slugify as _dj_slugify
+                norm = _dj_slugify(str(ident or '').replace('&', ' and '))
+                parts = [p for p in norm.split('-') if p]
+                for take in (3, 2, 1):
+                    if len(parts) >= take:
+                        prefix = '-'.join(parts[:take])
+                        for cand in qs.filter(slug__istartswith=prefix)[:40]:
+                            c_slug = _dj_slugify((cand.slug or '').replace('&', ' and '))
+                            if c_slug and (norm == c_slug or norm.startswith(f'{c_slug}-')):
+                                st_slug = _dj_slugify((cand.state or '').replace('&', ' and '))
+                                if not st_slug or norm.endswith(f'-{st_slug}'):
+                                    college = cand
+                                    break
+                        if college is not None:
+                            break
+            if college is None:
+                from django.http import Http404
+                raise Http404('College not found')
         data = CollegeDetailSerializer(college, context={"request": request}).data
         sec = (college.sections or ["engineering"])[0]
         similar_qs = (

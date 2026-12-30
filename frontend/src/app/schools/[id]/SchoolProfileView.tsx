@@ -25,6 +25,7 @@ import {
   abs, idFromParam, jsonLd, schoolPath, schoolSectionPath, schoolSlug, cityPath, statePath,
   SECTION_LABEL, type Section,
 } from "../../lib/seo";
+import { getSchoolCategoryPrefix } from "../../lib/urlHelpers";
 import { classList, feeRange, feeSlabs, getProfile, lakh, rupee } from "../../data/profile";
 import SchoolPreferenceSaver from "../../components/profile/SchoolPreferenceSaver";
 import { fullInstitutionName } from "../../lib/editorialPlaceholders";
@@ -105,11 +106,22 @@ function Section({ id, children }: { id: string; children: React.ReactNode }) {
   );
 }
 
-export default async function SchoolProfileView({ param, section }: { param: string; section?: Section }) {
+export default async function SchoolProfileView({
+  param,
+  section,
+  fromPrefix,
+}: {
+  param: string;
+  section?: Section;
+  fromPrefix?: string;
+}) {
   const s = (await findSchool(param, false)) as SchoolWithViews | undefined;
   if (!s) notFound();
-  // one URL per page: /schools/9/fees -> /schools/<slug>-9/fees (permanent redirect)
-  if (param !== schoolSlug(s)) permanentRedirect(schoolSectionPath(s, section));
+  const expectedPrefix = getSchoolCategoryPrefix(s.type);
+  // one URL per page: /schools/9 -> /boarding-school/<slug>-<city>-<state> (permanent redirect)
+  if (fromPrefix !== expectedPrefix || param !== schoolSlug(s)) {
+    permanentRedirect(schoolSectionPath(s, section));
+  }
 
   const show: Section | "about" = section ?? "about";
   const basePath = schoolPath(s);

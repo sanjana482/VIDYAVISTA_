@@ -1,20 +1,19 @@
 import TypePlacePage, { typePlaceMetadata } from "../../components/TypePlacePage";
 import FacetPage, { facetMetadata } from "../../components/FacetPage";
 
-type Props = { params: { place: string } };
+type Props = {
+  params: { place: string };
+  searchParams?: { board?: string; seoPath?: string };
+};
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 300;
 
-// /boarding-schools/india = "Best Boarding Schools in India" (hub with every category).
-// Any other value is a state or a city, handled by the same page as before.
-export const generateMetadata = ({ params }: Props) =>
+export const generateMetadata = ({ params, searchParams }: Props) =>
   params.place === "india"
     ? facetMetadata({ typeKey: "Boarding School", placeSlug: "india" })
-    : typePlaceMetadata("Boarding School", params.place);
+    : typePlaceMetadata("Boarding School", params.place, searchParams);
 
-export default function Page({ params }: Props) {
+export default function Page({ params, searchParams }: Props) {
   if (params.place === "india") return <FacetPage typeKey="Boarding School" placeSlug="india" />;
-  return <TypePlacePage typeKey="Boarding School" slug={params.place} />;
+  return <TypePlacePage typeKey="Boarding School" slug={params.place} searchParams={searchParams} />;
 }
-

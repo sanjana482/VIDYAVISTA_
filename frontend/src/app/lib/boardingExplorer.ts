@@ -99,12 +99,12 @@ export function schoolsListingHref(
   scope: ExplorerScope,
   locationName?: string
 ): string {
+  if (locationName && locationName.trim()) {
+    return `/${board.slug}/boarding-school-in-${slugifyPlace(locationName)}`;
+  }
   const qs = new URLSearchParams();
   qs.set("type", "Boarding School");
   qs.set("board", board.apiBoard);
-  if (locationName && locationName.trim()) {
-    qs.set(scope === "state" ? "state" : "city", locationName.trim());
-  }
   return `/schools?${qs.toString()}`;
 }
 
