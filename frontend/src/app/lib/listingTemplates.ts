@@ -31,7 +31,7 @@ const TYPE_WORD: Record<TypeKey, string> = {
 export async function fetchListingSeo(path: string): Promise<ListingSeoPayload> {
   try {
     const url = path.startsWith("/") ? path : `/${path}`;
-    const res = await fetch(`${API_URL}/listing-seo/?url=${encodeURIComponent(url)}`, { cache: "no-store" });
+    const res = await fetch(`${API_URL}/listing-seo/?url=${encodeURIComponent(url)}`, { next: { revalidate: 120 } });
     if (!res.ok) return null;
     const j = await res.json();
     return j?.ok ? (j as ListingSeoPayload) : null;

@@ -57,7 +57,7 @@ export function resolveContent(loc: ActiveLocation, content: LocationContent | n
 
 export const fillPhotos = (photos: string[]) => [...photos, ...DEFAULT_PHOTOS.filter((p) => !photos.includes(p))].slice(0, 3);
 
-const CACHE_CONFIG: RequestInit = { cache: "no-store" };
+const CACHE_CONFIG: RequestInit = { next: { revalidate: 120 } };
 
 export async function fetchLocationContent(kind: LocationKind, name: string): Promise<LocationContent | null> {
   try {

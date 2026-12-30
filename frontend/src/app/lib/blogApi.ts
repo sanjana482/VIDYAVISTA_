@@ -26,7 +26,7 @@ export type BlogPost = BlogCardData & {
 };
 
 async function get(path: string) {
-  return fetch(`${API_URL}${path}`, { cache: "no-store" });
+  return fetch(`${API_URL}${path}`, { next: { revalidate: 120 } });
 }
 
 export async function fetchPosts(limit?: number): Promise<{ posts: BlogCardData[]; categories: string[] }> {

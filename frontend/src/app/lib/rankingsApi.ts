@@ -68,7 +68,7 @@ export type CuratedRankingPageSummary = {
   updated_at: string;
 };
 
-const CACHE_CONFIG: RequestInit = { cache: "no-store" };
+const CACHE_CONFIG: RequestInit = { next: { revalidate: 120 } };
 
 export async function fetchCuratedRankingDetail(slug: string): Promise<CuratedRankingPageDetail | null> {
   try {
