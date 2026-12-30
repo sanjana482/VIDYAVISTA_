@@ -160,7 +160,7 @@ export async function fetchAllSchoolsSafe(): Promise<School[]> {
 
 /** one school by its numeric id (old links like /schools/9) */
 export async function fetchSchool(id: number, track = false): Promise<School | undefined> {
-  const res = await get(`/schools/${id}/${track ? "?track=1" : ""}`, 0);
+  const res = await get(`/schools/${id}/${track ? "?track=1" : ""}`, track ? 0 : 120);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`School API failed (${res.status})`);
   return mapSchool((await res.json()).data);
@@ -168,7 +168,7 @@ export async function fetchSchool(id: number, track = false): Promise<School | u
 
 /** one school by its slug: a single request, this is what the school page uses */
 export async function fetchSchoolBySlug(slug: string, track = false): Promise<School | undefined> {
-  const res = await get(`/schools/by-slug/${encodeURIComponent(slug)}/${track ? "?track=1" : ""}`, 0);
+  const res = await get(`/schools/by-slug/${encodeURIComponent(slug)}/${track ? "?track=1" : ""}`, track ? 0 : 120);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`School API failed (${res.status})`);
   return mapSchool((await res.json()).data);
