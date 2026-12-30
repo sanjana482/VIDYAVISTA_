@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { OPEN_PICKER_EVENT, STATE_LIST, CITY_LIST } from "../lib/places";
+import { OPEN_PICKER_EVENT } from "../lib/places";
 import { useLocationIndex } from "../lib/useActiveLocation";
 import { fetchCollegeFacets } from "../lib/collegesApi";
 import { readPreference, savePreference, toHeroType } from "../lib/preferences";
 import { typePath } from "../lib/links";
+import { slugify } from "../lib/seo";
 import Icon from "./Icon";
 
 const TYPES = [
@@ -97,21 +98,16 @@ export default function LocationPicker() {
   const all = useMemo(() => {
     if (t.type === "Engineering" || t.type === "Management") {
       const liveStates = t.type === "Engineering" ? collegeStates.engineering : collegeStates.management;
-      if (liveStates.length > 0) {
-        return liveStates
-          .filter((r) => r.count > 0 && r.name && r.name !== "Other")
-          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-          .map((r) => ({ name: r.name, state: "", count: r.count }));
-      }
-      return STATE_LIST.map((name) => ({ name, state: "", count: 0 }));
+      return liveStates
+        .filter((r) => r.count > 0 && r.name && r.name !== "Other")
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .map((r) => ({ name: r.name, state: "", count: r.count }));
     }
-    if (!index.length) {
-      return (t.by === "state" ? STATE_LIST : CITY_LIST).map((name) => ({ name, state: "", count: 0 }));
-    }
+    if (!index.length) return [];
     const rows =
       t.by === "state"
         ? index.map((s) => ({ name: s.state, state: "", count: s.types[t.type] ?? 0 }))
-        : index.flatMap((s) => s.cities.map((c) => ({ name: c.name, state: s.state, count: c.types[t.type] ?? 0 })));
+        : index.flatMap((s) => s.cities.map((c) => ({ name: c.name, state: s.state, count: c.types?.[t.type] ?? 0 })));
     return rows
       .filter((r) => r.count > 0 && r.name && r.name !== "Other")
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -135,9 +131,13 @@ export default function LocationPicker() {
     savePreference({ type: toHeroType(t.type), location: place });
     setOpen(false);
     if (t.type === "Engineering" || t.type === "Management") {
-      const qs = new URLSearchParams({ type: t.type, state: place });
-      if (pendingQ) qs.set("q", pendingQ);
-      router.push(`/schools?${qs.toString()}`);
+      if (pendingQ) {
+        const qs = new URLSearchParams({ type: t.type, state: place, q: pendingQ });
+        router.push(`/schools?${qs.toString()}`);
+        return;
+      }
+      const prefix = t.type === "Engineering" ? "engineering-college-in" : "management-college-in";
+      router.push(`/${prefix}-${slugify(place)}`);
       return;
     }
     if (pendingQ) {

@@ -13,7 +13,7 @@ let rawUrl = (
 if (isBrowserNonLocal) {
   if (/localhost|127\.0\.0\.1/i.test(rawUrl)) {
     rawUrl = "https://vv-backend-xcpp.onrender.com/api";
-  } else if (rawUrl.startsWith("http://")) {
+  } else if (window.location.protocol === "https:" && rawUrl.startsWith("http://")) {
     rawUrl = rawUrl.replace(/^http:\/\//i, "https://");
   }
 }
