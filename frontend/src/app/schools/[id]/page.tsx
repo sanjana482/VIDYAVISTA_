@@ -6,11 +6,7 @@ type Props = {
   searchParams?: { fromPrefix?: string };
 };
 
-export const revalidate = 120;
-
-export async function generateStaticParams() {
-  return [];
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return schoolMetadata(params.id);
