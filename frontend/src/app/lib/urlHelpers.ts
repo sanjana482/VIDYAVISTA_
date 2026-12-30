@@ -25,16 +25,32 @@ export function buildDetailSlug(inst: DetailSlugInput): string {
   const citySlug = slugifyUrlPart(inst.city);
   const stateSlug = slugifyUrlPart(inst.state);
 
-  let finalSlug = baseSlug;
-  if (
-    citySlug &&
-    finalSlug !== citySlug &&
-    !finalSlug.endsWith(`-${citySlug}`) &&
-    !(stateSlug && finalSlug.endsWith(`-${citySlug}-${stateSlug}`))
-  ) {
+  // Strip any existing trailing city/state repetitions so they are never duplicated
+  let clean = baseSlug;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    if (citySlug && stateSlug && clean.endsWith(`-${citySlug}-${stateSlug}`)) {
+      clean = clean.slice(0, -(citySlug.length + stateSlug.length + 2));
+      changed = true;
+    } else if (stateSlug && clean.endsWith(`-${stateSlug}`)) {
+      clean = clean.slice(0, -(stateSlug.length + 1));
+      changed = true;
+    } else if (citySlug && clean.endsWith(`-${citySlug}`)) {
+      clean = clean.slice(0, -(citySlug.length + 1));
+      changed = true;
+    }
+  }
+  if (!clean) clean = baseSlug;
+
+  const hasCity = citySlug && (clean === citySlug || clean.endsWith(`-${citySlug}`) || clean.includes(`-${citySlug}-`));
+  const hasState = stateSlug && (clean === stateSlug || clean.endsWith(`-${stateSlug}`) || clean.includes(`-${stateSlug}-`));
+
+  let finalSlug = clean;
+  if (citySlug && !hasCity) {
     finalSlug = `${finalSlug}-${citySlug}`;
   }
-  if (stateSlug && finalSlug !== stateSlug && !finalSlug.endsWith(`-${stateSlug}`)) {
+  if (stateSlug && !hasState) {
     finalSlug = `${finalSlug}-${stateSlug}`;
   }
   return finalSlug;
