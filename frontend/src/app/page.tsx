@@ -19,7 +19,7 @@ import HomeEditorialSection from "./components/HomeEditorialSection";
 import FAQ from "./components/FAQ";
 import Footer from "./components/Footer";
 import Reveal from "./components/Reveal";
-import { jsonLd } from "./lib/seo";
+import { abs, jsonLd, schoolPath } from "./lib/seo";
 import { homeFaqs } from "./data/faqs";
 import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
 import { fetchPosts } from "./lib/blogApi";
@@ -119,6 +119,29 @@ export default async function Home() {
             },
             {
               "@context": "https://schema.org",
+              "@type": "CollectionPage",
+              "@id": abs("/#webpage"),
+              url: abs("/"),
+              name: DEFAULT_HOME_TITLE,
+              description: DEFAULT_HOME_DESC,
+              inLanguage: "en-IN",
+              isPartOf: { "@id": abs("/#website") },
+              about: [
+                { "@type": "Thing", name: "Boarding Schools in India" },
+                { "@type": "Thing", name: "Day Schools in India" },
+                { "@type": "Thing", name: "Engineering Colleges in India" },
+                { "@type": "Thing", name: "Management Colleges in India" },
+              ],
+            },
+            {
+              "@context": "https://schema.org",
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
+              ],
+            },
+            {
+              "@context": "https://schema.org",
               "@type": "ItemList",
               name: "Featured Schools in India on VidyaVista",
               numberOfItems: Math.min(schools.length, 12),
@@ -126,7 +149,7 @@ export default async function Home() {
                 "@type": "ListItem",
                 position: idx + 1,
                 name: s.name,
-                url: `https://www.vidyavista.com/schools/${s.slug || s.id}`,
+                url: abs(schoolPath(s)),
               })),
             },
             {

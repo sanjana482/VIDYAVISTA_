@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import FooterLocationLinks, { type FooterContext } from "./FooterLocationLinks";
+import type { FooterContext } from "./FooterLocationLinks";
 import Icon from "./Icon";
 import { openCounsellorModal } from "../lib/counsellor";
 import { API_URL } from "../lib/api";
@@ -11,9 +11,24 @@ import { sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { getUiLabel } from "../lib/siteSettings";
 import { getCategoryHelpline, type EditorialCategory } from "../lib/editorialPlaceholders";
+import { slugify } from "../lib/seo";
 
 import BoardingExplorerFooterSection from "./BoardingExplorerFooterSection";
 type BrowseTab = "region" | "board" | "popular";
+
+const REGION_STATES: Record<string, string[]> = {
+  "North India": ["Delhi", "Uttar Pradesh", "Uttarakhand", "Haryana", "Punjab", "Rajasthan", "Himachal Pradesh"],
+  "South India": ["Karnataka", "Tamil Nadu", "Telangana", "Kerala", "Andhra Pradesh"],
+  "West India": ["Maharashtra", "Gujarat", "Goa", "Madhya Pradesh"],
+  "East India": ["West Bengal", "Odisha", "Bihar", "Jharkhand", "Assam"],
+};
+
+const REGION_CATEGORY_LINKS = [
+  { label: "Boarding Schools", prefix: "/boarding-school-in-", icon: "school" },
+  { label: "Day Schools", prefix: "/day-school-in-", icon: "home" },
+  { label: "Engineering Colleges", prefix: "/engineering-college-in-", icon: "graduation" },
+  { label: "Management Colleges", prefix: "/management-college-in-", icon: "briefcase" },
+];
 
 const regions = [
   {
@@ -178,6 +193,7 @@ export default function Footer({
   const [activeTab, setActiveTab] = useState<BrowseTab>("region");
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const [boardCity, setBoardCity] = useState<string | null>(null);
+  const [regionPick, setRegionPick] = useState<{ region: string; place: string; kind: "State" | "City" } | null>(null);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [supportEmail, setSupportEmail] = useState(footerConfig?.email || "hello@vidyavista.in");
@@ -465,9 +481,6 @@ export default function Footer({
           )}
         </div>
 
-        {/* Links for the selected state / city / school */}
-        <FooterLocationLinks context={context} />
-
         {/* Browse schools */}
         <div className="border-b border-white/10 py-10">
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
@@ -484,7 +497,7 @@ export default function Footer({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => { setActiveTab(tab.id as BrowseTab); setOpenBoard(null); setBoardCity(null); }}
+                  onClick={() => { setActiveTab(tab.id as BrowseTab); setOpenBoard(null); setBoardCity(null); setRegionPick(null); }}
                   className={`rounded-full border px-5 py-3 text-sm font-bold transition ${
                     activeTab === tab.id
                       ? "border-[#FF6B9A] bg-[#FF6B9A] text-[#0B2A47]"
@@ -511,49 +524,101 @@ export default function Footer({
                 }}
               />
             ))}
-            {activeTab !== "board" && browseItems.map((item) => (
-              <div
-                key={item.name}
-                className="rounded-2xl border border-white/10 bg-white/[0.055] p-5 transition hover:border-white/20 hover:bg-white/[0.08]"
-              >
-                <h4 className="font-extrabold text-white">{item.name}</h4>
+            {activeTab !== "board" && browseItems.map((item) => {
+              const regionStates = REGION_STATES[item.name] || [];
+              const isPickedHere = regionPick?.region === item.name;
+              const pickedSlug = isPickedHere ? slugify(regionPick.place === "Delhi NCR" ? "Delhi" : regionPick.place) : "";
+              return (
+                <div
+                  key={item.name}
+                  className="rounded-2xl border border-white/10 bg-white/[0.055] p-5 transition hover:border-white/20 hover:bg-white/[0.08]"
+                >
+                  <h4 className="font-extrabold text-white">{item.name}</h4>
 
-                {activeTab === "region" && (
-                  <>
-                    <p className="mb-3 mt-5 text-xs font-extrabold uppercase tracking-wider text-[#FF6B9A]">
-                      School types
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {(("types" in item ? item.types : []) as string[]).map((type: string) => (
+                  {activeTab === "region" && (
+                    <>
+                      <p className="mb-3 mt-5 text-xs font-extrabold uppercase tracking-wider text-[#FF6B9A]">
+                        States
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {regionStates.map((st) => {
+                          const active = isPickedHere && regionPick?.place === st;
+                          return (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => setRegionPick(active ? null : { region: item.name, place: st, kind: "State" })}
+                              className={`rounded-full px-3 py-2 text-xs transition ${
+                                active
+                                  ? "bg-[#FF6B9A] font-bold text-[#0B2A47]"
+                                  : "bg-white/[0.07] text-[#DEE4EA] hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
+                              }`}
+                            >
+                              {st}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  <p className="mb-3 mt-5 text-xs font-extrabold uppercase tracking-wider text-[#FF6B9A]">
+                    {activeTab === "region" ? "Popular cities" : "Explore"}
+                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    {item.cities.map((city) =>
+                      activeTab === "region" ? (
+                        <button
+                          key={city}
+                          type="button"
+                          onClick={() => {
+                            const active = isPickedHere && regionPick?.place === city;
+                            setRegionPick(active ? null : { region: item.name, place: city, kind: "City" });
+                          }}
+                          className={`rounded-full px-3 py-2 text-xs transition ${
+                            isPickedHere && regionPick?.place === city
+                              ? "bg-[#FF6B9A] font-bold text-[#0B2A47]"
+                              : "bg-white/[0.07] text-[#DEE4EA] hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
+                          }`}
+                        >
+                          {city}
+                        </button>
+                      ) : (
                         <Link
-                          key={type}
-                          href={schoolsHref({ type: TYPE_BY_LABEL[type] })}
+                          key={city}
+                          href={schoolsHref({ type: TYPE_BY_LABEL[city] })}
                           className="rounded-full bg-white/[0.07] px-3 py-2 text-xs text-[#DEE4EA] transition hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
                         >
-                          {type}
+                          {city}
                         </Link>
-                      ))}
+                      )
+                    )}
+                  </div>
+
+                  {activeTab === "region" && isPickedHere && regionPick && (
+                    <div className="vv-pop mt-5 rounded-xl border border-[#FF6B9A]/40 bg-[#071f36] p-4">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF6B9A]">
+                        {regionPick.kind} · {regionPick.place}
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-white">Choose category</p>
+                      <div className="mt-3 space-y-2">
+                        {REGION_CATEGORY_LINKS.map((cat) => (
+                          <Link
+                            key={cat.label}
+                            href={`${cat.prefix}${pickedSlug}`}
+                            className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.07] px-3 py-2 text-xs font-semibold text-[#DEE4EA] transition hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
+                          >
+                            <span>{cat.label} in {regionPick.place}</span>
+                            <span aria-hidden>→</span>
+                          </Link>
+                        ))}
+                      </div>
                     </div>
-                  </>
-                )}
-
-                <p className="mb-3 mt-5 text-xs font-extrabold uppercase tracking-wider text-[#FF6B9A]">
-                  {activeTab === "region" ? "Popular cities" : "Explore"}
-                </p>
-
-                <div className="flex flex-wrap gap-2">
-                  {item.cities.map((city) => (
-                    <Link
-                      key={city}
-                      href={activeTab === "popular" ? schoolsHref({ type: TYPE_BY_LABEL[city] }) : schoolsHref(placeParams(city))}
-                      className="rounded-full bg-white/[0.07] px-3 py-2 text-xs text-[#DEE4EA] transition hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
-                    >
-                      {city}
-                    </Link>
-                  ))}
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

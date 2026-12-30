@@ -93,12 +93,26 @@ export async function generateMetadata(): Promise<Metadata> {
 const siteSchema = [
   {
     "@context": "https://schema.org",
-    "@type": "Organization",
+    "@type": ["Organization", "EducationalOrganization"],
     "@id": abs("/#organization"),
     name: SITE_NAME,
     url: SITE_URL,
-    logo: abs("/logo.png"),
-    // sameAs: ["https://www.facebook.com/...", "https://www.instagram.com/..."],
+    logo: {
+      "@type": "ImageObject",
+      url: abs("/logo.png"),
+    },
+    description:
+      "VidyaVista is India's verified directory to compare Day Schools, Boarding Schools, Engineering Colleges, and Management Institutes by fees, boards, cutoffs, facilities, and parent reviews.",
+    areaServed: { "@type": "Country", name: "India" },
+    contactPoint: [
+      {
+        "@type": "ContactPoint",
+        telephone: "+91-88289-12891",
+        contactType: "admissions",
+        areaServed: "IN",
+        availableLanguage: ["English", "Hindi"],
+      },
+    ],
   },
   {
     "@context": "https://schema.org",
@@ -113,6 +127,20 @@ const siteSchema = [
       target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/schools?q={search_term_string}` },
       "query-input": "required name=search_term_string",
     },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "@id": abs("/#navigation"),
+    name: "VidyaVista Main Navigation",
+    itemListElement: [
+      { "@type": "SiteNavigationElement", position: 1, name: "Boarding Schools in India", url: abs("/boarding-schools/india") },
+      { "@type": "SiteNavigationElement", position: 2, name: "Day Schools in India", url: abs("/schools?type=Day+School") },
+      { "@type": "SiteNavigationElement", position: 3, name: "Engineering Colleges in India", url: abs("/schools?type=Engineering") },
+      { "@type": "SiteNavigationElement", position: 4, name: "Management Colleges in India", url: abs("/schools?type=Management") },
+      { "@type": "SiteNavigationElement", position: 5, name: "Compare Schools", url: abs("/compare") },
+      { "@type": "SiteNavigationElement", position: 6, name: "Admission Blog & Guides", url: abs("/blog") },
+    ],
   },
 ];
 
