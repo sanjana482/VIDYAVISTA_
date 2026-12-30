@@ -24,6 +24,12 @@ export const TYPE_PATH: Record<string, string> = {
   "Boarding School": "boarding-school-in",
   "Play School": "play-school-in",
 };
+/** Next.js App Router directory names for facet/hub routes */
+export const TYPE_ROUTE_DIR: Record<string, string> = {
+  "Day School": "day-schools",
+  "Boarding School": "boarding-schools",
+  "Play School": "play-schools",
+};
 export const typePath = (type: string, place: string) => `/${TYPE_PATH[type] ?? "day-school-in"}-${slugify(place)}`;
 
 /** "Day School" -> "Day Schools" (used in headings) */

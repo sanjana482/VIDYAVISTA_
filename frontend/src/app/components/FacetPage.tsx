@@ -194,7 +194,9 @@ export default async function FacetPage(args: Args) {
               <span>{typePlural(args.typeKey)}</span>
             )}
           </nav>
-          <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">{seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`}</h1>
+          <h1 className="vv-display mt-4 max-w-4xl text-3xl font-extrabold leading-[1.08] text-[#0B2A47] sm:text-5xl">
+            {fx ? (seo.manual.h1 || `Best ${heading} 2027-28`) : (seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`)}
+          </h1>
           <div className="mt-4 max-w-3xl">
             <ClampedText text={heroDescription} lines={3} className="text-base leading-7 text-[#41566B] sm:text-lg" />
           </div>

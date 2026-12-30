@@ -3,7 +3,7 @@
 // so the numbers always agree and every row is a real, crawlable link.
 import { BOARDS, BOARD_LABEL, GENDERS, stateFor, type School } from "../data/schools";
 import { FEE_BANDS, GENDER_LABEL, countBy, type FinderState } from "./finder";
-import { TYPE_PATH, typePlural, listingHref } from "./links";
+import { TYPE_ROUTE_DIR, typePath, typePlural, listingHref } from "./links";
 import { pretty } from "./places";
 import { slugify } from "./seo";
 
@@ -24,7 +24,7 @@ export const BOARD_NOTE: Record<string, string> = {
   NIOS: "National Institute of Open Schooling",
 };
 
-export const scopeBase = (s: Scope) => `/${TYPE_PATH[s.type]}/${s.place ? slugify(s.place.name) : "india"}`;
+export const scopeBase = (s: Scope) => `/${TYPE_ROUTE_DIR[s.type]}/${s.place ? slugify(s.place.name) : "india"}`;
 export const whereText = (s: Scope) => (s.place ? `in ${pretty(s.place.name)}` : "in India");
 export const scopeHeading = (s: Scope) => `${typePlural(s.type)} ${whereText(s)}`;
 
@@ -67,13 +67,13 @@ export function sectionsFor(schools: School[], scope: Scope): Section[] {
 
   // India-wide boarding: regions (states), then cities
   if (!scope.place) {
-    const regions = countBy(pool, (s) => stateFor(s)).map((o) => ({ key: o.value, label: o.value, count: o.count, href: `/${TYPE_PATH[scope.type]}/${slugify(o.value)}` }));
+    const regions = countBy(pool, (s) => stateFor(s)).map((o) => ({ key: o.value, label: o.value, count: o.count, href: typePath(scope.type, o.value) }));
     if (regions.length) out.push({ id: "region", title: `${head} by state or region`, intro: "Pick a state to see its boarding schools.", rows: regions });
   }
   if (!scope.place || scope.place.kind === "state") {
     const cities = countBy(pool, (s) => s.city).map((o) => ({
       key: o.value, label: pretty(o.value), sub: scope.place ? undefined : stateFor(pool.find((s) => s.city === o.value) as School) || undefined,
-      count: o.count, href: `/${TYPE_PATH[scope.type]}/${slugify(o.value)}`,
+      count: o.count, href: typePath(scope.type, o.value),
     }));
     if (cities.length) out.push({ id: "city", title: `${head} by city`, intro: "Schools grouped by the city they are in.", rows: cities });
   }
@@ -136,10 +136,10 @@ export function finderTarget(f: FinderState): string {
   if (!f.type) return "/";
   const type = f.type as TypeKey;
   const place = f.city || f.state;
-  const base = `/${TYPE_PATH[type]}/${place ? slugify(place) : "india"}`;
+  const base = `/${TYPE_ROUTE_DIR[type]}/${place ? slugify(place) : "india"}`;
   const extras = [f.board && "board", f.gender && "gender", f.fee && "fees", f.area && "area", f.cls && "cls"].filter(Boolean) as string[];
   if (type !== "Boarding School" && !place) return "/";
-  if (extras.length === 0) return base;
+  if (extras.length === 0) return place ? typePath(type, place) : base;
   if (extras.length === 1 && extras[0] !== "cls") {
     const fee = FEE_BANDS.find((b) => b.id === f.fee);
     const v = extras[0] === "board" ? slugify(f.board) : extras[0] === "gender" ? slugify(f.gender) : extras[0] === "fees" ? fee?.slug : slugify(f.area);

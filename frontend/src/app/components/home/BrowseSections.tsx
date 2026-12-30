@@ -6,7 +6,7 @@ import { ArrowRight, MapPin } from "lucide-react";
 import { stateFor } from "../../data/schools";
 import { countBy, needsPlace } from "../../lib/finder";
 import { scopeBase, scopeHeading, scopeSchools, type Place, type Scope, type TypeKey } from "../../lib/browse";
-import { TYPE_PATH } from "../../lib/links";
+import { TYPE_PATH, typePath } from "../../lib/links";
 import { pretty } from "../../lib/places";
 import { slugify } from "../../lib/seo";
 import ScopeSections from "../browse/ScopeSections";
@@ -65,7 +65,7 @@ export default function BrowseSections({ config }: { config?: HomepageConfig["ci
                 </h2>
               </div>
               <Link
-                href={scopeBase(scope)}
+                href={scope.place ? typePath(scope.type, scope.place.name) : scopeBase(scope)}
                 className="vv-btn inline-flex h-11 items-center gap-2 rounded-xl bg-[#0A5C91] px-5 text-sm font-extrabold text-white shadow-sm hover:bg-[#084A74] transition"
                 style={buttonStyle(config?.style)}
               >
