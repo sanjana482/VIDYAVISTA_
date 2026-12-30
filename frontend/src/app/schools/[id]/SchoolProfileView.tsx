@@ -133,7 +133,8 @@ export default async function SchoolProfileView({
   const hasFee = (range.min > 0 || range.max > 0) && Number.isFinite(range.min);
   const rangeText = hasFee ? `${lakh(range.min)} - ${lakh(range.max)}` : "Beginning Soon";
   const classes = classList(s);
-  const lastCls = classes[classes.length - 1].cls;
+  const firstCls = classes[0]?.cls || "";
+  const lastCls = classes.length ? classes[classes.length - 1].cls : "";
   const slabs = { "2027-28": feeSlabs(s, "2027-28"), "2026-27": feeSlabs(s, "2026-27") };
   const [similarList, siteCms] = await Promise.all([
     fetchSimilarSchools(s),
@@ -146,7 +147,7 @@ export default async function SchoolProfileView({
     { label: "Board", value: BOARD_LABEL[s.board] ?? s.board },
     { label: "School type", value: s.type },
     s.gender ? { label: "Gender", value: s.gender } : null,
-    { label: "Classes", value: `${classes[0].cls} - ${lastCls}` },
+    { label: "Classes", value: firstCls && lastCls ? `${firstCls} - ${lastCls}` : s.grades || "All Classes" },
     p.established ? { label: "Established", value: String(p.established) } : null,
     p.ratio ? { label: "Student : Teacher", value: `${p.ratio} : 1` } : null,
     { label: "Annual fee", value: hasFee ? `${lakh(range.min).replace(".00", "")} - ${lakh(range.max)}` : "Beginning Soon" },
@@ -307,7 +308,7 @@ export default async function SchoolProfileView({
       <section className="mt-6 bg-gradient-to-b from-[#F3F9FD] to-white py-14">
         <div className="mx-auto max-w-[1720px] px-4 sm:px-6 lg:px-8 xl:px-12">
           <h2 className="text-2xl font-extrabold tracking-tight text-[#0B2A47] sm:text-3xl">
-            {similar.sameCity ? `Similar schools near ${s.area.split(",").slice(-1)[0].trim()}, ${s.city}` : siteProfile.similarHeading || "Similar schools you may like"}
+            {similar.sameCity ? `Similar schools near ${(s.area || s.city || "").split(",").slice(-1)[0].trim()}, ${s.city}` : siteProfile.similarHeading || "Similar schools you may like"}
           </h2>
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {similar.list.map((x) => (

@@ -160,13 +160,25 @@ export default function SchoolsHero({
     });
   })();
 
-  const heroDescription = (() => {
-    if (resolvedTplSeo?.manual.subtitle) return resolvedTplSeo.manual.subtitle;
-    if (listingSeo?.subtitle) return listingSeo.subtitle;
-    if (resolvedTplSeo?.tpl.subtitle) return resolvedTplSeo.tpl.subtitle;
+  const injectBoard = (text: string, b?: string) => {
+    if (!b || !text) return text;
+    const label = b.toUpperCase() === "CAMBRIDGE" ? "IGCSE" : b;
+    const esc = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`\\b${esc}\\b`, "i").test(text)) return text;
+    const m = text.match(/\b(Boarding Schools?|Day Schools?|Play Schools?|Schools?)\b/i);
+    if (m) {
+      return text.replace(m[0], `${label} ${m[0]}`);
+    }
+    return `${label} ${text}`;
+  };
+
+  const heroDescription = injectBoard((() => {
     if (sameAsInitial && initialDescription) {
       return initialDescription;
     }
+    if (resolvedTplSeo?.manual.subtitle) return resolvedTplSeo.manual.subtitle;
+    if (listingSeo?.subtitle) return listingSeo.subtitle;
+    if (resolvedTplSeo?.tpl.subtitle) return resolvedTplSeo.tpl.subtitle;
     if (content?.description) {
       return content.description;
     }
@@ -183,20 +195,24 @@ export default function SchoolsHero({
       return `${lead}. Compare ${what}, then enquire directly for 2027-28 admission on VidyaVista.`;
     }
     return view.description;
-  })();
+  })(), activeBoard);
 
   const liveSeoTitle = resolvedTplSeo?.manual.h1 || resolvedTplSeo?.tpl.h1 || "";
-  const titleText = liveSeoTitle
-    ? liveSeoTitle
-    : listingSeo?.title
-    ? listingSeo.title
-    : heading
-    ? applied && applied.place && !sameAsInitial
-      ? `Best ${headingFor(applied)} 2027-28`
+  const rawTitleText =
+    sameAsInitial && heading
+      ? heading
+      : liveSeoTitle
+      ? liveSeoTitle
+      : listingSeo?.title
+      ? listingSeo.title
       : heading
-    : picked
-    ? pickedTitle
-    : view.title;
+      ? applied && applied.place && !sameAsInitial
+        ? `Best ${headingFor(applied)} 2027-28`
+        : heading
+      : picked
+      ? pickedTitle
+      : view.title;
+  const titleText = injectBoard(rawTitleText, activeBoard);
   const Title = heading ? "h2" : "h1"; // on /day-schools/pune the real <h1> is rendered by the server page
   const titleParts =
     titleText.match(/^(.*?\bin\s+)(.+)$/i) ||

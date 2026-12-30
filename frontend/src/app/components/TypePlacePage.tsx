@@ -67,6 +67,29 @@ const placeVars = (place: { kind: "state" | "city"; name: string }, P: string, c
   location: P, count, ...(place.kind === "city" ? { city: P } : { state: P }),
 });
 
+function boardDisplayLabel(board?: string): string {
+  if (!board) return "";
+  const b = board.trim();
+  const upper = b.toUpperCase();
+  if (upper === "CAMBRIDGE" || upper === "IGCSE") return "IGCSE";
+  if (upper === "STATE BOARD" || upper === "STATE") return "State Board";
+  return b;
+}
+
+function withBoardInText(text: string, boardLabel: string, plural: string): string {
+  if (!boardLabel || !text) return text;
+  const escapedBoard = boardLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (new RegExp(`\\b${escapedBoard}\\b`, "i").test(text)) {
+    return text;
+  }
+  const escapedPlural = plural.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pluralRe = new RegExp(`\\b${escapedPlural}\\b`, "i");
+  if (pluralRe.test(text)) {
+    return text.replace(pluralRe, `${boardLabel} ${plural}`);
+  }
+  return `${boardLabel} ${text}`;
+}
+
 export async function typePlaceMetadata(
   typeKey: TypeKey,
   slug: string,
@@ -85,16 +108,22 @@ export async function typePlaceMetadata(
       : "");
   const legacy = lookupSeoPath ? getLegacyVidyaVistaSeo(lookupSeoPath) : null;
   if (!data.list.length && !legacy) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
+  const boardLabel = boardDisplayLabel(searchParams?.board);
   const f = facts(typeKey, P, data.list);
+  const baseHeading = `${boardLabel ? `${boardLabel} ` : ""}${seo.plural} in ${P}`;
   const title =
     legacy?.title ||
-    seo.manual.metaTitle ||
-    seo.tpl.metaTitle ||
-    data.curated?.meta_title ||
-    data.curated?.title ||
-    data.content?.metaTitle ||
-    data.content?.title ||
-    `Best ${seo.plural} in ${P} 2027-28 – Fees, Reviews & Admission`;
+    withBoardInText(
+      seo.manual.metaTitle ||
+        seo.tpl.metaTitle ||
+        data.curated?.meta_title ||
+        data.curated?.title ||
+        data.content?.metaTitle ||
+        data.content?.title ||
+        `Best ${baseHeading} 2027-28 – Fees, Reviews & Admission`,
+      boardLabel,
+      seo.plural
+    );
   const description =
     legacy?.description ||
     seo.manual.metaDescription ||
@@ -141,20 +170,23 @@ export default async function TypePlacePage({
   const P = pretty(place.name);
   const f = facts(typeKey, P, list);
   const kindKey = place.kind === "city" ? "city" : "state";
+  const boardLabel = boardDisplayLabel(searchParams?.board);
   const seo = resolveListing(listingSeo, typeKey, placeVars(place, P, list.length));
-  const heading = `${seo.plural} in ${P}`;
-  const pageTitle = seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`;
+  const heading = `${boardLabel ? `${boardLabel} ` : ""}${seo.plural} in ${P}`;
+  const rawPageTitle = seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`;
+  const pageTitle = withBoardInText(rawPageTitle, boardLabel, seo.plural);
 
   // Top Hero Banner Description (category template applies across all states/cities)
   const tplHeroDesc = (seo.tpl as { subtitle?: string }).subtitle || seo.tpl.metaDescription;
-  const heroDescription =
+  const rawHeroDescription =
     seo.manual.subtitle ||
     tplHeroDesc ||
     curated?.intro_summary ||
     content?.description ||
-    `Looking for the best ${f.label}s in ${P}? VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
+    `Looking for the best ${boardLabel ? `${boardLabel} ` : ""}${f.label}s in ${P}? VidyaVista lists ${list.length} ${boardLabel ? `${boardLabel} ` : ""}${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
       f.min ? `, annual fees starting from ${formatFee(f.min)}` : ""
     }. Compare facilities, read parent reviews and enquire directly for 2027-28 admission.`;
+  const heroDescription = withBoardInText(rawHeroDescription, boardLabel, seo.plural);
 
   // About Section (Detailed content shown under "About Boarding Schools in ..." at the bottom)
   const aboutDescription =
