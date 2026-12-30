@@ -3,13 +3,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BOARD_LABEL } from "../data/schools";
+import { fetchCollegeFacetsClient, type CollegeFacets } from "../lib/collegesApi";
 import { normalizeType, readPreference, savePreference, toHeroType } from "../lib/preferences";
 import Icon from "./Icon";
 import { badgeStyle, headingStyle, sectionBgStyle, subtextStyle, type HomepageConfig } from "../lib/homepageConfig";
 
 type Row = { type: string; board: string };
 
-const TYPES = ["Boarding School", "Day School"] as const;
+const TYPES = ["Boarding School", "Day School", "Engineering", "Management"] as const;
+const TYPE_TAB_LABEL: Record<string, string> = {
+  "Boarding School": "Boarding School",
+  "Day School": "Day School",
+  Engineering: "Engineering Exams",
+  Management: "Management Exams",
+};
 const BOARD_ORDER = ["CBSE", "ICSE", "IB", "Cambridge", "State Board", "NIOS"];
 
 // Curriculum styling configuration
@@ -124,6 +131,7 @@ function Count({ n }: { n: number }) {
 
 export default function BoardCards({ list = [], config }: { list?: Row[]; config?: HomepageConfig["boards"] }) {
   const [type, setType] = useState<string>("Boarding School");
+  const [collegeFacets, setCollegeFacets] = useState<{ engineering?: CollegeFacets; management?: CollegeFacets }>({});
   const visibleMap = useMemo(() => {
     const m = new Map<string, { fullForm?: string; icon?: string; link?: string; visible?: boolean }>();
     (config?.items || []).forEach((it) => m.set(it.name, it));
@@ -137,13 +145,31 @@ export default function BoardCards({ list = [], config }: { list?: Row[]; config
     if (t) setType(t);
   }, []);
 
+  useEffect(() => {
+    if (collegeFacets.engineering && collegeFacets.management) return;
+    Promise.all([fetchCollegeFacetsClient("engineering"), fetchCollegeFacetsClient("management")])
+      .then(([eng, mgmt]) => setCollegeFacets({ engineering: eng, management: mgmt }))
+      .catch(() => {});
+  }, [collegeFacets.engineering, collegeFacets.management]);
+
+  const isHigherEd = type === "Engineering" || type === "Management";
+
   const typeCounts = useMemo(() => {
     const m = new Map<string, number>();
     list.forEach((s) => m.set(s.type, (m.get(s.type) ?? 0) + 1));
+    m.set("Engineering", collegeFacets.engineering?.exams?.length ?? 0);
+    m.set("Management", collegeFacets.management?.exams?.length ?? 0);
     return m;
-  }, [list]);
+  }, [list, collegeFacets]);
 
   const boards = useMemo(() => {
+    if (type === "Engineering" || type === "Management") {
+      const f = type === "Engineering" ? collegeFacets.engineering : collegeFacets.management;
+      return (f?.exams || [])
+        .filter((e) => e.count > 0 && e.name)
+        .slice(0, 12)
+        .map((e) => ({ board: e.name, count: e.count }));
+    }
     const counts = new Map<string, number>();
     list
       .filter((s) => s.type === type)
@@ -159,7 +185,7 @@ export default function BoardCards({ list = [], config }: { list?: Row[]; config
     return [...known, ...extra]
       .filter((b) => visibleMap.get(b)?.visible !== false)
       .map((b) => ({ board: b, count: counts.get(b) ?? 0 }));
-  }, [list, type, visibleMap]);
+  }, [list, type, visibleMap, collegeFacets]);
 
   const total = boards.reduce((n, b) => n + b.count, 0);
 
@@ -213,7 +239,7 @@ export default function BoardCards({ list = [], config }: { list?: Row[]; config
                       : "text-[#5C6A7B] hover:text-[#0B2A47] hover:bg-white/50"
                   }`}
                 >
-                  <span>{t}</span>
+                  <span>{TYPE_TAB_LABEL[t] ?? t}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       active ? "bg-[#DDEAF2] text-[#0A5C91]" : "bg-white/80 text-[#707E8F]"
@@ -235,17 +261,24 @@ export default function BoardCards({ list = [], config }: { list?: Row[]; config
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
-              {boards.map((b) => {
-                const theme = BOARD_THEMES[b.board] ?? BOARD_THEMES.CBSE;
-                const label = BOARD_LABEL[b.board] ?? b.board;
+              {boards.map((b, idx) => {
+                const themeKeys = Object.keys(BOARD_THEMES);
+                const theme = isHigherEd
+                  ? BOARD_THEMES[themeKeys[idx % themeKeys.length]]
+                  : (BOARD_THEMES[b.board] ?? BOARD_THEMES.CBSE);
+                const label = isHigherEd ? b.board : (BOARD_LABEL[b.board] ?? b.board);
+                const subtitle = isHigherEd ? `${type} Entrance Exam` : theme.subtitle;
+                const href = isHigherEd
+                  ? `/schools?type=${encodeURIComponent(type)}&exam=${encodeURIComponent(b.board)}`
+                  : `/schools?type=${encodeURIComponent(type)}&board=${encodeURIComponent(b.board)}`;
                 const pct = total ? Math.max(10, Math.round((b.count / total) * 100)) : 10;
 
                 return (
                   <Link
                     key={b.board}
-                    href={`/schools?type=${encodeURIComponent(type)}&board=${encodeURIComponent(b.board)}`}
-                    onClick={remember}
-                    aria-label={`${label} ${type.toLowerCase()}s: ${b.count} schools`}
+                    href={href}
+                    onClick={isHigherEd ? undefined : remember}
+                    aria-label={`${label} ${type.toLowerCase()}: ${b.count} ${isHigherEd ? "colleges" : "schools"}`}
                     className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border bg-gradient-to-br ${theme.bg} ${theme.border} ${theme.hoverBorder} p-5 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl ${theme.shadow}`}
                   >
                     {/* Top Row: Icon Emblem + Arrow */}
@@ -266,7 +299,7 @@ export default function BoardCards({ list = [], config }: { list?: Row[]; config
                       <h3 className="text-lg sm:text-xl font-extrabold text-[#0B2A47] group-hover:text-[#0A7BBF] transition-colors leading-tight">
                         {label}
                       </h3>
-                      <p className="mt-1 text-xs text-[#707E8F] line-clamp-1">{theme.subtitle}</p>
+                      <p className="mt-1 text-xs text-[#707E8F] line-clamp-1">{subtitle}</p>
                     </div>
 
                     {/* Bottom: Count + Percentage Progress Bar */}
@@ -275,7 +308,7 @@ export default function BoardCards({ list = [], config }: { list?: Row[]; config
                         <span className="text-xl font-black text-[#0B2A47]">
                           <Count n={b.count} />
                           <span className="text-xs font-semibold text-[#5C6A7B] ml-1.5">
-                            {b.count === 1 ? "school" : "schools"}
+                            {isHigherEd ? (b.count === 1 ? "college" : "colleges") : (b.count === 1 ? "school" : "schools")}
                           </span>
                         </span>
                         <span className="text-xs font-bold text-[#0A7BBF] opacity-0 group-hover:opacity-100 transition-opacity">

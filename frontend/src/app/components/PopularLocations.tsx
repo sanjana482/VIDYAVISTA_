@@ -178,6 +178,8 @@ export default function PopularLocations({
   popularCitiesConfig?: HomepageConfig["popularCities"];
 }) {
   const router = useRouter();
+  const [stateTab, setStateTab] = useState<"boarding" | "engineering" | "management">("boarding");
+  const [cityTab, setCityTab] = useState<"day" | "boarding" | "engineering" | "management">("day");
   const stateSource = topStatesConfig?.items && topStatesConfig.items.length > 0 ? topStatesConfig.items : states;
   const citySource = popularCitiesConfig?.items && popularCitiesConfig.items.length > 0 ? popularCitiesConfig.items : cities;
 
@@ -198,20 +200,58 @@ export default function PopularLocations({
         {/* Popular States */}
         {topStatesConfig?.visible !== false && (
         <div style={sectionBgStyle(topStatesConfig?.style)}>
-          <div className="mb-8">
-            <span className="inline-flex rounded-full bg-[#FAE5EC] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]" style={badgeStyle(topStatesConfig?.style)}>
-              {topStatesConfig?.badge || "Explore by state"}
-            </span>
-            <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl" style={headingStyle(topStatesConfig?.style)}>
-              {topStatesConfig?.heading || "Top States for Boarding Schools"}
-            </h2>
-            <p className="mt-3 text-base leading-7 text-[#5C6A7B]" style={subtextStyle(topStatesConfig?.style)}>
-              {topStatesConfig?.subtext || "Explore boarding schools in popular education destinations across India."}
-            </p>
+          <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <span className="inline-flex rounded-full bg-[#FAE5EC] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#C8104F]" style={badgeStyle(topStatesConfig?.style)}>
+                {topStatesConfig?.badge || "Explore by state"}
+              </span>
+              <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl" style={headingStyle(topStatesConfig?.style)}>
+                {stateTab === "boarding"
+                  ? topStatesConfig?.heading || "Top States for Boarding Schools"
+                  : stateTab === "engineering"
+                  ? "Top States for Engineering Colleges"
+                  : "Top States for Management Colleges"}
+              </h2>
+              <p className="mt-3 text-base leading-7 text-[#5C6A7B]" style={subtextStyle(topStatesConfig?.style)}>
+                {stateTab === "boarding"
+                  ? topStatesConfig?.subtext || "Explore boarding schools in popular education destinations across India."
+                  : stateTab === "engineering"
+                  ? "Explore engineering colleges in popular education destinations across India."
+                  : "Explore management & MBA colleges in popular education destinations across India."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[#E8EFF6] p-1.5">
+              {(
+                [
+                  { id: "boarding", label: "Boarding Schools" },
+                  { id: "engineering", label: "Engineering" },
+                  { id: "management", label: "Management" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStateTab(tab.id)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                    stateTab === tab.id ? "bg-white text-[#0A5C91] shadow-sm" : "text-[#5C6A7B] hover:text-[#12304A]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
           <Row
             items={stateItems}
             onPick={(name) => {
+              if (stateTab === "engineering") {
+                router.push(`/engineering-college-in-${slugify(name)}`);
+                return;
+              }
+              if (stateTab === "management") {
+                router.push(`/management-college-in-${slugify(name)}`);
+                return;
+              }
               savePreference({ type: "Boarding Schools", location: name });
               router.push(typePath("Boarding School", name));
             }}
@@ -222,20 +262,68 @@ export default function PopularLocations({
         {/* Popular Cities */}
         {popularCitiesConfig?.visible !== false && (
         <div style={sectionBgStyle(popularCitiesConfig?.style)}>
-          <div className="mb-8">
-            <span className="inline-flex rounded-full bg-[#DDEAF2] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]" style={badgeStyle(popularCitiesConfig?.style)}>
-              {popularCitiesConfig?.badge || "Explore by city"}
-            </span>
-            <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl" style={headingStyle(popularCitiesConfig?.style)}>
-              {popularCitiesConfig?.heading || "Popular Cities for Day Schools"}
-            </h2>
-            <p className="mt-3 text-base leading-7 text-[#5C6A7B]" style={subtextStyle(popularCitiesConfig?.style)}>
-              {popularCitiesConfig?.subtext || "Discover day schools across India's leading education destinations."}
-            </p>
+          <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <span className="inline-flex rounded-full bg-[#DDEAF2] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#0A5C91]" style={badgeStyle(popularCitiesConfig?.style)}>
+                {popularCitiesConfig?.badge || "Explore by city"}
+              </span>
+              <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-[#12304A] sm:text-4xl" style={headingStyle(popularCitiesConfig?.style)}>
+                {cityTab === "day"
+                  ? popularCitiesConfig?.heading || "Popular Cities for Day Schools"
+                  : cityTab === "boarding"
+                  ? "Popular Cities for Boarding Schools"
+                  : cityTab === "engineering"
+                  ? "Popular Cities for Engineering Colleges"
+                  : "Popular Cities for Management Colleges"}
+              </h2>
+              <p className="mt-3 text-base leading-7 text-[#5C6A7B]" style={subtextStyle(popularCitiesConfig?.style)}>
+                {cityTab === "day"
+                  ? popularCitiesConfig?.subtext || "Discover day schools across India's leading education destinations."
+                  : cityTab === "boarding"
+                  ? "Discover boarding schools across India's leading education destinations."
+                  : cityTab === "engineering"
+                  ? "Discover top engineering colleges across India's leading cities."
+                  : "Discover top MBA & management colleges across India's leading cities."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[#E8EFF6] p-1.5">
+              {(
+                [
+                  { id: "day", label: "Day Schools" },
+                  { id: "boarding", label: "Boarding Schools" },
+                  { id: "engineering", label: "Engineering" },
+                  { id: "management", label: "Management" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setCityTab(tab.id)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                    cityTab === tab.id ? "bg-white text-[#0A5C91] shadow-sm" : "text-[#5C6A7B] hover:text-[#12304A]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
           <Row
             items={cityItems}
             onPick={(name) => {
+              if (cityTab === "boarding") {
+                savePreference({ type: "Boarding Schools", location: name });
+                router.push(typePath("Boarding School", name));
+                return;
+              }
+              if (cityTab === "engineering") {
+                router.push(`/engineering-college-in-${slugify(name)}`);
+                return;
+              }
+              if (cityTab === "management") {
+                router.push(`/management-college-in-${slugify(name)}`);
+                return;
+              }
               savePreference({ type: "Day Schools", location: name });
               router.push(typePath("Day School", name));
             }}
