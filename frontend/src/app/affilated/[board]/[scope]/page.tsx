@@ -11,6 +11,7 @@ import {
   schoolsListingHref,
 } from "../../../lib/boardingExplorer";
 import { abs, jsonLd } from "../../../lib/seo";
+import { getLegacyVidyaVistaSeo } from "../../../data/legacyVidyaVistaSeo";
 
 type Props = {
   params: { board: string; scope: string };
@@ -26,9 +27,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const scopeLabel = scope === "state" ? "State Wise" : "City Wise";
   const path = `/affilated/${board.slug}/${scope}`;
-  const title = `Best ${board.label} Boarding Schools in India (${scopeLabel}) 2027-28 | VidyaVista`;
-  const description = `Explore verified ${board.label} affiliated boarding schools across India organized ${scopeLabel.toLowerCase()}. Compare 2027-28 annual fees, ratings, campus facilities, and admission details on VidyaVista.`;
-  const keywords = [
+  const legacy = getLegacyVidyaVistaSeo(path);
+  const title = legacy?.title || `Best ${board.label} Boarding Schools in India (${scopeLabel}) 2027-28 | VidyaVista`;
+  const description =
+    legacy?.description ||
+    `Explore verified ${board.label} affiliated boarding schools across India organized ${scopeLabel.toLowerCase()}. Compare 2027-28 annual fees, ratings, campus facilities, and admission details on VidyaVista.`;
+  const keywords = legacy?.keywords || [
     `${board.label} boarding schools in India`,
     `best ${board.label} schools ${scopeLabel.toLowerCase()}`,
     `${board.label} residential schools 2027-28`,
@@ -37,7 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     "VidyaVista",
   ];
   return {
-    title,
+    title: { absolute: title },
     description,
     keywords,
     alternates: { canonical: path },

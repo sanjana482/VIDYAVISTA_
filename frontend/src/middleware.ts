@@ -54,6 +54,7 @@ export function middleware(req: NextRequest) {
       const url = req.nextUrl.clone();
       url.pathname = `/boarding-schools/${encodeURIComponent(slugPart)}`;
       url.searchParams.set("board", BOARD_API_MAP[boardSlug] || boardSlug.toUpperCase());
+      url.searchParams.set("seoPath", pl);
       return NextResponse.rewrite(url);
     }
   }
@@ -76,6 +77,7 @@ export function middleware(req: NextRequest) {
     const slugPart = p.slice("/boarding-school-in-".length);
     const url = req.nextUrl.clone();
     url.pathname = `/boarding-schools/${encodeURIComponent(slugPart)}`;
+    url.searchParams.set("seoPath", pl);
     return NextResponse.rewrite(url);
   }
 
@@ -92,6 +94,7 @@ export function middleware(req: NextRequest) {
       url.pathname = "/schools";
       url.searchParams.set("type", typeVal);
       url.searchParams.set(isState ? "state" : "city", toTitleWords(slugPart));
+      url.searchParams.set("seoPath", pl);
       return NextResponse.rewrite(url);
     }
   }

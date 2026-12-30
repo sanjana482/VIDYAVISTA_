@@ -25,6 +25,7 @@ import { fetchAllSchoolsSafe } from "./lib/schoolsApi";
 import { fetchPosts } from "./lib/blogApi";
 import { fetchCMSPage } from "./lib/cmsApi";
 import { resolveHomepageConfig } from "./lib/homepageConfig";
+import { getLegacyVidyaVistaSeo } from "./data/legacyVidyaVistaSeo";
 
 // Always render fresh homepage SEO, content, card images, FAQs, and featured schools
 export const dynamic = "force-dynamic";
@@ -52,13 +53,14 @@ const DEFAULT_HOME_KEYWORDS = [
 export async function generateMetadata(): Promise<Metadata> {
   const cms = await fetchCMSPage("homepage").catch(() => null);
   const cfg = resolveHomepageConfig(cms);
-  const title = cfg.seo?.title?.trim() || cms?.meta_title?.trim() || DEFAULT_HOME_TITLE;
-  const description = cfg.seo?.description?.trim() || cms?.meta_description?.trim() || DEFAULT_HOME_DESC;
+  const legacy = getLegacyVidyaVistaSeo("/");
+  const title = legacy?.title || cfg.seo?.title?.trim() || cms?.meta_title?.trim() || DEFAULT_HOME_TITLE;
+  const description = legacy?.description || cfg.seo?.description?.trim() || cms?.meta_description?.trim() || DEFAULT_HOME_DESC;
   const ogImage = cfg.seo?.ogImage?.trim();
   return {
     title: { absolute: title },
     description,
-    keywords: DEFAULT_HOME_KEYWORDS,
+    keywords: legacy?.keywords ? legacy.keywords : DEFAULT_HOME_KEYWORDS,
     alternates: { canonical: "/" },
     openGraph: {
       title,

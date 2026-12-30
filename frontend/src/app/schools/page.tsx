@@ -16,28 +16,53 @@ import { listingFaqs } from "../data/faqs";
 import { abs, cityPath, jsonLd, schoolPath } from "../lib/seo";
 import { pretty } from "../lib/places";
 import ShowMore from "../components/ShowMore";
+import { getLegacyVidyaVistaSeo } from "../data/legacyVidyaVistaSeo";
 
-export const metadata: Metadata = {
-  title: "Best Schools & Colleges in India 2027-28 – Fees, Reviews & Admissions | VidyaVista",
-  description:
-    "Compare CBSE, ICSE, IB, Cambridge, State Board schools, plus Engineering and Management colleges across India by fees, facilities, cutoffs and reviews on VidyaVista.",
-  keywords: [
-    "best schools in India 2027-28",
-    "boarding schools in India",
-    "day schools in India",
-    "engineering colleges in India",
-    "management colleges in India",
-    "CBSE ICSE IB schools",
-    "VidyaVista",
-  ],
-  alternates: { canonical: "/schools" },
-  openGraph: {
-    title: "Best Schools in India 2027-28",
-    description: "Compare fees, boards, facilities and parent reviews of day and boarding schools across India.",
-    url: "/schools",
-    type: "website",
-  },
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: { seoPath?: string; type?: string; state?: string; city?: string };
+}): Promise<Metadata> {
+  const sp = searchParams || {};
+  let seoPath = sp.seoPath || "";
+  if (!seoPath && sp.type && (sp.state || sp.city)) {
+    const t = sp.type.toLowerCase();
+    const loc = (sp.city || sp.state || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    if (t.includes("engineering") && loc) seoPath = `/engineering-college-in-${loc}`;
+    else if (t.includes("management") && loc) seoPath = `/management-college-in-${loc}`;
+  }
+  const legacy = getLegacyVidyaVistaSeo(seoPath);
+  if (legacy) {
+    return {
+      title: { absolute: legacy.title },
+      description: legacy.description,
+      ...(legacy.keywords ? { keywords: legacy.keywords } : {}),
+      alternates: { canonical: legacy.canonicalPath },
+      openGraph: { title: legacy.title, description: legacy.description, url: legacy.canonicalPath, type: "website" },
+    };
+  }
+  return {
+    title: "Best Schools & Colleges in India 2027-28 – Fees, Reviews & Admissions | VidyaVista",
+    description:
+      "Compare CBSE, ICSE, IB, Cambridge, State Board schools, plus Engineering and Management colleges across India by fees, facilities, cutoffs and reviews on VidyaVista.",
+    keywords: [
+      "best schools in India 2027-28",
+      "boarding schools in India",
+      "day schools in India",
+      "engineering colleges in India",
+      "management colleges in India",
+      "CBSE ICSE IB schools",
+      "VidyaVista",
+    ],
+    alternates: { canonical: "/schools" },
+    openGraph: {
+      title: "Best Schools in India 2027-28",
+      description: "Compare fees, boards, facilities and parent reviews of day and boarding schools across India.",
+      url: "/schools",
+      type: "website",
+    },
+  };
+}
 
 export const revalidate = 86400;
 

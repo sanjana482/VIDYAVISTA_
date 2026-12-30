@@ -27,6 +27,7 @@ import { resolvePlace, pretty } from "../lib/places";
 import { typePath } from "../lib/links";
 import { abs, jsonLd, schoolPath } from "../lib/seo";
 import { fetchListingSeo, resolveListing } from "../lib/listingTemplates";
+import { getLegacyVidyaVistaSeo } from "../data/legacyVidyaVistaSeo";
 
 export type TypeKey = "Day School" | "Boarding School" | "Play School";
 
@@ -67,8 +68,21 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
   const seo = resolveListing(data.listingSeo, typeKey, placeVars(data.place, P, data.list.length));
   if (!data.list.length) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
   const f = facts(typeKey, P, data.list);
-  const title = seo.manual.metaTitle || seo.tpl.metaTitle || data.curated?.meta_title || data.curated?.title || data.content?.metaTitle || data.content?.title || `Best ${seo.plural} in ${P} 2027-28 – Fees, Reviews & Admission`;
+  const legacy =
+    typeKey === "Boarding School"
+      ? getLegacyVidyaVistaSeo(`/boarding-school-in-${slug}`)
+      : null;
+  const title =
+    legacy?.title ||
+    seo.manual.metaTitle ||
+    seo.tpl.metaTitle ||
+    data.curated?.meta_title ||
+    data.curated?.title ||
+    data.content?.metaTitle ||
+    data.content?.title ||
+    `Best ${seo.plural} in ${P} 2027-28 – Fees, Reviews & Admission`;
   const description =
+    legacy?.description ||
     seo.manual.metaDescription ||
     seo.tpl.metaDescription ||
     data.curated?.meta_description ||
@@ -78,8 +92,8 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
     `Compare ${data.list.length} ${f.label}${data.list.length === 1 ? "" : "s"} in ${P}: ${f.boards.join(", ")}${
       f.min ? `, annual fees from ${formatFee(f.min)}` : ""
     }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;
-  const path = typePath(typeKey, data.place.name);
-  const keywords = [
+  const path = legacy?.canonicalPath || typePath(typeKey, data.place.name);
+  const keywords = legacy?.keywords || [
     `best ${seo.plural.toLowerCase()} in ${P}`,
     `${seo.plural.toLowerCase()} in ${P} 2027-28`,
     `${seo.plural.toLowerCase()} in ${P} fees`,
@@ -88,7 +102,7 @@ export async function typePlaceMetadata(typeKey: TypeKey, slug: string): Promise
     "VidyaVista",
   ];
   return {
-    title,
+    title: legacy?.title ? { absolute: title } : title,
     description,
     keywords,
     alternates: { canonical: path },
