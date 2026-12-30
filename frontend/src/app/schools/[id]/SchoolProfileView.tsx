@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -32,13 +33,13 @@ import { fullInstitutionName } from "../../lib/editorialPlaceholders";
 
 type SchoolWithViews = School & { views?: number };
 
-export const findSchool = async (param: string, track = false) => {
+export const findSchool = cache(async (param: string, track = false) => {
   const bySlug = await fetchSchoolBySlug(param, track);
   if (bySlug) return bySlug;
   // old links (/schools/9 or /schools/name-9) -> found by id, and the page redirects to the new URL
   const id = Number(idFromParam(param));
   return Number.isFinite(id) && id > 0 ? fetchSchool(id, track) : undefined;
-};
+});
 
 /** title / description / canonical for every tab page */
 export async function schoolMetadata(param: string, section?: Section): Promise<Metadata> {

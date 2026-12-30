@@ -166,12 +166,23 @@ export async function fetchSchool(id: number, track = false): Promise<School | u
   return mapSchool((await res.json()).data);
 }
 
+const schoolSlugCache = new Map<string, { school: School | undefined; ts: number }>();
+
 /** one school by its slug: a single request, this is what the school page uses */
 export async function fetchSchoolBySlug(slug: string, track = false): Promise<School | undefined> {
+  if (!IS_DEV && !track) {
+    const hit = schoolSlugCache.get(slug);
+    if (hit && Date.now() - hit.ts < 120000) return hit.school;
+  }
   const res = await get(`/schools/by-slug/${encodeURIComponent(slug)}/${track ? "?track=1" : ""}`, track ? 0 : 120);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`School API failed (${res.status})`);
-  return mapSchool((await res.json()).data);
+  const school = mapSchool((await res.json()).data);
+  if (!IS_DEV && !track) {
+    if (schoolSlugCache.size > 500) schoolSlugCache.clear();
+    schoolSlugCache.set(slug, { school, ts: Date.now() });
+  }
+  return school;
 }
 
 /** schools in the same city (with fallback to state/type so at least 6 are returned) */
@@ -191,22 +202,19 @@ export async function fetchSimilarSchools(s: School, limit = 6): Promise<School[
       }
     };
 
-    // 1. Same city
-    if (s.city) {
-      const resCity = await get(`/schools/?city=${encodeURIComponent(s.city)}&limit=${limit + 2}`);
-      if (resCity.ok) {
-        const j = await resCity.json();
-        addFrom((j.data as ApiSchool[]) || []);
-      }
-    }
+    // Fetch same city and same state in parallel for faster SSR
+    const [resCity, resState] = await Promise.all([
+      s.city ? get(`/schools/?city=${encodeURIComponent(s.city)}&limit=${limit + 2}`) : Promise.resolve(null),
+      s.state ? get(`/schools/?state=${encodeURIComponent(s.state)}&limit=${limit + 4}`) : Promise.resolve(null),
+    ]);
 
-    // 2. Fallback to same state if fewer than limit
-    if (out.length < limit && s.state) {
-      const resState = await get(`/schools/?state=${encodeURIComponent(s.state)}&limit=${limit + 4}`);
-      if (resState.ok) {
-        const j = await resState.json();
-        addFrom((j.data as ApiSchool[]) || []);
-      }
+    if (resCity?.ok) {
+      const j = await resCity.json();
+      addFrom((j.data as ApiSchool[]) || []);
+    }
+    if (out.length < limit && resState?.ok) {
+      const j = await resState.json();
+      addFrom((j.data as ApiSchool[]) || []);
     }
 
     // 3. Fallback to same type or general schools if still fewer than limit

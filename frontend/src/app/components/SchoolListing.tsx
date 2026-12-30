@@ -246,13 +246,7 @@ export default function SchoolListing({ schools, initial, showReviews = true }: 
   useEffect(() => { setMounted(true); }, []);
   const [compare, setCompare] = useState<number[]>([]);
   const [enquireSchool, setEnquireSchool] = useState<School | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Initial skeleton loader on mount
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 300);
-    return () => clearTimeout(t);
-  }, []);
+  const [loading, setLoading] = useState(false);
 
   // Subtle skeleton transition when filters / sort change
   const isFirstRender = useRef(true);

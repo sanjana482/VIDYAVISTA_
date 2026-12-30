@@ -57,27 +57,27 @@ function LoaderInner() {
         />
       </div>
 
-      {/* Subtle glassmorphic centered animated loader */}
-      <div className="fixed inset-0 flex items-center justify-center bg-white/45 backdrop-blur-[2px]">
-        <div className="flex flex-col items-center gap-3 rounded-3xl border border-[#DCE8F3] bg-white/95 px-8 py-6 shadow-2xl shadow-[#0A5C91]/15">
-          <div className="relative flex h-14 w-14 items-center justify-center">
-            <span className="absolute inset-0 rounded-full border-[3px] border-[#0795DC]/20 border-t-[#0795DC] animate-spin" />
-            <span
-              className="absolute inset-1.5 rounded-full border-[3px] border-[#EC0E58]/20 border-b-[#EC0E58]"
-              style={{ animation: "spin 0.9s linear infinite reverse" }}
-            />
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#0A5C91] to-[#EC0E58] text-[10px] font-black text-white shadow-sm">
-              V
-            </span>
+      {/* Clean frosted centered animated loader (no box, 3 dots below) */}
+      <div className="fixed inset-0 flex flex-col items-center justify-center bg-white/75 backdrop-blur-sm">
+        <div className="relative flex h-20 w-20 items-center justify-center">
+          <span className="absolute inset-0 rounded-full border-4 border-[#0795DC]/20 border-t-[#0795DC] animate-spin" />
+          <span
+            className="absolute inset-2.5 rounded-full border-4 border-[#EC0E58]/20 border-b-[#EC0E58]"
+            style={{ animation: "spin 0.9s linear infinite reverse" }}
+          />
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#0A5C91] via-[#0795DC] to-[#EC0E58] text-sm font-black text-white shadow-lg">
+            V
           </div>
-          <div className="flex items-center gap-1 text-xs font-extrabold tracking-wide text-[#0B2A47]">
-            <span>Loading VidyaVista</span>
-            <span className="inline-flex gap-0.5">
-              <span className="h-1 w-1 rounded-full bg-[#EC0E58] animate-bounce" style={{ animationDelay: "0ms" }} />
-              <span className="h-1 w-1 rounded-full bg-[#0795DC] animate-bounce" style={{ animationDelay: "150ms" }} />
-              <span className="h-1 w-1 rounded-full bg-[#0A5C91] animate-bounce" style={{ animationDelay: "300ms" }} />
-            </span>
-          </div>
+        </div>
+
+        <p className="mt-4 text-sm font-extrabold tracking-wide text-[#0B2A47]">
+          Loading VidyaVista
+        </p>
+
+        <div className="mt-3 flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[#0A5C91] animate-bounce" style={{ animationDelay: "0ms" }} />
+          <span className="h-2 w-2 rounded-full bg-[#0795DC] animate-bounce" style={{ animationDelay: "150ms" }} />
+          <span className="h-2 w-2 rounded-full bg-[#EC0E58] animate-bounce" style={{ animationDelay: "300ms" }} />
         </div>
       </div>
 
