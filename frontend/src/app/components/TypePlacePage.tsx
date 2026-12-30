@@ -31,15 +31,34 @@ import { getLegacyVidyaVistaSeo } from "../data/legacyVidyaVistaSeo";
 
 export type TypeKey = "Day School" | "Boarding School" | "Play School";
 
-async function load(typeKey: TypeKey, slug: string, boardFilter?: string) {
+export type TypePlaceSearchParams = {
+  board?: string;
+  gender?: string;
+  min?: string;
+  max?: string;
+  feeLabel?: string;
+  seoPath?: string;
+};
+
+async function load(typeKey: TypeKey, slug: string, sp?: TypePlaceSearchParams) {
   const schools = await fetchAllSchools();
   const place = resolvePlace(slug, schools);
   if (!place) return null;
-  const boardNorm = (boardFilter || "").trim().toLowerCase();
+  const boardNorm = (sp?.board || "").trim().toLowerCase();
+  const genderNorm = (sp?.gender || "").trim().toLowerCase();
+  const minFee = sp?.min ? Number(sp.min) : 0;
+  const maxFee = sp?.max ? Number(sp.max) : Infinity;
+  const hasFeeFilter = !!(sp?.min || sp?.max);
   const list = schools.filter((s) => {
     if (s.type !== typeKey) return false;
     if (!(place.kind === "city" ? s.city === place.name : stateFor(s) === place.name)) return false;
     if (boardNorm && (s.board || "").toLowerCase() !== boardNorm && (BOARD_LABEL[s.board] || "").toLowerCase() !== boardNorm) {
+      return false;
+    }
+    if (genderNorm && (s.gender || "").toLowerCase() !== genderNorm) {
+      return false;
+    }
+    if (hasFeeFilter && !(s.fee > 0 && s.fee >= minFee && s.fee <= maxFee)) {
       return false;
     }
     return true;
@@ -90,12 +109,37 @@ function withBoardInText(text: string, boardLabel: string, plural: string): stri
   return `${boardLabel} ${text}`;
 }
 
+function withFilterInText(
+  text: string,
+  prefixLabel: string,
+  suffixLabel: string,
+  plural: string
+): string {
+  let out = text;
+  if (prefixLabel && out) {
+    const escapedPrefix = prefixLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escapedPrefix}\\b`, "i").test(out)) {
+      const escapedPlural = plural.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pluralRe = new RegExp(`\\b${escapedPlural}\\b`, "i");
+      out = pluralRe.test(out) ? out.replace(pluralRe, `${prefixLabel} ${plural}`) : `${prefixLabel} ${out}`;
+    }
+  }
+  if (suffixLabel && out && !out.toLowerCase().includes(suffixLabel.toLowerCase())) {
+    if (/20\d\d-\d\d/.test(out)) {
+      out = out.replace(/(\s+20\d\d-\d\d)/, ` ${suffixLabel}$1`);
+    } else {
+      out = `${out} ${suffixLabel}`;
+    }
+  }
+  return out;
+}
+
 export async function typePlaceMetadata(
   typeKey: TypeKey,
   slug: string,
-  searchParams?: { board?: string; seoPath?: string }
+  searchParams?: TypePlaceSearchParams
 ): Promise<Metadata> {
-  const data = await load(typeKey, slug, searchParams?.board);
+  const data = await load(typeKey, slug, searchParams);
   if (!data) return { title: "Page not found", robots: { index: false } };
   const P = pretty(data.place.name);
   const seo = resolveListing(data.listingSeo, typeKey, placeVars(data.place, P, data.list.length));
@@ -109,38 +153,44 @@ export async function typePlaceMetadata(
   const legacy = lookupSeoPath ? getLegacyVidyaVistaSeo(lookupSeoPath) : null;
   if (!data.list.length && !legacy) return { title: `${seo.plural} in ${P}`, robots: { index: false, follow: true } };
   const boardLabel = boardDisplayLabel(searchParams?.board);
+  const genderLabel = searchParams?.gender ? (searchParams.gender === "Co-ed" ? "Co-ed" : searchParams.gender) : "";
+  const prefixLabel = [boardLabel, genderLabel].filter(Boolean).join(" ");
+  const feeSuffix = searchParams?.feeLabel ? `with Annual Fees ${searchParams.feeLabel}` : "";
   const f = facts(typeKey, P, data.list);
-  const baseHeading = `${boardLabel ? `${boardLabel} ` : ""}${seo.plural} in ${P}`;
+  const baseHeading = `${prefixLabel ? `${prefixLabel} ` : ""}${seo.plural} in ${P}${feeSuffix ? ` ${feeSuffix}` : ""}`;
+  const hasFilter = !!(prefixLabel || feeSuffix);
   const title =
     legacy?.title ||
-    withBoardInText(
-      seo.manual.metaTitle ||
+    (hasFilter
+      ? `Best ${baseHeading} 2027-28 – Fees, Reviews & Admission`
+      : seo.manual.metaTitle ||
         seo.tpl.metaTitle ||
         data.curated?.meta_title ||
         data.curated?.title ||
         data.content?.metaTitle ||
         data.content?.title ||
-        `Best ${baseHeading} 2027-28 – Fees, Reviews & Admission`,
-      boardLabel,
-      seo.plural
-    );
+        `Best ${baseHeading} 2027-28 – Fees, Reviews & Admission`);
   const description =
     legacy?.description ||
-    seo.manual.metaDescription ||
-    seo.tpl.metaDescription ||
-    data.curated?.meta_description ||
-    data.curated?.intro_summary ||
-    data.curated?.detailed_description ||
-    data.content?.description ||
-    `Compare ${data.list.length} ${f.label}${data.list.length === 1 ? "" : "s"} in ${P}: ${f.boards.join(", ")}${
-      f.min ? `, annual fees from ${formatFee(f.min)}` : ""
-    }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`;
-  const path = legacy?.canonicalPath || typePath(typeKey, data.place.name);
+    (hasFilter
+      ? `Compare ${data.list.length} ${prefixLabel ? `${prefixLabel} ` : ""}${f.label}${data.list.length === 1 ? "" : "s"} in ${P}${feeSuffix ? ` ${feeSuffix.toLowerCase()}` : ""}: ${f.boards.join(", ")}${
+          f.min ? `, annual fees from ${formatFee(f.min)}` : ""
+        }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`
+      : seo.manual.metaDescription ||
+        seo.tpl.metaDescription ||
+        data.curated?.meta_description ||
+        data.curated?.intro_summary ||
+        data.curated?.detailed_description ||
+        data.content?.description ||
+        `Compare ${data.list.length} ${f.label}${data.list.length === 1 ? "" : "s"} in ${P}: ${f.boards.join(", ")}${
+          f.min ? `, annual fees from ${formatFee(f.min)}` : ""
+        }, facilities and parent reviews. Shortlist and enquire for 2027-28 admission on VidyaVista.`);
+  const path = legacy?.canonicalPath || searchParams?.seoPath || typePath(typeKey, data.place.name);
   const keywords = legacy?.keywords || [
-    `best ${seo.plural.toLowerCase()} in ${P}`,
-    `${seo.plural.toLowerCase()} in ${P} 2027-28`,
-    `${seo.plural.toLowerCase()} in ${P} fees`,
-    `${seo.plural.toLowerCase()} in ${P} admission`,
+    `best ${baseHeading.toLowerCase()}`,
+    `${baseHeading.toLowerCase()} 2027-28`,
+    `${baseHeading.toLowerCase()} fees`,
+    `${baseHeading.toLowerCase()} admission`,
     ...f.boards.map((b) => `${b} ${f.label}s in ${P}`),
     "VidyaVista",
   ];
@@ -160,9 +210,9 @@ export default async function TypePlacePage({
 }: {
   typeKey: TypeKey;
   slug: string;
-  searchParams?: { board?: string; seoPath?: string };
+  searchParams?: TypePlaceSearchParams;
 }) {
-  const data = await load(typeKey, slug, searchParams?.board);
+  const data = await load(typeKey, slug, searchParams);
   if (!data) notFound();
   const { schools, place, list, content, curated, listingSeo, siteCms } = data;
   const siteSettings = resolveSiteSettings(siteCms);
@@ -171,22 +221,31 @@ export default async function TypePlacePage({
   const f = facts(typeKey, P, list);
   const kindKey = place.kind === "city" ? "city" : "state";
   const boardLabel = boardDisplayLabel(searchParams?.board);
+  const genderLabel = searchParams?.gender ? (searchParams.gender === "Co-ed" ? "Co-ed" : searchParams.gender) : "";
+  const prefixLabel = [boardLabel, genderLabel].filter(Boolean).join(" ");
+  const feeSuffix = searchParams?.feeLabel ? `with Annual Fees ${searchParams.feeLabel}` : "";
+  const hasFilter = !!(prefixLabel || feeSuffix);
   const seo = resolveListing(listingSeo, typeKey, placeVars(place, P, list.length));
-  const heading = `${boardLabel ? `${boardLabel} ` : ""}${seo.plural} in ${P}`;
-  const rawPageTitle = seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`;
-  const pageTitle = withBoardInText(rawPageTitle, boardLabel, seo.plural);
+  const heading = `${prefixLabel ? `${prefixLabel} ` : ""}${seo.plural} in ${P}${feeSuffix ? ` ${feeSuffix}` : ""}`;
+  const rawPageTitle = hasFilter
+    ? `Best ${heading} 2027-28`
+    : seo.manual.h1 || seo.tpl.h1 || seo.tpl.metaTitle || `Best ${heading} 2027-28`;
+  const pageTitle = withFilterInText(rawPageTitle, prefixLabel, feeSuffix, seo.plural);
 
   // Top Hero Banner Description (category template applies across all states/cities)
   const tplHeroDesc = (seo.tpl as { subtitle?: string }).subtitle || seo.tpl.metaDescription;
-  const rawHeroDescription =
-    seo.manual.subtitle ||
-    tplHeroDesc ||
-    curated?.intro_summary ||
-    content?.description ||
-    `Looking for the best ${boardLabel ? `${boardLabel} ` : ""}${f.label}s in ${P}? VidyaVista lists ${list.length} ${boardLabel ? `${boardLabel} ` : ""}${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
-      f.min ? `, annual fees starting from ${formatFee(f.min)}` : ""
-    }. Compare facilities, read parent reviews and enquire directly for 2027-28 admission.`;
-  const heroDescription = withBoardInText(rawHeroDescription, boardLabel, seo.plural);
+  const rawHeroDescription = hasFilter
+    ? `Looking for the best ${prefixLabel ? `${prefixLabel} ` : ""}${f.label}s in ${P}${feeSuffix ? ` ${feeSuffix.toLowerCase()}` : ""}? VidyaVista lists ${list.length} ${prefixLabel ? `${prefixLabel} ` : ""}${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
+        f.min ? `, annual fees starting from ${formatFee(f.min)}` : ""
+      }. Compare facilities, read parent reviews and enquire directly for 2027-28 admission.`
+    : seo.manual.subtitle ||
+      tplHeroDesc ||
+      curated?.intro_summary ||
+      content?.description ||
+      `Looking for the best ${f.label}s in ${P}? VidyaVista lists ${list.length} ${f.label}${list.length === 1 ? "" : "s"} in ${P} with ${f.boards.join(", ")} curriculum${
+        f.min ? `, annual fees starting from ${formatFee(f.min)}` : ""
+      }. Compare facilities, read parent reviews and enquire directly for 2027-28 admission.`;
+  const heroDescription = withFilterInText(rawHeroDescription, prefixLabel, feeSuffix, seo.plural);
 
   // About Section (Detailed content shown under "About Boarding Schools in ..." at the bottom)
   const aboutDescription =
@@ -272,18 +331,32 @@ export default async function TypePlacePage({
       <h1 className="sr-only">{pageTitle}</h1>
 
       <Suspense fallback={null}>
-        <SchoolsHero
-          schools={schools}
-          initial={{ type: typeKey, [kindKey]: place.name, ...(searchParams?.board ? { board: searchParams.board } : {}) }}
-          heading={pageTitle}
-          initialContent={content}
-          initialDescription={heroDescription}
-        />
-        <SchoolListing
-          schools={orderedSchools}
-          initial={{ type: typeKey, [kindKey]: place.name, ...(searchParams?.board ? { board: searchParams.board } : {}) }}
-          showReviews={false}
-        />
+        {(() => {
+          const initialFilter = {
+            type: typeKey,
+            [kindKey]: place.name,
+            ...(searchParams?.board ? { board: searchParams.board } : {}),
+            ...(searchParams?.gender ? { gender: searchParams.gender } : {}),
+            ...(searchParams?.min ? { min: searchParams.min } : {}),
+            ...(searchParams?.max ? { max: searchParams.max } : {}),
+          };
+          return (
+            <>
+              <SchoolsHero
+                schools={schools}
+                initial={initialFilter}
+                heading={pageTitle}
+                initialContent={content}
+                initialDescription={heroDescription}
+              />
+              <SchoolListing
+                schools={orderedSchools}
+                initial={initialFilter}
+                showReviews={false}
+              />
+            </>
+          );
+        })()}
       </Suspense>
 
       {list.length === 0 && (

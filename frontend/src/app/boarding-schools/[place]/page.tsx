@@ -3,7 +3,7 @@ import FacetPage, { facetMetadata } from "../../components/FacetPage";
 
 type Props = {
   params: { place: string };
-  searchParams?: { board?: string; seoPath?: string };
+  searchParams?: { board?: string; gender?: string; min?: string; max?: string; feeLabel?: string; seoPath?: string };
 };
 
 export const revalidate = 300;

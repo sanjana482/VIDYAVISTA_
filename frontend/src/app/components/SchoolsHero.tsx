@@ -97,6 +97,10 @@ export default function SchoolsHero({
     prefType;
 
   const activeBoard = applied?.board || params.get("board") || "";
+  const activeGender = params.get("gender") || "";
+  const activeMinFee = params.get("min") ? Number(params.get("min")) : 0;
+  const activeMaxFee = params.get("max") ? Number(params.get("max")) : Infinity;
+  const hasFeeFilter = !!(params.get("min") || params.get("max"));
 
   // the admin text of the page we landed on is shown only while that same place is selected
   const sameAsInitial = initialContent !== undefined && (!active || active.name === initialLoc?.name);
@@ -108,12 +112,14 @@ export default function SchoolsHero({
     ? (STATES.includes(applied.place) ? { kind: "state" as const, name: applied.place } : { kind: "city" as const, name: applied.place })
     : active;
 
-  // Filter placeSchools by BOTH location AND active school type/board
+  // Filter placeSchools by location, school type, board, gender, and fees
   const placeSchools = schools.filter((s) => {
     const locMatch = !activePlace ? true : (activePlace.kind === "state" ? stateFor(s) === activePlace.name : s.city === activePlace.name);
     const typeMatch = !activeType || s.type === activeType;
     const boardMatch = !activeBoard || s.board === activeBoard;
-    return locMatch && typeMatch && boardMatch;
+    const genderMatch = !activeGender || s.gender === activeGender;
+    const feeMatch = !hasFeeFilter || (s.fee > 0 && s.fee >= activeMinFee && s.fee <= activeMaxFee);
+    return locMatch && typeMatch && boardMatch && genderMatch && feeMatch;
   });
 
   // Featured schools for the spotlight card: this page's featured schools first,

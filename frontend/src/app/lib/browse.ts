@@ -36,10 +36,21 @@ export function scopeSchools(schools: School[], s: Scope): School[] {
   );
 }
 
+const BOARD_URL_SLUG: Record<string, string> = {
+  CBSE: "cbse",
+  IB: "ib",
+  ICSE: "icse",
+  Cambridge: "igcse",
+  IGCSE: "igcse",
+  "State Board": "state-board",
+};
+const boardSlugFor = (b: string) => BOARD_URL_SLUG[b] || slugify(b);
+
 /** the stacked "by gender / by fees / by board / ..." sections of a scope */
 export function sectionsFor(schools: School[], scope: Scope): Section[] {
   const pool = scopeSchools(schools, scope);
   const base = scopeBase(scope);
+  const placePath = scope.place ? typePath(scope.type, scope.place.name) : "";
   const head = scopeHeading(scope);
   const out: Section[] = [];
 
@@ -47,7 +58,7 @@ export function sectionsFor(schools: School[], scope: Scope): Section[] {
     key: g,
     label: GENDER_LABEL[g] ?? g,
     count: pool.filter((s) => s.gender === g).length,
-    href: `${base}/gender/${slugify(g)}`,
+    href: placePath ? `/${slugify(g)}${placePath}` : `${base}/gender/${slugify(g)}`,
   })).filter((r) => r.count > 0);
   if (gender.length) out.push({ id: "gender", title: `${head} by gender`, intro: "Boys only, girls only or co-ed campuses.", rows: gender });
 
@@ -56,13 +67,24 @@ export function sectionsFor(schools: School[], scope: Scope): Section[] {
       const min = b.min ? Number(b.min) : 0;
       const max = b.max ? Number(b.max) : Infinity;
       const inBand = (s: School) => s.fee > 0 && s.fee >= min && (max === Infinity ? true : s.fee < max);
-      return { key: b.id, label: b.label, count: pool.filter(inBand).length, href: `${base}/fees/${b.slug}` };
+      return {
+        key: b.id,
+        label: b.label,
+        count: pool.filter(inBand).length,
+        href: placePath ? `/${b.slug}${placePath}` : `${base}/fees/${b.slug}`,
+      };
     })
     .filter((r) => r.count > 0);
   if (fees.length) out.push({ id: "fees", title: `${head} by annual fees`, intro: "Annual tuition bands. Fees are indicative.", rows: fees });
 
   const boards = countBy(pool, (s) => s.board)
-    .map((o) => ({ key: o.value, label: BOARD_LABEL[o.value] ?? o.value, sub: BOARD_NOTE[o.value], count: o.count, href: `${base}/board/${slugify(o.value)}` }));
+    .map((o) => ({
+      key: o.value,
+      label: BOARD_LABEL[o.value] ?? o.value,
+      sub: BOARD_NOTE[o.value],
+      count: o.count,
+      href: placePath ? `/${boardSlugFor(o.value)}${placePath}` : `${base}/board/${slugify(o.value)}`,
+    }));
   if (boards.length) out.push({ id: "board", title: `${head} by board`, intro: "CBSE, ICSE, IB, Cambridge, State Board and more.", rows: boards });
 
   // India-wide boarding: regions (states), then cities
@@ -142,7 +164,8 @@ export function finderTarget(f: FinderState): string {
   if (extras.length === 0) return place ? typePath(type, place) : base;
   if (extras.length === 1 && extras[0] !== "cls") {
     const fee = FEE_BANDS.find((b) => b.id === f.fee);
-    const v = extras[0] === "board" ? slugify(f.board) : extras[0] === "gender" ? slugify(f.gender) : extras[0] === "fees" ? fee?.slug : slugify(f.area);
+    const v = extras[0] === "board" ? boardSlugFor(f.board) : extras[0] === "gender" ? slugify(f.gender) : extras[0] === "fees" ? fee?.slug : slugify(f.area);
+    if (v && place && extras[0] !== "area") return `/${v}${typePath(type, place)}`;
     if (v && (extras[0] !== "area" || f.city)) return `${base}/${extras[0]}/${v}`;
   }
   const b = FEE_BANDS.find((x) => x.id === f.fee);

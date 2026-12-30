@@ -20,6 +20,20 @@ const BOARD_API_MAP: Record<string, string> = {
   "state-board": "State Board",
 };
 
+const GENDER_API_MAP: Record<string, string> = {
+  "co-ed": "Co-ed",
+  girls: "Girls",
+  boys: "Boys",
+};
+
+const FEE_API_MAP: Record<string, { min: string; max: string; label: string }> = {
+  "under-50000": { min: "", max: "50000", label: "Under ₹50,000" },
+  "50000-to-100000": { min: "50000", max: "100000", label: "₹50,000 to ₹1 lakh" },
+  "100000-to-200000": { min: "100000", max: "200000", label: "₹1 to ₹2 lakh" },
+  "200000-to-400000": { min: "200000", max: "400000", label: "₹2 to ₹4 lakh" },
+  "above-400000": { min: "400000", max: "", label: "Above ₹4 lakh" },
+};
+
 function toTitleWords(slug: string): string {
   return decodeURIComponent(slug)
     .split("-")
@@ -37,23 +51,44 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL("/terms", req.url), 301);
   }
 
-  // 1. Board x State/City boarding listings: /<board>/boarding-school-in-<place>
+  // 1. Filtered listings: /<board|gender|fee-band>/(boarding-school-in-|day-school-in-|play-school-in-)<place>
   // Redirect any legacy -available-in- to -in- (301)
-  const boardMatch = pl.match(/^\/(cbse|ib|icse|igcse|state-board)\/(boarding-school-available-in-|boarding-school-in-)(.+)$/);
-  if (boardMatch) {
-    const boardSlug = boardMatch[1];
-    const prefix = boardMatch[2];
-    const slugPart = p.slice(1 + boardSlug.length + 1 + prefix.length);
+  const filterMatch = pl.match(
+    /^\/(cbse|ib|icse|igcse|state-board|co-ed|girls|boys|under-50000|50000-to-100000|100000-to-200000|200000-to-400000|above-400000)\/(boarding-school-available-in-|boarding-school-in-|day-school-available-in-|day-school-in-|play-school-available-in-|play-school-in-)(.+)$/
+  );
+  if (filterMatch) {
+    const filterSlug = filterMatch[1];
+    const prefix = filterMatch[2];
+    const slugPart = p.slice(1 + filterSlug.length + 1 + prefix.length);
     if (slugPart) {
-      if (prefix === "boarding-school-available-in-") {
+      if (prefix.includes("-available-in-")) {
+        const cleanPrefix = prefix.replace("-available-in-", "-in-");
         return NextResponse.redirect(
-          new URL(`/${boardSlug}/boarding-school-in-${slugPart}${req.nextUrl.search || ""}`, req.url),
+          new URL(`/${filterSlug}/${cleanPrefix}${slugPart}${req.nextUrl.search || ""}`, req.url),
           301
         );
       }
       const url = req.nextUrl.clone();
-      url.pathname = `/boarding-schools/${encodeURIComponent(slugPart)}`;
-      url.searchParams.set("board", BOARD_API_MAP[boardSlug] || boardSlug.toUpperCase());
+      if (prefix.startsWith("boarding-school-")) {
+        url.pathname = `/boarding-schools/${encodeURIComponent(slugPart)}`;
+      } else if (prefix.startsWith("day-school-")) {
+        url.pathname = `/day-schools/${encodeURIComponent(slugPart)}`;
+      } else {
+        const isState = INDIAN_STATE_SLUGS.has(slugPart.toLowerCase());
+        url.pathname = "/schools";
+        url.searchParams.set("type", "Play School");
+        url.searchParams.set(isState ? "state" : "city", toTitleWords(slugPart));
+      }
+      if (BOARD_API_MAP[filterSlug]) {
+        url.searchParams.set("board", BOARD_API_MAP[filterSlug]);
+      } else if (GENDER_API_MAP[filterSlug]) {
+        url.searchParams.set("gender", GENDER_API_MAP[filterSlug]);
+      } else if (FEE_API_MAP[filterSlug]) {
+        const fee = FEE_API_MAP[filterSlug];
+        if (fee.min) url.searchParams.set("min", fee.min);
+        if (fee.max) url.searchParams.set("max", fee.max);
+        url.searchParams.set("feeLabel", fee.label);
+      }
       url.searchParams.set("seoPath", pl);
       return NextResponse.rewrite(url);
     }
