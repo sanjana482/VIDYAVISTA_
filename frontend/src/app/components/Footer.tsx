@@ -285,7 +285,7 @@ export default function Footer({
         )}
 
         {/* Main footer */}
-        <div className="grid gap-12 border-b border-white/10 py-12 lg:grid-cols-[1.35fr_0.8fr_1fr_0.8fr]">
+        <div className="grid gap-12 border-b border-white/10 py-12 lg:grid-cols-[1.2fr_2.2fr]">
           {/* Brand */}
           <div>
             <Link href="/" className="inline-flex items-center rounded-2xl bg-white px-5 py-3 shadow-lg" aria-label="VidyaVista home">
@@ -401,7 +401,9 @@ export default function Footer({
             </div>
           </div>
 
-          {/* Columns */}
+          {/* Right side: 3 link columns + Boarding/Engineering/Management directory in the space below */}
+          <div>
+            <div className="grid gap-10 sm:grid-cols-3">
           {footerConfig?.columns && footerConfig.columns.length > 0 ? (
             footerConfig.columns.map((col, idx) => (
               <div key={col.heading || idx}>
@@ -479,6 +481,9 @@ export default function Footer({
               </div>
             </>
           )}
+            </div>
+            <BoardingExplorerFooterSection compact />
+          </div>
         </div>
 
         {/* Browse schools */}
@@ -621,8 +626,6 @@ export default function Footer({
             })}
           </div>
         </div>
-
-        <BoardingExplorerFooterSection />
 
         {/* Disclaimer */}
         <div className="border-b border-white/10 py-6 text-xs leading-6 text-[#A5B0BD]">
