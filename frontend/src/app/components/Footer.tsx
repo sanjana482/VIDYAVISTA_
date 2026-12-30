@@ -14,6 +14,7 @@ import { getCategoryHelpline, type EditorialCategory } from "../lib/editorialPla
 import { slugify } from "../lib/seo";
 
 import BoardingExplorerFooterSection from "./BoardingExplorerFooterSection";
+import CollegeFooterLinksPanel from "./CollegeFooterLinksPanel";
 type BrowseTab = "region" | "board" | "popular";
 
 const REGION_STATES: Record<string, string[]> = {
@@ -482,9 +483,11 @@ export default function Footer({
             </>
           )}
             </div>
-            <BoardingExplorerFooterSection compact />
+            <CollegeFooterLinksPanel />
           </div>
         </div>
+
+        <BoardingExplorerFooterSection />
 
         {/* Browse schools */}
         <div className="border-b border-white/10 py-10">
