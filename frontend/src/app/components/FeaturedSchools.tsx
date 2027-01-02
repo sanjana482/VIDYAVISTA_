@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { School } from "../data/schools";
 import { BOARD_LABEL, stateFor } from "../data/schools";
-import { PREF_EVENT, readPreference, type Preference } from "../lib/preferences";
+import { buildCategoryLocationPath, getSavedLocationFor, PREF_EVENT, readPreference, savePreference, toHeroType, type Preference } from "../lib/preferences";
 import { typePath } from "../lib/links";
 import { openLocationPicker } from "../lib/places";
 import { schoolPath } from "../lib/seo";
@@ -251,20 +251,20 @@ export default function FeaturedSchools({
   }
 
   const handleExploreAll = () => {
-    if (activeTab === "engineering") {
-      router.push("/schools?type=Engineering");
+    const tabMap = {
+      boarding: "Boarding Schools",
+      day: "Day Schools",
+      engineering: "Engineering Colleges",
+      management: "Management Colleges",
+    } as const;
+    const prefType = tabMap[activeTab];
+    const savedLoc = getSavedLocationFor(prefType);
+    if (!savedLoc) {
+      openLocationPicker(prefType);
       return;
     }
-    if (activeTab === "management") {
-      router.push("/schools?type=Management");
-      return;
-    }
-    const target = activeTab === "boarding" ? "Boarding School" : "Day School";
-    if (pref?.location) {
-      router.push(typePath(target, pref.location));
-    } else {
-      openLocationPicker(target);
-    }
+    savePreference({ type: prefType, location: savedLoc });
+    router.push(buildCategoryLocationPath(activeTab, savedLoc));
   };
 
   // ---- carousel ----

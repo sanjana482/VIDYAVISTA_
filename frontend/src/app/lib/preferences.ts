@@ -88,6 +88,22 @@ export function getSavedLocationFor(type: SchoolTypeLabel): string {
   return "";
 }
 
+export function buildCategoryLocationPath(
+  tab: "boarding" | "day" | "engineering" | "management",
+  location: string
+): string {
+  const slug = location
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (tab === "boarding") return `/boarding-school-in-${slug}`;
+  if (tab === "day") return `/day-school-in-${slug}`;
+  if (tab === "engineering") return `/engineering-college-in-${slug}`;
+  return `/management-college-in-${slug}`;
+}
+
 export function clearPreference() {
   if (typeof document === "undefined") return;
   document.cookie = `${COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax`;
