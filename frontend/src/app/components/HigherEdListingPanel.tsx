@@ -29,6 +29,8 @@ type SwitchCat = "all" | "boarding" | "day" | "engineering" | "management";
 
 type Props = {
   initialSection: HigherEdSection;
+  initialState?: string;
+  initialCity?: string;
   onSwitchCategory?: (cat: SwitchCat) => void;
 };
 
@@ -348,7 +350,7 @@ function CollegeHeroSpotlight({
   );
 }
 
-export default function HigherEdListingPanel({ initialSection, onSwitchCategory }: Props) {
+export default function HigherEdListingPanel({ initialSection, initialState, initialCity, onSwitchCategory }: Props) {
   const router = useRouter();
   const handleCategorySwitch = (cat: SwitchCat) => {
     if (onSwitchCategory) {
@@ -372,15 +374,15 @@ export default function HigherEdListingPanel({ initialSection, onSwitchCategory 
   const urlFilters = useMemo<CollegeFilters>(() => {
     return {
       q: searchParams.get("q") || "",
-      states: splitCsv(searchParams.get("state")),
-      cities: splitCsv(searchParams.get("city")),
+      states: splitCsv(searchParams.get("state") || initialState || null),
+      cities: splitCsv(searchParams.get("city") || initialCity || null),
       exams: splitCsv(searchParams.get("exam")),
       ownerships: splitCsv(searchParams.get("ownership")),
       instTypes: splitCsv(searchParams.get("institution_type") || searchParams.get("instituteType")),
       minFee: searchParams.get("minFee") || "",
       maxFee: searchParams.get("maxFee") || "",
     };
-  }, [searchParams]);
+  }, [searchParams, initialState, initialCity]);
 
   const [applied, setApplied] = useState<CollegeFilters>(urlFilters);
   const [draft, setDraft] = useState<CollegeFilters>(urlFilters);

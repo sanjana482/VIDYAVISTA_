@@ -64,7 +64,7 @@ export async function generateMetadata({
   };
 }
 
-export const revalidate = 86400;
+export const dynamic = "force-dynamic";
 
 const listingSchema = (schools: School[]) => [
   {
@@ -72,7 +72,7 @@ const listingSchema = (schools: School[]) => [
     "@type": "ItemList",
     name: "Best Schools in India 2027-28",
     numberOfItems: schools.length,
-    itemListElement: schools.map((s, i) => ({
+    itemListElement: schools.slice(0, 50).map((s, i) => ({
       "@type": "ListItem",
       position: i + 1,
       url: abs(schoolPath(s)),
@@ -98,7 +98,11 @@ const listingSchema = (schools: School[]) => [
   },
 ];
 
-export default async function Schools() {
+export default async function Schools({
+  searchParams,
+}: {
+  searchParams?: { type?: string; state?: string; city?: string; seoPath?: string };
+}) {
   const schools = await fetchAllSchoolsSafe();
   const CITIES = citiesOf(schools);
 
@@ -142,7 +146,12 @@ export default async function Schools() {
           </div>
         }
       >
-        <UnifiedSchoolsShell schoolsFooter={schoolsFooter}>
+        <UnifiedSchoolsShell
+          schoolsFooter={schoolsFooter}
+          initialType={searchParams?.type}
+          initialState={searchParams?.state}
+          initialCity={searchParams?.city}
+        >
           <SchoolsHero schools={schools} />
           <SchoolListing schools={schools} />
         </UnifiedSchoolsShell>

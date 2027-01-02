@@ -8,13 +8,19 @@ import type { HigherEdSection } from "../lib/collegesApi";
 export default function UnifiedSchoolsShell({
   children,
   schoolsFooter,
+  initialType,
+  initialState,
+  initialCity,
 }: {
   children: ReactNode;
   schoolsFooter?: ReactNode;
+  initialType?: string;
+  initialState?: string;
+  initialCity?: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
-  const rawType = (params.get("type") || params.get("category") || "").trim().toLowerCase();
+  const rawType = (params.get("type") || params.get("category") || initialType || "").trim().toLowerCase();
 
   const urlHigherEd: HigherEdSection | null =
     rawType.includes("engineering") || rawType === "btech"
@@ -49,7 +55,14 @@ export default function UnifiedSchoolsShell({
   };
 
   if (mode === "engineering" || mode === "management") {
-    return <HigherEdListingPanel initialSection={mode} onSwitchCategory={handleSwitch} />;
+    return (
+      <HigherEdListingPanel
+        initialSection={mode}
+        initialState={initialState}
+        initialCity={initialCity}
+        onSwitchCategory={handleSwitch}
+      />
+    );
   }
 
   return (

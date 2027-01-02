@@ -73,11 +73,41 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  const [schools, { posts }, homepageCms] = await Promise.all([
+  const [rawSchools, { posts }, homepageCms] = await Promise.all([
     fetchAllSchoolsSafe(),
     fetchPosts(4),
     fetchCMSPage("homepage").catch(() => null),
   ]);
+
+  // Strip heavy detail-only fields (about, faqs, gallery, feeSlabs, profile, reviews) so homepage HTML stays < 2.5 MB
+  const schools = rawSchools.map((s) => ({
+    id: s.id,
+    name: s.name,
+    area: s.area,
+    city: s.city,
+    state: s.state,
+    board: s.board,
+    grades: s.grades,
+    type: s.type,
+    gender: s.gender,
+    rating: s.rating,
+    reviews: s.reviews,
+    fee: s.fee,
+    feeMin: s.feeMin,
+    feeMax: s.feeMax,
+    facilities: [],
+    photos: s.photos,
+    topRated: s.topRated,
+    phone: s.phone,
+    image: s.image,
+    logo: s.logo,
+    slug: s.slug,
+    isFeatured: s.isFeatured,
+    isRecommended: s.isRecommended,
+    verified: s.verified,
+    admissionStatus: s.admissionStatus,
+    views: s.views,
+  }));
 
   const cfg = resolveHomepageConfig(homepageCms);
 
