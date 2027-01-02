@@ -59,7 +59,33 @@ export function savePreference(pref: Preference) {
   document.cookie =
     `${COOKIE_NAME}=${encodeURIComponent(JSON.stringify(pref))}` +
     `; Max-Age=${MAX_AGE}; Path=/; SameSite=Lax${secure}`;
+  try {
+    if (pref.location) {
+      const key = isBoardingType(pref.type) ? "vv_last_state" : "vv_last_city";
+      window.localStorage.setItem(key, pref.location);
+    }
+  } catch {
+    // ignore storage errors
+  }
   notify();
+}
+
+export function getSavedLocationFor(type: SchoolTypeLabel): string {
+  const pref = readPreference();
+  const wantState = isBoardingType(type);
+  if (pref?.location && isBoardingType(pref.type) === wantState) {
+    return pref.location;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const key = wantState ? "vv_last_state" : "vv_last_city";
+      const val = window.localStorage.getItem(key) || "";
+      if (val) return val;
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return "";
 }
 
 export function clearPreference() {
@@ -102,26 +128,23 @@ export function preferredSchoolsHref(pref?: Preference | null): string {
   if (!p) return "/schools";
   const rawTypeLower = (p.type || "").toLowerCase();
   const locVal = (p.location || "").trim();
-  if (rawTypeLower.includes("engineering")) {
-    return locVal ? `/schools?type=Engineering&state=${encodeURIComponent(locVal)}` : "/schools?type=Engineering";
-  }
-  if (rawTypeLower.includes("management")) {
-    return locVal ? `/schools?type=Management&state=${encodeURIComponent(locVal)}` : "/schools?type=Management";
-  }
-  const norm = normalizeType(p.type);
-  const typeSlug =
-    norm === "Boarding School"
-      ? "boarding-schools"
-      : norm === "Day School"
-      ? "day-schools"
-      : "";
-  if (!typeSlug) return "/schools";
-  const loc = (p.location || "").trim();
-  if (!loc) return `/${typeSlug}`;
-  const locSlug = loc
+  const locSlug = locVal
     .toLowerCase()
     .replace(/&/g, "and")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return locSlug ? `/${typeSlug}/${locSlug}` : `/${typeSlug}`;
+  if (rawTypeLower.includes("engineering")) {
+    return locSlug ? `/engineering-college-in-${locSlug}` : "/schools?type=Engineering";
+  }
+  if (rawTypeLower.includes("management")) {
+    return locSlug ? `/management-college-in-${locSlug}` : "/schools?type=Management";
+  }
+  const norm = normalizeType(p.type);
+  if (norm === "Boarding School") {
+    return locSlug ? `/boarding-school-in-${locSlug}` : "/boarding-schools/india";
+  }
+  if (norm === "Day School") {
+    return locSlug ? `/day-school-in-${locSlug}` : "/schools?type=Day+School";
+  }
+  return "/schools";
 }

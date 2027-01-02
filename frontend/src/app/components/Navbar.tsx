@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import LocationPicker from "./LocationPicker";
 import { openLocationPicker } from "../lib/places";
-import { PREF_EVENT, preferredSchoolsHref, readPreference, savePreference } from "../lib/preferences";
+import { getSavedLocationFor, PREF_EVENT, preferredSchoolsHref, readPreference, savePreference } from "../lib/preferences";
+import { slugify } from "../lib/seo";
 import { clearPortalSession, getStoredPortalUser, type PortalUser } from "../lib/portalApi";
 import { openCounsellorModal } from "../lib/counsellor";
 import Icon from "./Icon";
@@ -141,10 +142,22 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
     router.push("/login");
   };
 
-  const handleInstitutionPick = (opt: (typeof INSTITUTION_OPTIONS)[number]) => {
-    savePreference({ type: opt.prefType, location: "" });
+  const handleInstitutionPick = (opt: (typeof INSTITUTION_OPTIONS)[number], e?: React.MouseEvent) => {
+    e?.preventDefault();
     setInstitutionsDropdownOpen(false);
     setMenuOpen(false);
+    const savedLoc = getSavedLocationFor(opt.prefType);
+    if (!savedLoc) {
+      openLocationPicker(opt.prefType);
+      return;
+    }
+    savePreference({ type: opt.prefType, location: savedLoc });
+    const locSlug = slugify(savedLoc);
+    if (opt.key === "boarding") router.push(`/boarding-school-in-${locSlug}`);
+    else if (opt.key === "day") router.push(`/day-school-in-${locSlug}`);
+    else if (opt.key === "engineering") router.push(`/engineering-college-in-${locSlug}`);
+    else if (opt.key === "management") router.push(`/management-college-in-${locSlug}`);
+    else router.push(opt.href);
   };
 
   return (
@@ -227,7 +240,7 @@ export default function Navbar({ config }: { config?: HomepageConfig["navbar"] }
                       <Link
                         key={opt.key}
                         href={opt.href}
-                        onClick={() => handleInstitutionPick(opt)}
+                        onClick={(e) => handleInstitutionPick(opt, e)}
                         className={`${idx > 0 ? "mt-1 " : ""}flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-[#1E3A5F] transition ${opt.hoverBg}`}
                       >
                         <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${opt.iconBg}`}>
