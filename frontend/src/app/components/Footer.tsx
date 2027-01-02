@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { FooterContext } from "./FooterLocationLinks";
 import Icon from "./Icon";
 import { openCounsellorModal } from "../lib/counsellor";
@@ -11,6 +12,8 @@ import { sectionBgStyle, type HomepageConfig } from "../lib/homepageConfig";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { getUiLabel } from "../lib/siteSettings";
 import { getCategoryHelpline, type EditorialCategory } from "../lib/editorialPlaceholders";
+import { openLocationPicker } from "../lib/places";
+import { getSavedLocationFor, savePreference, type SchoolTypeLabel } from "../lib/preferences";
 import { slugify } from "../lib/seo";
 
 import BoardingExplorerFooterSection from "./BoardingExplorerFooterSection";
@@ -68,7 +71,20 @@ const popular = [
   { name: "Admission Searches", cities: ["Engineering Colleges", "Management Colleges", "International Schools"] },
 ];
 
-// ---- links into the /schools listing (filters are read from the URL) ----
+const POPULAR_LINK_MAP: Record<string, { prefType?: SchoolTypeLabel; params?: Record<string, string>; boardSlug?: string; feeSlug?: string }> = {
+  "Top Rated Schools": { params: { sort: "rating" } },
+  "Affordable Schools": { feeSlug: "under-50000", params: { max: "50000" } },
+  "Best CBSE Schools": { boardSlug: "cbse", params: { board: "CBSE" } },
+  "Below ₹50,000": { feeSlug: "under-50000", params: { max: "50000" } },
+  "₹50,000–₹1 Lakh": { feeSlug: "50000-to-100000", params: { min: "50000", max: "100000" } },
+  "₹1–₹3 Lakh": { params: { min: "100000", max: "300000" } },
+  "Above ₹3 Lakh": { params: { min: "300000" } },
+  "Day Schools": { prefType: "Day Schools" },
+  "Boarding Schools": { prefType: "Boarding Schools" },
+  "Engineering Colleges": { prefType: "Engineering Colleges" },
+  "Management Colleges": { prefType: "Management Colleges" },
+  "International Schools": { boardSlug: "ib", params: { board: "IB" } },
+};
 const KNOWN_CITIES = ["Mumbai", "Delhi", "Bengaluru", "Pune", "Hyderabad", "Chennai"];
 const BOARD_PARAM: Record<string, string> = {
   "CBSE Schools": "CBSE",
@@ -190,6 +206,7 @@ export default function Footer({
   featuresConfig?: HomepageConfig["featuresStrip"];
   footerConfig?: HomepageConfig["footer"];
 } = {}) {
+  const router = useRouter();
   const siteSettings = useSiteSettings();
   const [activeTab, setActiveTab] = useState<BrowseTab>("region");
   const [openBoard, setOpenBoard] = useState<string | null>(null);
@@ -593,13 +610,43 @@ export default function Footer({
                           {city}
                         </button>
                       ) : (
-                        <Link
+                        <button
                           key={city}
-                          href={schoolsHref({ type: TYPE_BY_LABEL[city] })}
+                          type="button"
+                          onClick={() => {
+                            const cfg = POPULAR_LINK_MAP[city];
+                            if (cfg?.prefType) {
+                              const savedLoc = getSavedLocationFor(cfg.prefType);
+                              if (!savedLoc) {
+                                openLocationPicker(cfg.prefType);
+                                return;
+                              }
+                              savePreference({ type: cfg.prefType, location: savedLoc });
+                              const s = slugify(savedLoc);
+                              if (cfg.prefType === "Boarding Schools") router.push(`/boarding-school-in-${s}`);
+                              else if (cfg.prefType === "Day Schools") router.push(`/day-school-in-${s}`);
+                              else if (cfg.prefType === "Engineering Colleges") router.push(`/engineering-college-in-${s}`);
+                              else router.push(`/management-college-in-${s}`);
+                              return;
+                            }
+                            const savedState = getSavedLocationFor("Boarding Schools");
+                            if (cfg?.boardSlug && savedState) {
+                              router.push(`/${cfg.boardSlug}/boarding-school-in-${slugify(savedState)}`);
+                              return;
+                            }
+                            if (cfg?.feeSlug && savedState) {
+                              router.push(`/${cfg.feeSlug}/boarding-school-in-${slugify(savedState)}`);
+                              return;
+                            }
+                            const qs: Record<string, string | undefined> = { ...(cfg?.params || {}) };
+                            if (savedState && !qs.state) qs.state = savedState;
+                            if (!qs.type) qs.type = "Boarding School";
+                            router.push(schoolsHref(qs));
+                          }}
                           className="rounded-full bg-white/[0.07] px-3 py-2 text-xs text-[#DEE4EA] transition hover:bg-[#FF6B9A] hover:text-[#0B2A47]"
                         >
                           {city}
-                        </Link>
+                        </button>
                       )
                     )}
                   </div>

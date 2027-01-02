@@ -65,6 +65,36 @@ export const mapSchool = (d: ApiSchool): School => ({
   views: Number(d.views ?? 0),
 });
 
+export const slimSchoolForListing = (s: School): School => ({
+  id: s.id,
+  name: s.name,
+  area: s.area,
+  city: s.city,
+  state: s.state,
+  board: s.board,
+  grades: s.grades,
+  type: s.type,
+  gender: s.gender,
+  rating: s.rating,
+  reviews: s.reviews,
+  fee: s.fee,
+  feeMin: s.feeMin,
+  feeMax: s.feeMax,
+  facilities: [],
+  photos: s.photos,
+  topRated: s.topRated,
+  phone: s.phone,
+  image: s.image,
+  logo: s.logo,
+  slug: s.slug,
+  isFeatured: s.isFeatured,
+  isRecommended: s.isRecommended,
+  verified: s.verified,
+  admissionStatus: s.admissionStatus,
+  admissionLabel: s.admissionLabel,
+  views: s.views,
+});
+
 const IS_DEV = process.env.NODE_ENV === "development";
 const REVALIDATE = IS_DEV ? 0 : 300;
 const PAGE = 300; // schools per request

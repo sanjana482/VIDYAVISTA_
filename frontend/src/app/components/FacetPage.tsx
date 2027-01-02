@@ -20,7 +20,7 @@ import ScopeSections from "./browse/ScopeSections";
 import ClampedText from "./ClampedText";
 import AboutReadMore from "./AboutReadMore";
 import { BOARD_LABEL, formatFee, type School } from "../data/schools";
-import { fetchAllSchools, mapSchool } from "../lib/schoolsApi";
+import { fetchAllSchools, mapSchool, slimSchoolForListing } from "../lib/schoolsApi";
 import { fetchLocationContent } from "../lib/locationsApi";
 import { fetchCuratedRankingDetail } from "../lib/rankingsApi";
 import { fetchCMSPage } from "../lib/cmsApi";
@@ -121,9 +121,10 @@ export default async function FacetPage(args: Args) {
             return r >= 4 && r <= 5;
           })
           .sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0) || Number(b.reviews || 0) - Number(a.reviews || 0));
-  const orderedSchools = curatedSchools.length > 0
+  const orderedSchools = (curatedSchools.length > 0
     ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c) => c.id === s.id))]
-    : schools;
+    : schools
+  ).map(slimSchoolForListing);
   const initial: ListingInitial = {
     type: args.typeKey,
     ...(place ? (place.kind === "city" ? { city: place.name } : { state: place.name }) : {}),

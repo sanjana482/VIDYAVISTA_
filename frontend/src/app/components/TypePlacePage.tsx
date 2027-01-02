@@ -18,7 +18,7 @@ import FaqList from "./profile/FaqList";
 import Icon from "./Icon";
 import AboutReadMore from "./AboutReadMore";
 import { BOARD_LABEL, formatFee, stateFor, type School } from "../data/schools";
-import { fetchAllSchools } from "../lib/schoolsApi";
+import { fetchAllSchools, slimSchoolForListing } from "../lib/schoolsApi";
 import { fetchLocationContent } from "../lib/locationsApi";
 import { fetchCuratedRankingDetail } from "../lib/rankingsApi";
 import { fetchCMSPage } from "../lib/cmsApi";
@@ -296,9 +296,11 @@ export default async function TypePlacePage({
         Number(b.reviews || 0) - Number(a.reviews || 0)
     ).slice(0, Math.min(10, seo.topCount || 10));
 
-  const orderedSchools = curatedSchools.length > 0
+  const orderedSchools = (curatedSchools.length > 0
     ? [...curatedSchools, ...schools.filter((s) => !curatedSchools.some((c: School) => c.id === s.id))]
-    : schools;
+    : schools
+  ).map(slimSchoolForListing);
+  const slimAllSchools = schools.filter((s) => s.type === typeKey || s.isFeatured).map(slimSchoolForListing);
 
   const schema = [
     {
@@ -343,7 +345,7 @@ export default async function TypePlacePage({
           return (
             <>
               <SchoolsHero
-                schools={schools}
+                schools={slimAllSchools}
                 initial={initialFilter}
                 heading={pageTitle}
                 initialContent={content}
