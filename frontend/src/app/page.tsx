@@ -111,6 +111,19 @@ export default async function Home() {
 
   const cfg = resolveHomepageConfig(homepageCms);
 
+  // Per-section slim slices so Next.js doesn't serialize 6,744 full objects multiple times (> 2.5MB)
+  const featuredIds = new Set(cfg.featuredSchools?.schoolIds || []);
+  const recIds = new Set(cfg.recommendedSchools?.schoolIds || []);
+  const featuredSchools = schools.filter((s) => s.isFeatured || featuredIds.has(s.id));
+  const highestRatedSchools = [...schools]
+    .filter((s) => Number(s.rating || 0) >= 4)
+    .sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0))
+    .slice(0, 60);
+  const recMatches = schools.filter((s) => s.isRecommended || recIds.has(s.id));
+  const recommendedSchools = (recMatches.length > 0 ? recMatches : schools).slice(0, 60);
+  const parentVoiceSchools = schools.filter((s) => s.reviews > 0).slice(0, 40);
+  const boardSummaryList = schools.map((s) => ({ type: s.type, board: s.board }));
+
   const faqItems =
     cfg.faqs && cfg.faqs.length > 0
       ? cfg.faqs.map((f) => ({ question: f.q, answer: f.a }))
@@ -208,7 +221,7 @@ export default async function Home() {
 
       {/* 2b. Featured Schools scrolling ticker (style/speed set in admin) */}
       <FeaturedTicker
-        allSchools={schools}
+        allSchools={featuredSchools}
         config={(cfg as { featuredTicker?: FeaturedTickerConfig }).featuredTicker}
         sectionPickerIds={cfg.featuredSchools?.schoolIds || []}
       />
@@ -225,7 +238,7 @@ export default async function Home() {
 
       {/* 5. Featured Schools (Filtered by cookie type & city, or manual admin selection) */}
       <Reveal>
-        <FeaturedSchools allSchools={schools} config={cfg.featuredSchools} />
+        <FeaturedSchools allSchools={featuredSchools} config={cfg.featuredSchools} />
       </Reveal>
 
       {/* 6. Three checks before you fill a form */}
@@ -235,7 +248,7 @@ export default async function Home() {
 
       {/* 7. Highest Rated Schools (Filtered by cookie type & city) */}
       <Reveal>
-        <HighestRatedSchools allSchools={schools} config={cfg.highestRated} />
+        <HighestRatedSchools allSchools={highestRatedSchools} config={cfg.highestRated} />
       </Reveal>
 
       {/* 8. Top States for Boarding Schools & Popular Cities for Day Schools */}
@@ -248,12 +261,12 @@ export default async function Home() {
 
       {/* 9. The same four questions, every city */}
       <Reveal>
-        <ParentVoices list={schools} config={cfg.howFamiliesDecide} />
+        <ParentVoices list={parentVoiceSchools} config={cfg.howFamiliesDecide} />
       </Reveal>
 
       {/* 10. Find schools by board */}
       <Reveal>
-        <BoardCards list={schools} config={cfg.boards} />
+        <BoardCards list={boardSummaryList} config={cfg.boards} />
       </Reveal>
 
       {/* 11. A simpler path to the right school & Talk to a school counsellor, free */}
@@ -266,7 +279,7 @@ export default async function Home() {
 
       {/* 12. Recommended Schools */}
       <Reveal>
-        <RecommendedSchools allSchools={schools} config={cfg.recommendedSchools} />
+        <RecommendedSchools allSchools={recommendedSchools} config={cfg.recommendedSchools} />
       </Reveal>
 
       {/* 13. Read before you shortlist (Blog) */}

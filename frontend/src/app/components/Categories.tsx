@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { savePreference } from "../lib/preferences";
+import { openLocationPicker } from "../lib/places";
+import { getSavedLocationFor, savePreference } from "../lib/preferences";
+import { slugify } from "../lib/seo";
 import Icon from "./Icon";
 import {
   badgeStyle,
@@ -89,8 +91,18 @@ export default function Categories({ config }: { config?: HomepageConfig["findYo
   });
 
   function exploreCategory(item: (typeof cards)[number]) {
-    savePreference({ type: item.prefType, location: "" });
-    router.push(item.link);
+    const savedLoc = getSavedLocationFor(item.prefType);
+    if (!savedLoc) {
+      openLocationPicker(item.prefType);
+      return;
+    }
+    savePreference({ type: item.prefType, location: savedLoc });
+    const locSlug = slugify(savedLoc);
+    if (item.key === "boarding") router.push(`/boarding-school-in-${locSlug}`);
+    else if (item.key === "day") router.push(`/day-school-in-${locSlug}`);
+    else if (item.key === "engineering") router.push(`/engineering-college-in-${locSlug}`);
+    else if (item.key === "management") router.push(`/management-college-in-${locSlug}`);
+    else router.push(item.link);
   }
 
   return (
